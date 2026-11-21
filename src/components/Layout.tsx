@@ -1,5 +1,7 @@
 'use client';
 
+/// <reference types="react/canary" />
+import { ViewTransition } from 'react';
 import { useSelectedLayoutSegments } from 'next/navigation';
 import {
   useLocalStorageBoolean,
@@ -46,7 +48,14 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
   return (
     // `--artifact-inset` reserves the docked artifact panel's width.
     <main className="lg:pl-20 md:pr-(--artifact-inset) bg-bg min-h-screen">
-      <div className={containerClass}>{children}</div>
+      <div className={containerClass}>
+        {/* Router navigations are transitions, so a page change turnstiles.
+            The new-chat URL rewrite is a plain history.replaceState and
+            doesn't animate. */}
+        <ViewTransition default="none" update="turnstile">
+          {children}
+        </ViewTransition>
+      </div>
     </main>
   );
 };

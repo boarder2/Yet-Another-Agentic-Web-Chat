@@ -20,6 +20,8 @@
  *   localStorage migration).
  */
 export const CODE_EXECUTION_AUTO_RUN_SETTING_KEY = 'codeExecutionAutoRun';
+/** `'false'` turns off decorative motion (`data-motion="off"` on `:root`). */
+export const ANIMATIONS_SETTING_KEY = 'animationsEnabled';
 
 export const MIGRATED_SETTING_KEYS = [
   // Model selection
@@ -59,6 +61,7 @@ export const MIGRATED_SETTING_KEYS = [
   CODE_EXECUTION_AUTO_RUN_SETTING_KEY,
   'autoSuggestions',
   'autoTitleEnabled',
+  ANIMATIONS_SETTING_KEY,
   'selectedSystemPromptIds',
   'selectedMethodologyId',
   // Chat & scheduled-run retention policies (instance-wide). Seeded once from

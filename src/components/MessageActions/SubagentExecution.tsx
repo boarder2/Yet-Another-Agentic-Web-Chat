@@ -146,7 +146,7 @@ export const SubagentExecution: React.FC<SubagentExecutionProps> = ({
   };
 
   return (
-    <Card data-execution className="my-3 overflow-hidden">
+    <Card data-execution className="my-3 overflow-hidden animate-feather-in">
       {/* Main header - always visible */}
       <button
         type="button"

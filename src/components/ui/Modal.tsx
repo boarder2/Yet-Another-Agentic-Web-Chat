@@ -60,9 +60,9 @@ export default function Modal({
       onClose={onClose}
       className="fixed inset-0 z-50 overflow-y-auto"
     >
-      {/* Enter-only motion via @starting-style. Headless UI transitions
-          deadlock when open flips mid-enter, leaving an invisible overlay
-          that swallows clicks (tailwindlabs/headlessui#3892). */}
+      {/* Enter-only motion (@starting-style fade, swivel-in on mount).
+          Headless UI transitions deadlock when open flips mid-enter, leaving
+          an invisible overlay that swallows clicks (tailwindlabs/headlessui#3892). */}
       <DialogBackdrop className="fixed inset-0 bg-overlay transition-opacity duration-200 starting:opacity-0" />
       <div
         className={cn(
@@ -75,7 +75,7 @@ export default function Modal({
       >
         <DialogPanel
           className={cn(
-            'flex flex-col overflow-hidden bg-surface transition-[opacity,transform] duration-200 ease-standard starting:opacity-0 starting:scale-95',
+            'flex flex-col overflow-hidden bg-surface animate-swivel-in',
             sizes[size],
             className,
           )}

@@ -13,6 +13,7 @@ import { useSettingsModal } from '@/components/settings/SettingsModalProvider';
 import AppSwitch from '@/components/ui/AppSwitch';
 import ComposerActionButton from '@/components/MessageInputActions/ComposerActionButton';
 import ComposerPopover from '@/components/MessageInputActions/ComposerPopover';
+import { swivelTransition } from '@/lib/motion';
 
 type PersonalizationPickerProps = {
   hasLocation: boolean;
@@ -78,15 +79,7 @@ const PopoverContent = ({
       >
         <UserCog size={18} />
       </PopoverButton>
-      <Transition
-        as={Fragment}
-        enter="transition-[opacity,transform] ease-out duration-200"
-        enterFrom="opacity-0 translate-y-1"
-        enterTo="opacity-100 translate-y-0"
-        leave="transition-[opacity,transform] ease-in duration-150"
-        leaveFrom="opacity-100 translate-y-0"
-        leaveTo="opacity-0 translate-y-1"
-      >
+      <Transition as={Fragment} {...swivelTransition}>
         <PopoverPanel className="absolute right-0 z-30 w-80 transform bottom-full mb-2 overflow-hidden">
           <ComposerPopover
             title="Personalization"

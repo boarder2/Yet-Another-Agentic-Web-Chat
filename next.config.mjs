@@ -27,6 +27,8 @@ const nextConfig = {
     ],
   },
   allowedDevOrigins,
+  // Router navigations run as React view transitions (turnstile page motion).
+  experimental: { viewTransition: true },
 };
 
 export default nextConfig;

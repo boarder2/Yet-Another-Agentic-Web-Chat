@@ -10,6 +10,7 @@ import { useTools } from '@/lib/hooks/api/useTools';
 import ComposerActionButton from '@/components/MessageInputActions/ComposerActionButton';
 import ComposerOptionRow from '@/components/MessageInputActions/ComposerOptionRow';
 import ComposerPopover from '@/components/MessageInputActions/ComposerPopover';
+import { swivelTransition } from '@/lib/motion';
 
 interface ToolSelectorProps {
   selectedToolNames: string[];
@@ -58,15 +59,7 @@ const ToolSelector = ({
             {selectedCount > 0 ? <span> {selectedCount} </span> : null}
             <ChevronDown size={16} className="text-fg-subtle" />
           </PopoverButton>
-          <Transition
-            as={Fragment}
-            enter="transition-[opacity,transform] ease-out duration-200"
-            enterFrom="opacity-0 translate-y-1"
-            enterTo="opacity-100 translate-y-0"
-            leave="transition-[opacity,transform] ease-in duration-150"
-            leaveFrom="opacity-100 translate-y-0"
-            leaveTo="opacity-0 translate-y-1"
-          >
+          <Transition as={Fragment} {...swivelTransition}>
             <PopoverPanel className="absolute z-20 w-72 transform bottom-full mb-2 overflow-hidden">
               <ComposerPopover
                 title="Select Tools"

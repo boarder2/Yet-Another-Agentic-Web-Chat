@@ -793,7 +793,10 @@ export default function SettingsPanel({
                 activeSection={activeSection}
                 onSelect={onSelectSection}
               />
-              <div className="flex-1 min-w-0">
+              <div
+                key={activeSection}
+                className="flex-1 min-w-0 animate-pivot-in"
+              >
                 {activeSection === 'voice' && <VoiceSection />}
 
                 {activeSection === 'automation' && (

@@ -42,6 +42,7 @@ import PresetOption from '@/components/models/PresetOption';
 import type { WorkspaceModelOverride } from '@/lib/workspaces/types';
 import ComposerActionButton from '@/components/MessageInputActions/ComposerActionButton';
 import ComposerPopover from '@/components/MessageInputActions/ComposerPopover';
+import { swivelTransition } from '@/lib/motion';
 
 const EMPTY_PRESETS: ModelPresetList = [];
 
@@ -249,15 +250,7 @@ export default function ModelConfigurator({
               )}
             </PopoverButton>
 
-            <Transition
-              as={Fragment}
-              enter="transition-[opacity,transform] ease-out duration-100"
-              enterFrom="opacity-0 scale-95"
-              enterTo="opacity-100 scale-100"
-              leave="transition-[opacity,transform] ease-in duration-100"
-              leaveFrom="opacity-100 scale-100"
-              leaveTo="opacity-0 scale-95"
-            >
+            <Transition as={Fragment} {...swivelTransition}>
               <PopoverPanel className="absolute right-0 bottom-full z-50 mb-2 w-72 overflow-hidden">
                 <ComposerPopover title="Models · set by workspace">
                   <div className="px-3 py-2 space-y-1 text-xs">
@@ -317,15 +310,7 @@ export default function ModelConfigurator({
                 {buttonInner}
               </PopoverButton>
 
-              <Transition
-                as={Fragment}
-                enter="transition-[opacity,transform] ease-out duration-100"
-                enterFrom="opacity-0 scale-95"
-                enterTo="opacity-100 scale-100"
-                leave="transition-[opacity,transform] ease-in duration-100"
-                leaveFrom="opacity-100 scale-100"
-                leaveTo="opacity-0 scale-95"
-              >
+              <Transition as={Fragment} {...swivelTransition}>
                 <PopoverPanel className="absolute right-0 bottom-full z-50 mb-2 w-72 overflow-hidden">
                   <ComposerPopover title="Model Presets">
                     <div className="max-h-64 overflow-y-auto">

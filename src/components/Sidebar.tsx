@@ -22,6 +22,7 @@ import { qk } from '@/lib/api/keys';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSettingsModal } from '@/components/settings/SettingsModalProvider';
 import { IconButton } from '@/components/ui/IconButton';
+import { ProgressDots } from '@/components/ui/ProgressDots';
 
 const VerticalIconContainer = ({ children }: { children: ReactNode }) => {
   return (
@@ -229,9 +230,7 @@ const Sidebar = ({ children }: { children: React.ReactNode }) => {
                   {link.label === 'History' && historyInProgress ? (
                     <span className="flex flex-col items-center gap-1">
                       <link.icon />
-                      <span className="relative w-10 h-1.5 overflow-hidden rounded-pill bg-surface-2">
-                        <span className="absolute inset-y-0 left-0 bg-accent animate-indeterminate" />
-                      </span>
+                      <ProgressDots className="w-10" />
                     </span>
                   ) : (
                     <link.icon />
@@ -307,9 +306,7 @@ const Sidebar = ({ children }: { children: React.ReactNode }) => {
               ) : null}
             </div>
             {link.label === 'History' && historyInProgress && (
-              <span className="relative w-10 h-1.5 overflow-hidden rounded-pill bg-surface-2 block">
-                <span className="absolute inset-y-0 left-0 bg-accent animate-indeterminate" />
-              </span>
+              <ProgressDots className="w-10" />
             )}
             <p className="text-xs">{link.label}</p>
           </Link>

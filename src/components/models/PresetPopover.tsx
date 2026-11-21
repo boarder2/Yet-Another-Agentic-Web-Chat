@@ -9,6 +9,7 @@ import {
 import { Fragment } from 'react';
 import { cn } from '@/lib/utils';
 import { ListEmptyState } from '@/components/ui/List';
+import { swivelTransition } from '@/lib/motion';
 
 export interface PresetPopoverRenderProps {
   close: () => void;
@@ -58,15 +59,7 @@ const PresetPopover = ({
             />
           </PopoverButton>
 
-          <Transition
-            as={Fragment}
-            enter="transition-[opacity,transform] ease-out duration-100"
-            enterFrom="opacity-0 scale-95"
-            enterTo="opacity-100 scale-100"
-            leave="transition-[opacity,transform] ease-in duration-100"
-            leaveFrom="opacity-100 scale-100"
-            leaveTo="opacity-0 scale-95"
-          >
+          <Transition as={Fragment} {...swivelTransition}>
             <PopoverPanel className="absolute right-0 z-50 mt-1 w-72 overflow-hidden rounded-floating border border-surface-2 bg-surface shadow-floating">
               <div className="max-h-64 overflow-y-auto">
                 {hasPresets ? (

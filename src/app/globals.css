@@ -130,6 +130,9 @@
   --duration-base: 150ms;
   --duration-slow: 200ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  /* Metro curves: exponential decelerate for entrances, accelerate for exits. */
+  --ease-metro-out: cubic-bezier(0.1, 0.9, 0.2, 1);
+  --ease-metro-in: cubic-bezier(0.7, 0, 1, 0.5);
 
   /* === TYPOGRAPHY ROLES === */
   --text-2xs: 0.625rem; /* compact counts and metadata */
@@ -205,18 +208,6 @@
 }
 
 @layer utilities {
-  @keyframes high-bounce {
-    0%,
-    100% {
-      transform: translateY(0);
-      animation-timing-function: cubic-bezier(0.8, 0, 1, 1);
-    }
-    50% {
-      transform: translateY(-9px);
-      animation-timing-function: cubic-bezier(0, 0, 0.2, 1);
-    }
-  }
-
   /* One-shot entrance for the History in-progress badge: signals that a chat
      was just sent to the background and is still being worked on. */
   @keyframes badge-pop {
@@ -238,18 +229,153 @@
     animation: badge-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
   }
 
-  @keyframes indeterminate {
+  /* Indeterminate progress (`ProgressDots`): each dot rushes in, drifts
+     through the middle, and rushes out. It signals work in progress, so like
+     `animate-spin` it keeps running when decorative motion is off. */
+  @keyframes progress-dot {
     0% {
-      transform: translateX(-100%);
+      transform: translateX(0);
+      opacity: 0;
+      animation-timing-function: var(--ease-metro-out);
     }
+    25% {
+      transform: translateX(40%);
+      opacity: 1;
+      animation-timing-function: linear;
+    }
+    55% {
+      transform: translateX(60%);
+      opacity: 1;
+      animation-timing-function: var(--ease-metro-in);
+    }
+    80%,
     100% {
-      transform: translateX(250%);
+      transform: translateX(100%);
+      opacity: 0;
     }
   }
 
-  .animate-indeterminate {
-    width: 40%;
-    animation: indeterminate 1.4s ease-in-out infinite alternate;
+  .progress-dot {
+    position: absolute;
+    inset: 0;
+    animation: progress-dot 2.6s infinite backwards;
+  }
+
+  .progress-dot::before {
+    content: '';
+    display: block;
+    height: 100%;
+    aspect-ratio: 1;
+    border-radius: var(--radius-pill);
+    background: currentColor;
+  }
+
+  /* === METRO MOTION ===
+     Decorative entrances and page transitions. Every one is gated on
+     prefers-reduced-motion and the Animations setting (data-motion="off"). */
+  @keyframes turnstile-in {
+    from {
+      opacity: 0;
+      transform: perspective(2000px) rotateY(-80deg);
+    }
+  }
+
+  @keyframes turnstile-out {
+    to {
+      opacity: 0;
+      transform: perspective(2000px) rotateY(80deg);
+    }
+  }
+
+  @keyframes feather-in {
+    from {
+      opacity: 0;
+      transform: perspective(1000px) rotateY(-70deg);
+    }
+  }
+
+  @keyframes slide-up-in {
+    from {
+      opacity: 0;
+      transform: translateY(1.5rem);
+    }
+  }
+
+  @keyframes pivot-in {
+    from {
+      opacity: 0;
+      transform: translateX(2.5rem);
+    }
+  }
+
+  @keyframes swivel-in {
+    from {
+      opacity: 0;
+      transform: perspective(1200px) rotateX(-70deg);
+    }
+  }
+
+  /* Page navigations swap instantly unless the gate below animates them, and
+     the group never morphs between the two pages' sizes. */
+  ::view-transition-group(.turnstile),
+  ::view-transition-old(.turnstile),
+  ::view-transition-new(.turnstile) {
+    animation: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-motion='off']) {
+      /* Old page swings away on its left-edge hinge; the new one follows it
+         round like a turnstile. */
+      &::view-transition-old(.turnstile) {
+        transform-origin: left center;
+        animation: turnstile-out 160ms var(--ease-metro-in) both;
+      }
+
+      &::view-transition-new(.turnstile) {
+        transform-origin: left center;
+        animation: turnstile-in 420ms var(--ease-metro-out) 140ms both;
+      }
+
+      /* Rows turnstile in one after another; browsers without
+         sibling-index() drop the stagger and feather them together. */
+      .animate-feather-in {
+        transform-origin: left center;
+        animation: feather-in 450ms var(--ease-metro-out) backwards;
+        animation-delay: calc((min(sibling-index(), 12) - 1) * 30ms);
+      }
+
+      .animate-slide-up-in {
+        animation: slide-up-in 400ms var(--ease-metro-out) backwards;
+      }
+
+      .animate-pivot-in {
+        animation: pivot-in 350ms var(--ease-metro-out) backwards;
+      }
+
+      .animate-swivel-in {
+        transform-origin: top center;
+        animation: swivel-in 350ms var(--ease-metro-out) backwards;
+      }
+
+      /* Headless UI <Transition> classes — see `swivelTransition`. */
+      .swivel-enter {
+        transition:
+          opacity 250ms var(--ease-metro-out),
+          transform 250ms var(--ease-metro-out);
+      }
+
+      .swivel-leave {
+        transition:
+          opacity 120ms var(--ease-metro-in),
+          transform 120ms var(--ease-metro-in);
+      }
+
+      .swivel-from {
+        opacity: 0;
+        transform: perspective(1200px) rotateX(-60deg);
+      }
+    }
   }
 }
 

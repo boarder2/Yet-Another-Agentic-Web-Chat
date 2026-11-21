@@ -117,6 +117,9 @@ const MessageBox = ({
 }) => {
   // Local state for editing functionality
   const [isEditing, setIsEditing] = useState(false);
+  // Only messages that arrive during a live run slide in: reopening a chat
+  // anchors its scroll on measured positions, which a transform would skew.
+  const [slideIn] = useState(loading);
   const [isCollapsed, setIsCollapsed] = useState(true);
   const isLongMessage =
     message.role === 'user' && message.content.split('\n').length > 5;
@@ -143,7 +146,10 @@ const MessageBox = ({
   };
 
   return (
-    <div id={`msg-${message.messageId}`}>
+    <div
+      id={`msg-${message.messageId}`}
+      className={cn(slideIn && 'animate-slide-up-in')}
+    >
       {message.role === 'user' && (
         <div
           className={cn(

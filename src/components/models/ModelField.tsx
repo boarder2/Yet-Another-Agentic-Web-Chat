@@ -14,6 +14,7 @@ import { useSettingsModal } from '@/components/settings/SettingsModalProvider';
 import ComposerActionButton from '@/components/MessageInputActions/ComposerActionButton';
 import ComposerPopover from '@/components/MessageInputActions/ComposerPopover';
 import { IconButton } from '@/components/ui/IconButton';
+import { swivelTransition } from '@/lib/motion';
 
 interface ModelOption {
   provider: string;
@@ -192,15 +193,7 @@ const ModelField = ({
             </PopoverButton>
           </div>
 
-          <Transition
-            as={Fragment}
-            enter="transition-[opacity,transform] ease-out duration-200"
-            enterFrom="opacity-0 translate-y-1"
-            enterTo="opacity-100 translate-y-0"
-            leave="transition-[opacity,transform] ease-in duration-150"
-            leaveFrom="opacity-100 translate-y-0"
-            leaveTo="opacity-0 translate-y-1"
-          >
+          <Transition as={Fragment} {...swivelTransition}>
             <PopoverPanel
               anchor={{
                 to: panelPosition === 'below' ? 'bottom end' : 'top end',

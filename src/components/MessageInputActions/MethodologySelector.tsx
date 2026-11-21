@@ -12,6 +12,7 @@ import { useSettingsModal } from '@/components/settings/SettingsModalProvider';
 import ComposerActionButton from '@/components/MessageInputActions/ComposerActionButton';
 import ComposerOptionRow from '@/components/MessageInputActions/ComposerOptionRow';
 import ComposerPopover from '@/components/MessageInputActions/ComposerPopover';
+import { swivelTransition } from '@/lib/motion';
 
 interface MethodologySelectorProps {
   selectedMethodologyId: string | null;
@@ -79,15 +80,7 @@ const MethodologySelector = ({
           >
             <FlaskConical size={18} />
           </PopoverButton>
-          <Transition
-            as={Fragment}
-            enter="transition-[opacity,transform] ease-out duration-200"
-            enterFrom="opacity-0 translate-y-1"
-            enterTo="opacity-100 translate-y-0"
-            leave="transition-[opacity,transform] ease-in duration-150"
-            leaveFrom="opacity-100 translate-y-0"
-            leaveTo="opacity-0 translate-y-1"
-          >
+          <Transition as={Fragment} {...swivelTransition}>
             <PopoverPanel className="absolute right-0 z-20 w-72 transform bottom-full mb-2 overflow-hidden">
               <ComposerPopover
                 title="Research Methodology"

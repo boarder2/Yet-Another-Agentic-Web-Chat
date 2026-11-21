@@ -40,7 +40,7 @@ const ListRow = ({
   <div
     data-list-row
     className={cn(
-      'group relative flex items-start gap-2 px-3 py-3',
+      'group relative flex items-start gap-2 px-3 py-3 animate-feather-in',
       href &&
         'transition-colors duration-150 hover:rounded-surface hover:bg-surface',
       className,

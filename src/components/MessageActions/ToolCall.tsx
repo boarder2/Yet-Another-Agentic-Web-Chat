@@ -690,7 +690,7 @@ export const ToolCall = ({
   );
 
   return (
-    <Card data-execution className="my-3 overflow-hidden">
+    <Card data-execution className="my-3 overflow-hidden animate-feather-in">
       {isExpandable ? (
         <button
           type="button"

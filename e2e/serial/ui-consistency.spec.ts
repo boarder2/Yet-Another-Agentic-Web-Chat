@@ -1987,14 +1987,17 @@ test.describe('explicit motion contracts', () => {
 
     const dialog = page.getByRole('dialog');
     const backdrop = page.locator('[class~="transition-opacity"]').first();
-    const panel = dialog
-      .locator('[class~="transition-[opacity,transform]"]')
-      .first();
+    const panel = dialog.locator('[class~="animate-swivel-in"]').first();
     await expect(backdrop).toBeVisible();
     await expect(panel).toBeVisible();
     await expect(backdrop).toHaveClass(/duration-200/);
-    await expect(panel).toHaveClass(/duration-200/);
-    await expect(panel).toHaveClass(/ease-standard/);
+    // The swivel is decorative motion: the suite runs with reduced motion, so
+    // the gate must leave the panel unanimated.
+    expect(
+      await panel.evaluate(
+        (element) => getComputedStyle(element).animationName,
+      ),
+    ).toBe('none');
 
     const computedTransition = (locator: Locator) =>
       locator.evaluate((element) => {
@@ -2007,13 +2010,8 @@ test.describe('explicit motion contracts', () => {
         };
       });
     const backdropTransition = await computedTransition(backdrop);
-    const panelTransition = await computedTransition(panel);
     expect(backdropTransition).toMatchObject({
       properties: expect.arrayContaining(['opacity']),
-      duration: '0.2s',
-    });
-    expect(panelTransition).toMatchObject({
-      properties: expect.arrayContaining(['opacity', 'transform']),
       duration: '0.2s',
     });
 

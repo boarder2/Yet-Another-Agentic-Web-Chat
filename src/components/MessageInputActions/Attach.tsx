@@ -10,6 +10,7 @@ import {
 import { File, LoaderCircle, Paperclip, Plus, Trash } from 'lucide-react';
 import { Fragment, useRef, useState } from 'react';
 import { File as FileType, ImageAttachment } from '../ChatWindow';
+import { swivelTransition } from '@/lib/motion';
 
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
 
@@ -162,15 +163,7 @@ const Attach = ({
                 </>
               )}
             </PopoverButton>
-            <Transition
-              as={Fragment}
-              enter="transition-[opacity,transform] ease-out duration-150"
-              enterFrom="opacity-0 translate-y-1"
-              enterTo="opacity-100 translate-y-0"
-              leave="transition-[opacity,transform] ease-in duration-150"
-              leaveFrom="opacity-100 translate-y-0"
-              leaveTo="opacity-0 translate-y-1"
-            >
+            <Transition as={Fragment} {...swivelTransition}>
               <PopoverPanel className="absolute z-10 w-64 md:w-[350px] right-0">
                 <div className="bg-surface border rounded-control border-surface-2 w-full max-h-[200px] md:max-h-none overflow-y-auto flex flex-col">
                   <div className="flex flex-row items-center justify-between px-3 py-2">

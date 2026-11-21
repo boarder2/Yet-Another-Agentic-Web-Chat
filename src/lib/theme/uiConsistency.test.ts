@@ -158,9 +158,7 @@ describe('explicit UI motion audit', () => {
 
     const modal = source('src/components/ui/Modal.tsx');
     expect(modal).toMatch(/transition-opacity[^'\"`]*duration-200/);
-    expect(modal).toMatch(
-      /transition-\[opacity,transform\][^'\"`]*duration-200[^'\"`]*ease-standard/,
-    );
+    expect(modal).toMatch(/animate-swivel-in/);
 
     const appSwitch = source('src/components/ui/AppSwitch.tsx');
     expect(appSwitch).toMatch(/transition-colors[^'\"`]*duration-150/);

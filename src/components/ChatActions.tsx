@@ -26,6 +26,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api/client';
 import { qk } from '@/lib/api/keys';
 import { IconButton } from '@/components/ui/IconButton';
+import { swivelTransition } from '@/lib/motion';
 
 const ChatActions = ({
   chatId,
@@ -147,15 +148,7 @@ const ChatActions = ({
           label="More chat actions"
           className="active:scale-95 rounded-pill p-2"
         />
-        <Transition
-          as={Fragment}
-          enter="transition-[opacity,transform] ease-out duration-100"
-          enterFrom="opacity-0 translate-y-1"
-          enterTo="opacity-100 translate-y-0"
-          leave="transition-[opacity,transform] ease-in duration-100"
-          leaveFrom="opacity-100 translate-y-0"
-          leaveTo="opacity-0 translate-y-1"
-        >
+        <Transition as={Fragment} {...swivelTransition}>
           <PopoverPanel className="absolute right-0 mt-2 w-80 rounded-floating shadow-floating bg-surface border border-surface-2 z-50">
             <div className="flex flex-col py-3 px-3 gap-3">
               <div className="px-3 py-2 flex flex-col gap-1">

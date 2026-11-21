@@ -19,6 +19,8 @@ import Textarea from '@/components/ui/Textarea';
 import SettingToggleRow from '@/components/ui/SettingToggleRow';
 import { CodeBlock } from '@/components/CodeBlock';
 import { cn } from '@/lib/utils';
+import { useLocalStorageBoolean } from '@/lib/hooks/useLocalStorage';
+import { ANIMATIONS_SETTING_KEY } from '@/lib/settings/keys';
 import {
   CUSTOM_THEME_ID,
   readActiveTheme,
@@ -279,6 +281,10 @@ export default function AppearanceSection() {
   const [importText, setImportText] = useState('');
   const [importError, setImportError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [animations, setAnimations] = useLocalStorageBoolean(
+    ANIMATIONS_SETTING_KEY,
+    true,
+  );
   /** Last variant picked per family, so browsing away doesn't reset its tile. */
   const [variantByFamily, setVariantByFamily] = useState<
     Record<string, string>
@@ -569,6 +575,16 @@ export default function AppearanceSection() {
             {SAMPLE_CODE}
           </CodeBlock>
         </div>
+      </SettingsSection>
+
+      <SettingsSection title="Motion">
+        <SettingToggleRow
+          label="Animations"
+          description="Page turnstiles, list and message entrances, and swiveling dialogs. Synced across devices; your system's reduce-motion setting always turns them off."
+          checked={animations}
+          ariaLabel="Animations"
+          onChange={setAnimations}
+        />
       </SettingsSection>
 
       <Modal

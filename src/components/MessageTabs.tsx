@@ -26,6 +26,7 @@ import MessageBoxLoading from './MessageBoxLoading';
 import ComposerOptionRow from './MessageInputActions/ComposerOptionRow';
 import { Document } from '@langchain/core/documents';
 import { mapOutsideWidgets } from '@/lib/widgets/envelope';
+import { ProgressDots } from '@/components/ui/ProgressDots';
 
 type PanelType = 'sources' | 'images' | 'videos';
 
@@ -225,7 +226,7 @@ const MessageTabs = ({
   return (
     <div className="flex flex-col w-full">
       <div>
-        <div className="flex flex-col space-y-4 animate-fadeIn">
+        <div className="flex flex-col space-y-4">
           {loading && isLast && (
             <MessageBoxLoading gatheringSources={gatheringSources} />
           )}
@@ -304,17 +305,11 @@ const MessageTabs = ({
             </div>
           )}
           {loading && isLast && (
-            <div className="pl-3 flex items-center justify-start">
-              <div className="flex space-x-1">
-                <div className="w-1.5 h-1.5 bg-fg/40 rounded-pill animate-[high-bounce_1s_infinite] [animation-delay:-0.3s]"></div>
-                <div className="w-1.5 h-1.5 bg-fg/40 rounded-pill animate-[high-bounce_1s_infinite] [animation-delay:-0.15s]"></div>
-                <div className="w-1.5 h-1.5 bg-fg/40 rounded-pill animate-[high-bounce_1s_infinite]"></div>
-              </div>
-            </div>
+            <ProgressDots label="Responding" className="mx-3 my-2 w-40" />
           )}
 
           {openPanel === 'sources' && hasSources && (
-            <div className="px-4 pb-4 animate-fadeIn">
+            <div className="px-4 pb-4 animate-pivot-in">
               {message.searchQuery && (
                 <div className="mb-4 text-sm bg-surface rounded-surface p-3">
                   <span className="font-medium text-fg-subtle">
@@ -341,7 +336,7 @@ const MessageTabs = ({
           {imagesOpenedOnce && (
             <div
               className={cn(
-                'px-3 pb-3 animate-fadeIn',
+                'px-3 pb-3 animate-pivot-in',
                 openPanel === 'images' ? 'block' : 'hidden',
               )}
             >
@@ -358,7 +353,7 @@ const MessageTabs = ({
           {videosOpenedOnce && (
             <div
               className={cn(
-                'px-3 pb-3 animate-fadeIn',
+                'px-3 pb-3 animate-pivot-in',
                 openPanel === 'videos' ? 'block' : 'hidden',
               )}
             >

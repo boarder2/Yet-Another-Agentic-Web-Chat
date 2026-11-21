@@ -47,6 +47,7 @@ import {
   panelPresetSummary,
   type PanelPresetList,
 } from '@/lib/panel/panelPresets';
+import { swivelTransition } from '@/lib/motion';
 
 const EMPTY_PRESETS: PanelPresetList = [];
 
@@ -264,15 +265,7 @@ const PanelSelector = ({ focusMode }: { focusMode: string }) => {
               />
             </PopoverButton>
           </div>
-          <Transition
-            as={Fragment}
-            enter="transition-[opacity,transform] ease-out duration-200"
-            enterFrom="opacity-0 translate-y-1"
-            enterTo="opacity-100 translate-y-0"
-            leave="transition-[opacity,transform] ease-in duration-150"
-            leaveFrom="opacity-100 translate-y-0"
-            leaveTo="opacity-0 translate-y-1"
-          >
+          <Transition as={Fragment} {...swivelTransition}>
             <PopoverPanel className="absolute left-0 z-20 w-80 transform bottom-full mb-2">
               {/* No overflow-hidden: the executor model picker renders its own
                   popover and must not be clipped by this container. */}

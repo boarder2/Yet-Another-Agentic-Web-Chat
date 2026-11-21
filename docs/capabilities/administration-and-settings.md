@@ -4,7 +4,7 @@ Settings are opened from the desktop sidebar or the mobile chat settings control
 
 ## General settings
 
-- **Appearance:** choose from built-in light and dark themes, or copy a built-in theme into the single editable Custom theme. Custom themes expose seven seed colors and a syntax style/variant for chat code blocks, workspace files, and editors. Theme selection is device-local; use Copy/Paste to move a theme between devices. See [Built-in themes](https://github.com/boarder2/Yet-Another-Agentic-Web-Chat/blob/main/docs/THEMES.md).
+- **Appearance:** choose from built-in light and dark themes, or copy a built-in theme into the single editable Custom theme. Custom themes expose seven seed colors and a syntax style/variant for chat code blocks, workspace files, and editors. Theme selection is device-local; use Copy/Paste to move a theme between devices. See [Built-in themes](https://github.com/boarder2/Yet-Another-Agentic-Web-Chat/blob/main/docs/THEMES.md). The **Animations** switch (on by default, synchronized across devices) controls page turnstile transitions, list and message entrances, and swiveling dialogs and popovers; the operating system's reduce-motion preference always turns them off. Progress indicators keep moving either way.
 - **Automation:** enable automatic related suggestions and automatic first-turn chat titles.
 - **MCP Servers:** add and manage remote Model Context Protocol servers.
 - **Memory:** enable retrieval and automatic detection, choose the memory-processing model, and manage stored memories. See [Personalization and memory](./personalization-and-memory.md).

@@ -72,7 +72,7 @@ const ApprovalPanel = ({
     <Card
       data-approval-panel
       radius="floating"
-      className="mb-2 flex flex-col overflow-hidden shadow-raised max-h-[calc(100svh-16rem)]"
+      className="mb-2 flex flex-col overflow-hidden shadow-raised max-h-[calc(100svh-16rem)] animate-slide-up-in"
     >
       <div
         data-approval-header

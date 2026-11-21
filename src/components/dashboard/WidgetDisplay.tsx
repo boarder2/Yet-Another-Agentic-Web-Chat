@@ -82,7 +82,7 @@ const WidgetDisplay = ({
 
   return (
     <Card
-      className={`flex flex-col h-full w-full ${
+      className={`flex flex-col h-full w-full animate-feather-in ${
         isEditMode ? '' : 'border-0 bg-transparent rounded-none'
       }`}
     >

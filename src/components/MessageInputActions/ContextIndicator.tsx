@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { formatTokens } from '@/lib/utils/tokens';
 import { LoaderCircle } from 'lucide-react';
 import ComposerActionButton from '@/components/MessageInputActions/ComposerActionButton';
+import { swivelTransition } from '@/lib/motion';
 
 interface ContextIndicatorProps {
   chatModelContextWindow: number;
@@ -102,15 +103,7 @@ export default function ContextIndicator({
             </svg>
           </PopoverButton>
 
-          <Transition
-            as={Fragment}
-            enter="transition-[opacity,transform] ease-out duration-150"
-            enterFrom="opacity-0 scale-95"
-            enterTo="opacity-100 scale-100"
-            leave="transition-[opacity,transform] ease-in duration-100"
-            leaveFrom="opacity-100 scale-100"
-            leaveTo="opacity-0 scale-95"
-          >
+          <Transition as={Fragment} {...swivelTransition}>
             <PopoverPanel className="absolute bottom-full right-0 mb-2 w-80 z-50 bg-surface border border-surface-2 rounded-floating shadow-floating p-4">
               <div className="flex flex-col space-y-3">
                 {/* Usage breakdown */}

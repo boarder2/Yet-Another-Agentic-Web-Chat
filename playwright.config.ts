@@ -31,6 +31,8 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
     testIdAttribute: 'data-testid',
+    // Decorative motion is off so turnstiles and entrances never delay clicks.
+    contextOptions: { reducedMotion: 'reduce' },
   },
   expect: {
     timeout: 5_000,

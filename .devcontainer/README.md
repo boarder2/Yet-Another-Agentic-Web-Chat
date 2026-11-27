@@ -8,9 +8,13 @@ A single-container VS Code Dev Container (image built from `Dockerfile`). SearXN
 2. In VS Code, run **Dev Containers: Reopen in Container** (a local clone) or **Dev Containers: Clone Repository in Container Volume** (no host clone). Both work.
 3. Once the container is ready: `npm run dev` → http://localhost:5005
 
+Without VS Code: `devcontainer up --workspace-folder .` (the `@devcontainers/cli`), then shell in with `docker exec -it -u node <container> zsh`; `devcontainer up` labels the container `devcontainer.local_folder=<repo path>`. On macOS, `localhost:5005` needs Docker Desktop's **Enable host networking** (Settings → Resources → Network), since the container runs with `--network=host`.
+
 ## Notes
 
 - The workspace lives at `/workspaces/YAAWC` — bind-mounted from the host, or from the clone volume in volume mode.
 - SQLite + uploads + deep research artifacts persist in the `yaawc-data`, `yaawc-uploads`, and `yaawc-deep-research` volumes (not written into your git workspace).
 - Claude Code (`~/.claude`, `~/.claude.json`), GitHub CLI credentials/config, opencode, herdr, pi (`~/.pi`), and Zsh history persist in `yaawc-user-state`.
 - `config.toml` is read from the workspace root (it is gitignored).
+- `node_modules` lives in the `yaawc-node-modules` volume, so the container's Linux install never touches the host checkout's.
+- `LANGSMITH_*` and `CCALT_*` are read from the host environment when the container is created; recreate it to pick up changes.

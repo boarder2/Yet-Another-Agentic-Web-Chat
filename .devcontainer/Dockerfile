@@ -36,7 +36,8 @@ RUN apt-get update \
 RUN corepack enable
 
 # Chromium OS dependencies only; the binary is installed per-user in postCreateCommand.
-RUN npm install -g playwright @playwright/cli@latest typescript-language-server typescript --no-fund --no-audit \
+# pi installs globally: pi.dev's installer puts it under ~/.pi, which the yaawc-user-state volume shadows.
+RUN npm install -g playwright @playwright/cli@latest typescript-language-server typescript @earendil-works/pi-coding-agent --no-fund --no-audit \
   && npx playwright install-deps chromium \
   && apt-get clean && rm -rf /var/lib/apt/lists/* /root/.npm
 
@@ -68,8 +69,7 @@ claude "$@"
 EOF
 RUN curl -s https://ohmyposh.dev/install.sh | bash -s && echo 'eval "$(oh-my-posh init zsh --config /home/node/.omp/config/negligible-mine.omp.json)"' >> /home/node/.zshrc && \
   curl -fsSL https://opencode.ai/install | bash && \
-  curl -fsSL https://herdr.dev/install.sh | sh && \
-  curl -fsSL https://pi.dev/install.sh | sh
+  curl -fsSL https://herdr.dev/install.sh | sh
 
 RUN mkdir -p /home/node/.persist/.claude /home/node/.persist/gh /home/node/.persist/keyrings /home/node/.persist/opencode-config /home/node/.persist/opencode-data /home/node/.persist/opencode-state /home/node/.persist/herdr /home/node/.persist/pi /home/node/.config /home/node/.local/share /home/node/.local/state \
   && touch /home/node/.persist/.claude.json /home/node/.persist/.zsh_history \

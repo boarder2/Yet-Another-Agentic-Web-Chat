@@ -105,6 +105,33 @@ function cloneModel(model: BaseChatModel): BaseChatModel {
 }
 
 /**
+ * ChatOpenAI transports read their own `modelKwargs`, and `withConfig` rebuilds
+ * from `fields`; re-point every copy that survives so the level cannot be
+ * dropped by a later tool-binding rebuild.
+ */
+function setModelKwargs(
+  cloned: MutableModel,
+  request: Record<string, unknown>,
+): void {
+  const current = asObject(cloned.modelKwargs);
+  const { reasoning_effort: _ignored, ...withoutEffort } = current;
+  const next = { ...withoutEffort, ...request };
+  cloned.modelKwargs = next;
+  if (cloned.fields && typeof cloned.fields === 'object') {
+    cloned.fields = {
+      ...asObject(cloned.fields),
+      modelKwargs: { ...next },
+    };
+  }
+  for (const childKey of ['responses', 'completions']) {
+    const child = cloned[childKey];
+    if (child && typeof child === 'object') {
+      (child as MutableModel).modelKwargs = { ...next };
+    }
+  }
+}
+
+/**
  * Bind one resolved effort to a private model copy. The catalog models are
  * cached singletons, so provider-specific fields must never be changed in
  * place while another run may be using the same entry.
@@ -233,23 +260,9 @@ export function applyReasoningEffort(
       }
       break;
     }
-    case 'deepseek': {
-      const current = asObject(cloned.modelKwargs);
-      const { reasoning_effort: _ignored, ...withoutEffort } = current;
-      const next = { ...withoutEffort, ...request };
-      cloned.modelKwargs = next;
-      if (cloned.fields && typeof cloned.fields === 'object') {
-        cloned.fields = {
-          ...asObject(cloned.fields),
-          modelKwargs: { ...next },
-        };
-      }
-      for (const childKey of ['responses', 'completions']) {
-        const child = cloned[childKey];
-        if (child && typeof child === 'object') {
-          (child as MutableModel).modelKwargs = { ...next };
-        }
-      }
+    case 'deepseek':
+    case 'openai-compatible': {
+      setModelKwargs(cloned, request);
       break;
     }
   }

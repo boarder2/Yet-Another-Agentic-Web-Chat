@@ -29,7 +29,7 @@ Chat and System models are selected from the chat composer. The memory-processin
 
 ### OpenAI-compatible providers
 
-Each provider has a unique display name, a canonical HTTP(S) `/v1` base URL, an Enabled switch, and an optional Supports Embeddings switch. YAAWC discovers model IDs from `GET /v1/models`; enabled providers appear in model selectors using their configured display names. The Chat adapter always uses streaming `/v1/chat/completions`. A provider can be tested even while disabled, including an endpoint that returns zero models.
+Each provider has a unique display name, a canonical HTTP(S) `/v1` base URL, an Enabled switch, an optional Supports Embeddings switch, and an optional Reasoning effort declaration (the named effort levels that endpoint accepts, chosen from the seven canonical levels). YAAWC discovers model IDs from `GET /v1/models`; enabled providers appear in model selectors using their configured display names. The Chat adapter always uses streaming `/v1/chat/completions`. A provider can be tested even while disabled, including an endpoint that returns zero models. Discovery cannot report reasoning support, so a provider that declares no levels offers no effort selector; see [Models and providers](./models-and-providers.md).
 
 Optional request headers are entered as repeatable write-only fields. Header names are visible for editing, while values are encrypted individually and never returned. A blank existing value means unchanged; removing a row deletes that header. Redirects, invalid model responses, and slow or unreachable endpoints produce sanitized test errors without affecting other providers.
 

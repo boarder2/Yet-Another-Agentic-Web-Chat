@@ -1,5 +1,12 @@
 import type { openaiCompatibleProviders } from '@/lib/db/schema';
 import {
+  isReasoningEffort,
+  normalizeReasoningEfforts,
+  OPENAI_COMPATIBLE_PROVIDER_KEY_PREFIX,
+  REASONING_EFFORT_LEVELS,
+  type ReasoningEffort,
+} from '@/lib/providers/reasoningEffort';
+import {
   decryptHeaderValues,
   getSecretHeaderNames,
   validateSecretHeaders,
@@ -29,6 +36,7 @@ export interface CreateOpenAICompatibleProviderInput {
   baseUrl: string;
   enabled?: boolean;
   supportsEmbeddings?: boolean;
+  supportedReasoningEfforts?: ReasoningEffort[];
   headers?: Record<string, string>;
 }
 
@@ -37,10 +45,12 @@ export interface PatchOpenAICompatibleProviderInput {
   baseUrl?: string;
   enabled?: boolean;
   supportsEmbeddings?: boolean;
+  /** `null` clears the declaration; an array replaces it. */
+  supportedReasoningEfforts?: ReasoningEffort[] | null;
   headersPatch?: Record<string, string | null>;
 }
 
-export const OPENAI_COMPATIBLE_PROVIDER_KEY_PREFIX = 'openai-compatible:';
+export { OPENAI_COMPATIBLE_PROVIDER_KEY_PREFIX };
 
 export function openAICompatibleProviderKey(id: string): string {
   return `${OPENAI_COMPATIBLE_PROVIDER_KEY_PREFIX}${id}`;
@@ -138,6 +148,33 @@ export function validateOpenAICompatibleHeaders(
   { allowNull = false }: { allowNull?: boolean } = {},
 ): string | null {
   return validateSecretHeaders(value, { allowNull });
+}
+
+/**
+ * Validate a provider's declared effort levels. Malformed input is rejected
+ * rather than pruned, so a typo cannot silently narrow an endpoint's levels.
+ */
+export function normalizeSupportedReasoningEfforts(
+  value: unknown,
+): ReasoningEffort[] {
+  if (!Array.isArray(value)) {
+    throw new OpenAICompatibleProviderValidationError(
+      'supportedReasoningEfforts must be an array',
+    );
+  }
+  if (value.some((level) => !isReasoningEffort(level))) {
+    throw new OpenAICompatibleProviderValidationError(
+      `supportedReasoningEfforts must only contain: ${REASONING_EFFORT_LEVELS.join(
+        ', ',
+      )}`,
+    );
+  }
+  if (new Set(value).size !== value.length) {
+    throw new OpenAICompatibleProviderValidationError(
+      'supportedReasoningEfforts must not contain duplicates',
+    );
+  }
+  return normalizeReasoningEfforts(value);
 }
 
 export function redactOpenAICompatibleProvider(

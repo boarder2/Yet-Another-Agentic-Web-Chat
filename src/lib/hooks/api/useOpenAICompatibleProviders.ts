@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api/client';
 import { qk } from '@/lib/api/keys';
+import type { ReasoningEffort } from '@/lib/providers/reasoningEffort';
 
 export interface OpenAICompatibleProvider {
   id: string;
@@ -11,6 +12,8 @@ export interface OpenAICompatibleProvider {
   baseUrl: string;
   enabled: boolean;
   supportsEmbeddings: boolean;
+  /** Named effort levels the endpoint accepts; empty means none declared. */
+  supportedReasoningEfforts: ReasoningEffort[];
   /** Header names only. Header values are never returned by the API. */
   headerNames: string[];
   createdAt: string;
@@ -22,6 +25,7 @@ export interface OpenAICompatibleProviderInput {
   baseUrl: string;
   enabled?: boolean;
   supportsEmbeddings?: boolean;
+  supportedReasoningEfforts?: ReasoningEffort[];
   headers?: Record<string, string>;
 }
 
@@ -30,6 +34,8 @@ export interface OpenAICompatibleProviderPatch {
   baseUrl?: string;
   enabled?: boolean;
   supportsEmbeddings?: boolean;
+  /** `null` clears the declared levels. */
+  supportedReasoningEfforts?: ReasoningEffort[] | null;
   headersPatch?: Record<string, string | null>;
 }
 

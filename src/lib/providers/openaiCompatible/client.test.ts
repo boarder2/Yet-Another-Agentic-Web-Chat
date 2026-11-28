@@ -8,6 +8,9 @@ import {
   SystemMessage,
   ToolMessage,
 } from '@langchain/core/messages';
+import { tool } from '@langchain/core/tools';
+import { z } from 'zod';
+import { applyReasoningEffort } from '../resolveModels';
 import {
   createOpenAICompatibleChatModel,
   createOpenAICompatibleEmbeddingModel,
@@ -98,6 +101,62 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
   invalidateOpenAICompatibleProviderDiscovery();
+});
+
+describe('OpenAI-compatible reasoning effort wire format', () => {
+  const searchTool = tool(() => 'Search results', {
+    name: 'web_search',
+    description: 'Search the web',
+    schema: z.object({ query: z.string() }),
+  });
+
+  /** Send through `bindTools`, the agent path that rebuilds the model. */
+  async function boundRequestBody(
+    model: BaseChatModel,
+  ): Promise<Record<string, unknown>> {
+    const fetchMock = vi.fn().mockResolvedValue(streamingResponse());
+    vi.stubGlobal('fetch', fetchMock);
+    const bound = model.bindTools?.([searchTool]);
+    if (!bound) throw new Error('Compatible model lost its tool binding');
+    await bound.invoke([new HumanMessage('Search the web')]);
+    return requestParts(fetchMock).body;
+  }
+
+  it('sends the declared level verbatim after a tool-binding rebuild', async () => {
+    const model = createOpenAICompatibleChatModel(provider(), 'local-model');
+    const configured = applyReasoningEffort(
+      model,
+      'openai-compatible:provider-1',
+      'local-model',
+      'medium',
+      ['off', 'low', 'medium', 'high'],
+    );
+
+    const body = await boundRequestBody(configured);
+    expect(body.reasoning_effort).toBe('medium');
+    expect(body.tools).toHaveLength(1);
+  });
+
+  it('sends none for Off and omits the field when no levels are declared', async () => {
+    const declared = applyReasoningEffort(
+      createOpenAICompatibleChatModel(provider(), 'local-model'),
+      'openai-compatible:provider-1',
+      'local-model',
+      'off',
+      ['off', 'low', 'medium', 'high'],
+    );
+    expect((await boundRequestBody(declared)).reasoning_effort).toBe('none');
+
+    const undeclared = applyReasoningEffort(
+      createOpenAICompatibleChatModel(provider(), 'local-model'),
+      'openai-compatible:provider-1',
+      'local-model',
+      'high',
+    );
+    expect(await boundRequestBody(undeclared)).not.toHaveProperty(
+      'reasoning_effort',
+    );
+  });
 });
 
 describe('parseOpenAICompatibleModels', () => {

@@ -1,0 +1,1 @@
+ALTER TABLE `openai_compatible_providers` ADD `supported_reasoning_efforts` text DEFAULT '[]' NOT NULL;

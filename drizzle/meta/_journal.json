@@ -232,6 +232,13 @@
       "when": 1788673570018,
       "tag": "0032_perfect_firedrake",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1795883575992,
+      "tag": "0033_natural_jack_power",
+      "breakpoints": true
     }
   ]
 }

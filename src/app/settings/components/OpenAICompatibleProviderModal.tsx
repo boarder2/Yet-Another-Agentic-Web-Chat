@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
 import AppSwitch from '@/components/ui/AppSwitch';
 import { Field } from '@/components/ui/Field';
+import { FilterChip } from '@/components/ui/FilterChip';
 import { IconButton } from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
 import Modal from '@/components/ui/Modal';
@@ -14,6 +15,10 @@ import {
   usePatchOpenAICompatibleProvider,
   type OpenAICompatibleProvider,
 } from '@/lib/hooks/api/useOpenAICompatibleProviders';
+import {
+  REASONING_EFFORT_OPTIONS,
+  type ReasoningEffort,
+} from '@/lib/providers/reasoningEffort';
 import { generateId } from '@/lib/utils/id';
 
 type HeaderRow = {
@@ -27,8 +32,19 @@ type ProviderForm = {
   baseUrl: string;
   enabled: boolean;
   supportsEmbeddings: boolean;
+  /** Off means the endpoint declares no levels; its models use Provider default. */
+  supportsReasoningEffort: boolean;
+  reasoningEfforts: ReasoningEffort[];
   headers: HeaderRow[];
 };
+
+/** Levels a typical llama.cpp-style server accepts; still opt-in. */
+const SUGGESTED_REASONING_EFFORTS: ReasoningEffort[] = [
+  'off',
+  'low',
+  'medium',
+  'high',
+];
 
 function emptyForm(): ProviderForm {
   return {
@@ -36,6 +52,8 @@ function emptyForm(): ProviderForm {
     baseUrl: '',
     enabled: true,
     supportsEmbeddings: false,
+    supportsReasoningEffort: false,
+    reasoningEfforts: [],
     headers: [],
   };
 }
@@ -46,6 +64,8 @@ function formFromProvider(provider: OpenAICompatibleProvider): ProviderForm {
     baseUrl: provider.baseUrl,
     enabled: provider.enabled,
     supportsEmbeddings: provider.supportsEmbeddings,
+    supportsReasoningEffort: provider.supportedReasoningEfforts.length > 0,
+    reasoningEfforts: [...provider.supportedReasoningEfforts],
     headers: provider.headerNames.map((name) => ({
       id: generateId(),
       name,
@@ -105,6 +125,9 @@ function formError(
 ): string | null {
   if (!form.name.trim()) return 'Name is required.';
   if (!form.baseUrl.trim()) return 'Base URL is required.';
+  if (form.supportsReasoningEffort && form.reasoningEfforts.length === 0) {
+    return 'Select at least one reasoning effort level.';
+  }
 
   const seen = new Set<string>();
   const original = new Set(originalNames.map((name) => name.toLowerCase()));
@@ -180,6 +203,9 @@ export default function OpenAICompatibleProviderModal({
           baseUrl: form.baseUrl.trim(),
           enabled: form.enabled,
           supportsEmbeddings: form.supportsEmbeddings,
+          supportedReasoningEfforts: form.supportsReasoningEffort
+            ? form.reasoningEfforts
+            : null,
           ...(headersPatch ? { headersPatch } : {}),
         });
         toast.success(`Updated "${form.name.trim()}"`);
@@ -190,6 +216,9 @@ export default function OpenAICompatibleProviderModal({
           baseUrl: form.baseUrl.trim(),
           enabled: form.enabled,
           supportsEmbeddings: form.supportsEmbeddings,
+          supportedReasoningEfforts: form.supportsReasoningEffort
+            ? form.reasoningEfforts
+            : [],
           ...(headers ? { headers } : {}),
         });
         toast.success(`Added "${form.name.trim()}"`);
@@ -220,6 +249,15 @@ export default function OpenAICompatibleProviderModal({
       headers: [...current.headers, { id, name: 'Authorization', value: '' }],
     }));
     focusHeaderValue(id);
+  };
+
+  const toggleReasoningEffort = (level: ReasoningEffort) => {
+    setForm((current) => ({
+      ...current,
+      reasoningEfforts: current.reasoningEfforts.includes(level)
+        ? current.reasoningEfforts.filter((candidate) => candidate !== level)
+        : [...current.reasoningEfforts, level],
+    }));
   };
 
   return (
@@ -305,6 +343,65 @@ export default function OpenAICompatibleProviderModal({
               aria-label="Supports Embeddings"
             />
           </Field>
+          <Field
+            grouped
+            label="Reasoning effort"
+            hint="Declare the named levels this endpoint accepts; discovery cannot detect them."
+            className="flex-row items-center justify-between"
+          >
+            <AppSwitch
+              checked={form.supportsReasoningEffort}
+              onChange={(supportsReasoningEffort) =>
+                setForm((current) => ({
+                  ...current,
+                  supportsReasoningEffort,
+                  reasoningEfforts: supportsReasoningEffort
+                    ? current.reasoningEfforts
+                    : [],
+                }))
+              }
+              aria-label="Reasoning effort"
+            />
+          </Field>
+          {form.supportsReasoningEffort && (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-fg-muted">
+                  Selected levels are sent as the standard reasoning_effort
+                  request field; unselected levels stay unavailable so the
+                  endpoint never receives a value it rejects.
+                </p>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="self-start"
+                  onClick={() =>
+                    setForm((current) => ({
+                      ...current,
+                      reasoningEfforts: [...SUGGESTED_REASONING_EFFORTS],
+                    }))
+                  }
+                >
+                  Suggest common levels
+                </Button>
+              </div>
+              <div
+                role="group"
+                aria-label="Supported reasoning effort levels"
+                className="flex flex-wrap gap-1.5"
+              >
+                {REASONING_EFFORT_OPTIONS.map((option) => (
+                  <FilterChip
+                    key={option.value}
+                    selected={form.reasoningEfforts.includes(option.value)}
+                    onClick={() => toggleReasoningEffort(option.value)}
+                  >
+                    {option.label}
+                  </FilterChip>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-col gap-2 border-t border-surface-2 pt-4">

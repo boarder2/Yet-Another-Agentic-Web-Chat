@@ -9,6 +9,7 @@ import {
   getNativeReasoningEffortProfile,
   getSupportedReasoningEfforts,
   isReasoningEffort,
+  isOpenAICompatibleProviderKey,
   normalizeReasoningEfforts,
   parseReasoningEffort,
 } from './reasoningEffort';
@@ -241,13 +242,45 @@ describe('native reasoning effort request fragments', () => {
     },
   );
 
-  it('does not map unsupported providers', () => {
+  it('maps a compatible provider key to the standard Chat Completions field', () => {
     expect(
       getNativeReasoningEffortConfig(
         'openai-compatible:provider-1',
-        'model',
-        'high',
+        'local-model',
+        'medium',
       ),
+    ).toEqual({
+      provider: 'openai-compatible',
+      effort: 'medium',
+      nativeEffort: 'medium',
+      request: { reasoning_effort: 'medium' },
+    });
+    expect(
+      getNativeReasoningEffortConfig(
+        'openai-compatible:provider-1',
+        'local-model',
+        'off',
+      ),
+    ).toEqual({
+      provider: 'openai-compatible',
+      effort: 'off',
+      nativeEffort: 'none',
+      request: { reasoning_effort: 'none' },
+    });
+  });
+
+  it('does not map providers outside the effort contract', () => {
+    expect(
+      getNativeReasoningEffortConfig('groq', 'openai/gpt-oss-20b', 'high'),
     ).toBeUndefined();
+    // Only the namespaced catalog key is a compatible provider.
+    expect(
+      getNativeReasoningEffortConfig('openai-compatible', 'model', 'high'),
+    ).toBeUndefined();
+    expect(isOpenAICompatibleProviderKey('openai-compatible:provider-1')).toBe(
+      true,
+    );
+    expect(isOpenAICompatibleProviderKey('openai-compatible')).toBe(false);
+    expect(isOpenAICompatibleProviderKey('openai')).toBe(false);
   });
 });

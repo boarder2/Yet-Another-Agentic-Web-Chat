@@ -29,6 +29,7 @@ type ProviderResponse = {
   baseUrl: string;
   enabled: boolean;
   supportsEmbeddings: boolean;
+  supportedReasoningEfforts: string[];
   headerNames: string[];
   [key: string]: unknown;
 };
@@ -276,6 +277,31 @@ test('enforces strict scalar and header-map validation on create and patch', asy
       },
       message: 'headers must be an object',
     },
+    {
+      data: {
+        name: uniq('invalid'),
+        baseUrl: upstreamBaseUrl(),
+        supportedReasoningEfforts: 'high',
+      },
+      message: 'supportedReasoningEfforts must be an array',
+    },
+    {
+      data: {
+        name: uniq('invalid'),
+        baseUrl: upstreamBaseUrl(),
+        supportedReasoningEfforts: ['ultra'],
+      },
+      message:
+        'supportedReasoningEfforts must only contain: off, minimal, low, medium, high, xhigh, max',
+    },
+    {
+      data: {
+        name: uniq('invalid'),
+        baseUrl: upstreamBaseUrl(),
+        supportedReasoningEfforts: ['low', 'low'],
+      },
+      message: 'supportedReasoningEfforts must not contain duplicates',
+    },
   ];
 
   for (const { data, message } of createCases) {
@@ -309,6 +335,14 @@ test('enforces strict scalar and header-map validation on create and patch', asy
       },
       message: 'duplicate header name: authorization',
     },
+    {
+      data: { supportedReasoningEfforts: 'high' },
+      message: 'supportedReasoningEfforts must be an array',
+    },
+    {
+      data: { supportedReasoningEfforts: ['off', 'off'] },
+      message: 'supportedReasoningEfforts must not contain duplicates',
+    },
   ];
 
   for (const { data, message } of patchCases) {
@@ -319,6 +353,67 @@ test('enforces strict scalar and header-map validation on create and patch', asy
     expect(response.status()).toBe(400);
     expect((await response.json()).error).toBe(message);
   }
+});
+
+test('declares reasoning effort levels per provider and republishes them to the catalog', async ({
+  request,
+}) => {
+  const provider = await createProvider(request, {
+    enabled: true,
+    supportedReasoningEfforts: ['high', 'off', 'low', 'medium'],
+  });
+  expect(provider.supportedReasoningEfforts).toEqual([
+    'off',
+    'low',
+    'medium',
+    'high',
+  ]);
+  const providerUrl = `/api/providers/openai-compatible/${provider.id}`;
+
+  const detail = await request.get(providerUrl);
+  expect((await detail.json()).provider.supportedReasoningEfforts).toEqual([
+    'off',
+    'low',
+    'medium',
+    'high',
+  ]);
+
+  const replaced = await request.patch(providerUrl, {
+    data: { supportedReasoningEfforts: ['minimal', 'low'] },
+  });
+  expect(replaced.status()).toBe(200);
+  expect((await replaced.json()).provider.supportedReasoningEfforts).toEqual([
+    'minimal',
+    'low',
+  ]);
+
+  const cleared = await request.patch(providerUrl, {
+    data: { supportedReasoningEfforts: null },
+  });
+  expect(cleared.status()).toBe(200);
+  expect((await cleared.json()).provider.supportedReasoningEfforts).toEqual([]);
+
+  // Discovery advertises no effort capability, so the catalog entry can only
+  // carry what the provider row declares.
+  const models = await request.get('/api/models');
+  expect(models.status()).toBe(200);
+  const catalog = (await models.json()).chatModelProviders[
+    `openai-compatible:${provider.id}`
+  ];
+  expect(catalog['local-model']).not.toHaveProperty(
+    'supportedReasoningEfforts',
+  );
+
+  const declared = await request.patch(providerUrl, {
+    data: { supportedReasoningEfforts: ['off', 'low'] },
+  });
+  expect(declared.status()).toBe(200);
+  const refreshed = await request.get('/api/models');
+  expect(
+    (await refreshed.json()).chatModelProviders[
+      `openai-compatible:${provider.id}`
+    ]['local-model'].supportedReasoningEfforts,
+  ).toEqual(['off', 'low']);
 });
 
 test('preserves and removes individual encrypted headers through patches', async ({

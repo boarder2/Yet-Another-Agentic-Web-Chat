@@ -15,6 +15,7 @@ import {
   normalizeOpenAICompatibleBaseUrl,
   normalizeOpenAICompatibleProviderName,
   normalizeOpenAICompatibleProviderNameKey,
+  normalizeSupportedReasoningEfforts,
   redactOpenAICompatibleProvider,
   OpenAICompatibleProviderConflictError,
   OpenAICompatibleProviderValidationError,
@@ -158,6 +159,10 @@ export async function createOpenAICompatibleProvider(
   if (input.headers !== undefined) validateHeaders(input.headers);
   const headers = input.headers ?? {};
   const storedHeaders = nonEmptyHeaders(headers);
+  const supportedReasoningEfforts =
+    input.supportedReasoningEfforts === undefined
+      ? []
+      : normalizeSupportedReasoningEfforts(input.supportedReasoningEfforts);
   const now = new Date();
 
   try {
@@ -170,6 +175,7 @@ export async function createOpenAICompatibleProvider(
         baseUrl,
         enabled: input.enabled ?? true,
         supportsEmbeddings: input.supportsEmbeddings ?? false,
+        supportedReasoningEfforts,
         headers: encryptHeaders(storedHeaders),
         createdAt: now,
         updatedAt: now,
@@ -213,6 +219,13 @@ export async function updateOpenAICompatibleProvider(
       );
     }
     updates.supportsEmbeddings = input.supportsEmbeddings;
+  }
+
+  if (input.supportedReasoningEfforts !== undefined) {
+    updates.supportedReasoningEfforts =
+      input.supportedReasoningEfforts === null
+        ? []
+        : normalizeSupportedReasoningEfforts(input.supportedReasoningEfforts);
   }
 
   if (input.headersPatch !== undefined) {

@@ -12,10 +12,12 @@ import {
 import {
   normalizeOpenAICompatibleBaseUrl,
   normalizeOpenAICompatibleProviderName,
+  normalizeSupportedReasoningEfforts,
   OpenAICompatibleProviderConflictError,
   OpenAICompatibleProviderValidationError,
   type PatchOpenAICompatibleProviderInput,
 } from '@/lib/providers/openaiCompatible/types';
+import type { ReasoningEffort } from '@/lib/providers/reasoningEffort';
 import {
   EncryptionNotConfiguredError,
   isEncryptionConfigured,
@@ -62,6 +64,10 @@ function parsePatch(
 ): PatchOpenAICompatibleProviderInput {
   validateBoolean(body, 'enabled');
   validateBoolean(body, 'supportsEmbeddings');
+  // A patch's null explicitly clears the declaration; malformed values do not.
+  if (body.supportedReasoningEfforts != null) {
+    normalizeSupportedReasoningEfforts(body.supportedReasoningEfforts);
+  }
 
   for (const field of ['name', 'baseUrl']) {
     if (field in body && typeof body[field] !== 'string') {
@@ -84,6 +90,8 @@ function parsePatch(
     baseUrl: body.baseUrl as string | undefined,
     enabled: body.enabled as boolean | undefined,
     supportsEmbeddings: body.supportsEmbeddings as boolean | undefined,
+    supportedReasoningEfforts: body.supportedReasoningEfforts as
+      ReasoningEffort[] | null | undefined,
     headersPatch: body.headersPatch as
       Record<string, string | null> | undefined,
   };

@@ -161,6 +161,13 @@ async function loadCompatibleChatCatalog(
             {
               displayName: descriptor.name?.trim() || descriptor.id,
               model: createOpenAICompatibleChatModel(provider, descriptor.id),
+              ...(provider.supportedReasoningEfforts.length
+                ? {
+                    supportedReasoningEfforts: [
+                      ...provider.supportedReasoningEfforts,
+                    ],
+                  }
+                : {}),
             },
           ]),
         );

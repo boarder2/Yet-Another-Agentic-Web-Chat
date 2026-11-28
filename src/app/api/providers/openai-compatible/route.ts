@@ -14,9 +14,11 @@ import { openAICompatibleProviderKey } from '@/lib/providers/openaiCompatible/ty
 import {
   normalizeOpenAICompatibleBaseUrl,
   normalizeOpenAICompatibleProviderName,
+  normalizeSupportedReasoningEfforts,
   OpenAICompatibleProviderConflictError,
   OpenAICompatibleProviderValidationError,
 } from '@/lib/providers/openaiCompatible/types';
+import type { ReasoningEffort } from '@/lib/providers/reasoningEffort';
 import {
   EncryptionNotConfiguredError,
   isEncryptionConfigured,
@@ -64,6 +66,9 @@ function validateCreateBody(body: Record<string, unknown>): void {
   normalizeOpenAICompatibleBaseUrl(body.baseUrl);
   validateBoolean(body, 'enabled');
   validateBoolean(body, 'supportsEmbeddings');
+  if (body.supportedReasoningEfforts !== undefined) {
+    normalizeSupportedReasoningEfforts(body.supportedReasoningEfforts);
+  }
   if (body.headers !== undefined) {
     const error = validateSecretHeaders(body.headers);
     if (error) throw new OpenAICompatibleProviderValidationError(error);
@@ -121,6 +126,8 @@ export async function POST(req: NextRequest) {
       baseUrl: body.baseUrl as string,
       enabled: body.enabled as boolean | undefined,
       supportsEmbeddings: body.supportsEmbeddings as boolean | undefined,
+      supportedReasoningEfforts: body.supportedReasoningEfforts as
+        ReasoningEffort[] | undefined,
       headers,
     });
     try {

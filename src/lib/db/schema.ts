@@ -9,6 +9,7 @@ import {
 } from 'drizzle-orm/sqlite-core';
 import type { WorkspaceModelOverride } from '@/lib/workspaces/types';
 import type { ModelRef } from '@/lib/providers/resolveModels';
+import type { ReasoningEffort } from '@/lib/providers/reasoningEffort';
 
 export const messages = sqliteTable(
   'messages',
@@ -356,6 +357,13 @@ export const openaiCompatibleProviders = sqliteTable(
       .$type<Record<string, string>>()
       .notNull()
       .default(sql`'{}'`),
+    /** /v1/models advertises no effort capability, so the row declares it. */
+    supportedReasoningEfforts: text('supported_reasoning_efforts', {
+      mode: 'json',
+    })
+      .$type<ReasoningEffort[]>()
+      .notNull()
+      .default(sql`'[]'`),
     createdAt: integer('created_at', { mode: 'timestamp' })
       .notNull()
       .$defaultFn(() => new Date()),

@@ -97,6 +97,11 @@ function ProviderRow({
           <Badge tone={provider.supportsEmbeddings ? 'info' : 'default'}>
             {provider.supportsEmbeddings ? 'Embeddings' : 'No embeddings'}
           </Badge>
+          {provider.supportedReasoningEfforts.length > 0 && (
+            <Badge tone="info" size="compact">
+              effort: {provider.supportedReasoningEfforts.join(' · ')}
+            </Badge>
+          )}
           <span>
             {provider.headerNames.length} header
             {provider.headerNames.length === 1 ? '' : 's'}

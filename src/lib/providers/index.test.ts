@@ -130,6 +130,7 @@ const provider = (
     baseUrl: `https://${id}.example/v1`,
     enabled: true,
     supportsEmbeddings: false,
+    supportedReasoningEfforts: [],
     headers: {},
     createdAt: new Date(0),
     updatedAt: new Date(0),
@@ -205,6 +206,33 @@ describe('provider registries and dynamic catalogs', () => {
       alpha,
       'z-model',
     );
+  });
+
+  it('carries the declared effort levels from the provider row onto catalog entries', async () => {
+    const declared = provider('provider-a', 'Declared Gateway', {
+      supportedReasoningEfforts: ['off', 'low', 'medium', 'high'],
+    });
+    const undeclared = provider('provider-b', 'Undeclared Gateway');
+    mocks.listEnabledOpenAICompatibleProviders.mockResolvedValue([
+      declared,
+      undeclared,
+    ]);
+    mocks.discoverOpenAICompatibleModels.mockResolvedValue([
+      { id: 'local-model' },
+    ]);
+
+    const models = await getAvailableChatModelProviders({
+      includeHidden: true,
+      forceRefresh: true,
+    });
+
+    expect(
+      models['openai-compatible:provider-a']['local-model']
+        .supportedReasoningEfforts,
+    ).toEqual(['off', 'low', 'medium', 'high']);
+    expect(
+      models['openai-compatible:provider-b']['local-model'],
+    ).not.toHaveProperty('supportedReasoningEfforts');
   });
 
   it('isolates one failed dynamic provider while retaining the others', async () => {

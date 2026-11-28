@@ -106,6 +106,60 @@ describe('reasoning effort model-reference resolution', () => {
     expect(invocationParams(resolved!).reasoning_effort).toBeUndefined();
   });
 
+  it('clamps a stale effort to the levels a compatible provider declares', async () => {
+    const cached = new ChatOpenAI({
+      apiKey: 'compatible-key',
+      model: 'local-model',
+      useResponsesApi: false,
+    }) as unknown as BaseChatModel;
+    mocks.getAvailableChatModelProviders.mockResolvedValue({
+      'openai-compatible:provider-1': {
+        'local-model': catalogEntry(cached, ['off', 'low', 'medium', 'high']),
+      },
+    });
+
+    const stale = await resolveModelRef({
+      provider: 'openai-compatible:provider-1',
+      name: 'local-model',
+      reasoningEffort: 'max',
+    });
+    expect(stale).not.toBeNull();
+    expect(stale).not.toBe(cached);
+    expect(invocationParams(stale!).reasoning_effort).toBe('high');
+
+    const supported = await resolveModelRef({
+      provider: 'openai-compatible:provider-1',
+      name: 'local-model',
+      reasoningEffort: 'low',
+    });
+    expect(invocationParams(supported!).reasoning_effort).toBe('low');
+    expect(invocationParams(cached).reasoning_effort).toBeUndefined();
+  });
+
+  it('omits effort for a compatible model with no declared levels', async () => {
+    const cached = new ChatOpenAI({
+      apiKey: 'compatible-key',
+      model: 'local-model',
+      useResponsesApi: false,
+      modelKwargs: { existing: 'value' },
+    }) as unknown as BaseChatModel;
+    mocks.getAvailableChatModelProviders.mockResolvedValue({
+      'openai-compatible:provider-2': {
+        'local-model': catalogEntry(cached),
+      },
+    });
+
+    const resolved = await resolveModelRef({
+      provider: 'openai-compatible:provider-2',
+      name: 'local-model',
+      reasoningEffort: 'high',
+    });
+
+    expect(resolved).toBe(cached);
+    expect(invocationParams(resolved!).reasoning_effort).toBeUndefined();
+    expect(invocationParams(resolved!).existing).toBe('value');
+  });
+
   it('inherits the complete chat configuration when system falls back to chat', async () => {
     const chat = new ChatOpenAI({
       apiKey: 'openai-key',

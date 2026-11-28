@@ -199,7 +199,25 @@ export function withoutReasoningEffort<T extends object>(
 }
 
 export type ReasoningEffortProvider =
-  'openrouter' | 'openai' | 'anthropic' | 'gemini' | 'deepseek';
+  | 'openrouter'
+  | 'openai'
+  | 'anthropic'
+  | 'gemini'
+  | 'deepseek'
+  | 'openai-compatible';
+
+/**
+ * Catalog provider keys for configured OpenAI-compatible endpoints. Defined
+ * here because `openaiCompatible/types.ts` imports the DB schema, which is not
+ * import-safe from this isomorphic module.
+ */
+export const OPENAI_COMPATIBLE_PROVIDER_KEY_PREFIX = 'openai-compatible:';
+
+export function isOpenAICompatibleProviderKey(provider: string): boolean {
+  return provider
+    .toLowerCase()
+    .startsWith(OPENAI_COMPATIBLE_PROVIDER_KEY_PREFIX);
+}
 
 export interface NativeReasoningEffortProfile {
   readonly provider: ReasoningEffortProvider;
@@ -873,6 +891,19 @@ export function getNativeReasoningEffortConfig(
   effort: ReasoningEffort,
 ): NativeReasoningEffortConfig | undefined {
   const normalizedProvider = provider.toLowerCase();
+
+  // Compatible endpoints declare their levels on the provider row; the request
+  // shape is the standard Chat Completions field.
+  if (isOpenAICompatibleProviderKey(normalizedProvider)) {
+    const nativeEffort = effort === 'off' ? 'none' : effort;
+    return {
+      provider: 'openai-compatible',
+      effort,
+      nativeEffort,
+      request: { reasoning_effort: nativeEffort },
+    };
+  }
+
   if (!NATIVE_PROVIDERS.has(normalizedProvider)) return undefined;
   const nativeProvider = normalizedProvider as ReasoningEffortProvider;
 

@@ -6,6 +6,7 @@ import {
   normalizeOpenAICompatibleBaseUrl,
   normalizeOpenAICompatibleProviderName,
   normalizeOpenAICompatibleProviderNameKey,
+  normalizeSupportedReasoningEfforts,
   openAICompatibleProviderKey,
   OpenAICompatibleProviderValidationError,
   redactOpenAICompatibleProvider,
@@ -22,6 +23,7 @@ const provider = (
     baseUrl: 'https://example.com/v1',
     enabled: true,
     supportsEmbeddings: false,
+    supportedReasoningEfforts: [],
     headers: {},
     createdAt: new Date(0),
     updatedAt: new Date(0),
@@ -82,9 +84,31 @@ describe('normalizeOpenAICompatibleBaseUrl', () => {
   });
 });
 
+describe('normalizeSupportedReasoningEfforts', () => {
+  it('accepts a curated subset and stores it in canonical order', () => {
+    expect(
+      normalizeSupportedReasoningEfforts(['high', 'off', 'medium', 'low']),
+    ).toEqual(['off', 'low', 'medium', 'high']);
+    expect(normalizeSupportedReasoningEfforts([])).toEqual([]);
+  });
+
+  it.each([
+    ['a non-array', 'high'],
+    ['an array with an unknown level', ['high', 'ultra']],
+    ['an array with a non-string', ['high', null]],
+    ['an array with duplicates', ['high', 'high']],
+  ])('rejects %s', (_label, value) => {
+    expectValidation(
+      () => normalizeSupportedReasoningEfforts(value),
+      /supportedReasoningEfforts/,
+    );
+  });
+});
+
 describe('provider redaction and hydration', () => {
   it('returns header names only and decrypts values only at the runtime boundary', () => {
     const row = provider({
+      supportedReasoningEfforts: ['off', 'low'],
       headers: {
         Authorization: encrypt('Bearer secret'),
         'X-API-Key': encrypt('api-secret'),
@@ -93,6 +117,7 @@ describe('provider redaction and hydration', () => {
 
     const redacted = redactOpenAICompatibleProvider(row);
     expect(redacted.headerNames).toEqual(['Authorization', 'X-API-Key']);
+    expect(redacted.supportedReasoningEfforts).toEqual(['off', 'low']);
     expect(redacted).not.toHaveProperty('headers');
     expect(JSON.stringify(redacted)).not.toContain('secret');
 

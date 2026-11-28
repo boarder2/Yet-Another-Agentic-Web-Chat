@@ -13,11 +13,14 @@
     "source=yaawc-deep-research,target=/home/yaawc/storage/deep_research,type=volume",
     "source=yaawc-user-state,target=/home/node/.persist,type=volume",
     // Keeps the container's Linux install from clobbering the host checkout's node_modules.
-    "source=yaawc-node-modules,target=/workspaces/YAAWC/node_modules,type=volume"
+    "source=yaawc-node-modules,target=/workspaces/YAAWC/node_modules,type=volume",
+    // Docker Desktop's forward of the host's launchd SSH agent; VS Code forwards its own, plain `docker exec` shells need this.
+    "source=/run/host-services/ssh-auth.sock,target=/run/host-services/ssh-auth.sock,type=bind"
   ],
   "containerEnv": {
     "SEARXNG_API_URL": "${localEnv:SEARXNG_API_SCHEME:https}://${localEnv:SEARXNG_API_HOST:searxng.int.bit-shift.com}",
     "DATA_DIR": "/home/yaawc/data",
+    "SSH_AUTH_SOCK": "/run/host-services/ssh-auth.sock",
     // containerEnv, not remoteEnv, so shells started with plain `docker exec` (e.g. herdr) see these too.
     "LANGSMITH_ENDPOINT": "${localEnv:LANGSMITH_ENDPOINT}",
     "LANGSMITH_API_KEY": "${localEnv:LANGSMITH_API_KEY}",
@@ -36,8 +39,9 @@
     "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {}
   },
   "postCreateCommand": "mkdir -p node_modules && sudo chown node:node node_modules && npm ci --fetch-timeout=600000 && npx playwright install chromium || true",
+  // The forwarded SSH agent socket is root-only; open it to the node user.
   // Ensure persisted config dirs exist behind the volume mount; seed each tool's config on first use, never overwriting an existing one.
-  "postStartCommand": "mkdir -p /home/node/.persist/gh /home/node/.persist/keyrings /home/node/.persist/opencode-config /home/node/.persist/opencode-data /home/node/.persist/opencode-state /home/node/.persist/herdr /home/node/.persist/pi/agent; [ -f /home/node/.persist/opencode-config/opencode.json ] || printf '%s\\n' '{ \"$schema\": \"https://opencode.ai/config.json\", \"lsp\": true }' > /home/node/.persist/opencode-config/opencode.json; [ -f /home/node/.persist/herdr/config.toml ] || printf '%s\\n' '[terminal]' 'default_shell = \"/usr/bin/zsh\"' 'new_cwd = \"/workspaces/YAAWC\"' > /home/node/.persist/herdr/config.toml",
+  "postStartCommand": "sudo chmod 666 /run/host-services/ssh-auth.sock; mkdir -p /home/node/.persist/gh /home/node/.persist/keyrings /home/node/.persist/opencode-config /home/node/.persist/opencode-data /home/node/.persist/opencode-state /home/node/.persist/herdr /home/node/.persist/pi/agent; [ -f /home/node/.persist/opencode-config/opencode.json ] || printf '%s\\n' '{ \"$schema\": \"https://opencode.ai/config.json\", \"lsp\": true }' > /home/node/.persist/opencode-config/opencode.json; [ -f /home/node/.persist/herdr/config.toml ] || printf '%s\\n' '[terminal]' 'default_shell = \"/usr/bin/zsh\"' 'new_cwd = \"/workspaces/YAAWC\"' > /home/node/.persist/herdr/config.toml",
   "customizations": {
     "vscode": {
       "settings": {

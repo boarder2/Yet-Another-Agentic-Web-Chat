@@ -17,4 +17,5 @@ Without VS Code: `devcontainer up --workspace-folder .` (the `@devcontainers/cli
 - Claude Code (`~/.claude`, `~/.claude.json`), GitHub CLI credentials/config, opencode, herdr, pi (`~/.pi`), and Zsh history persist in `yaawc-user-state`.
 - `config.toml` is read from the workspace root (it is gitignored).
 - `node_modules` lives in the `yaawc-node-modules` volume, so the container's Linux install never touches the host checkout's.
+- Git over SSH uses the host's SSH agent via Docker Desktop's `/run/host-services/ssh-auth.sock`, which forwards macOS's launchd agent — not one started by a shell plugin. Load your key into it on the host: `ssh-add --apple-use-keychain ~/.ssh/id_rsa`.
 - `LANGSMITH_*` and `CCALT_*` are read from the host environment when the container is created; recreate it to pick up changes.

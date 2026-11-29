@@ -84,7 +84,6 @@ export const loadGeminiChatModels = async () => {
           apiKey: geminiApiKey,
           model: model.key,
           maxRetries: 10,
-          // temperature: 0.7,
         }) as unknown as BaseChatModel,
         ...getReasoningEffortMetadata('gemini', model.key),
       };

@@ -62,8 +62,6 @@ export const POST = async (req: Request) => {
       return Response.json({ error: 'Invalid chat model' }, { status: 400 });
     }
 
-    (llm as unknown as { temperature?: number }).temperature = 0;
-
     const chain = RunnableSequence.from([
       PromptTemplate.fromTemplate(searchTermsPrompt),
       llm,

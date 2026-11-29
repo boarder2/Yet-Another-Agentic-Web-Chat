@@ -73,7 +73,6 @@ export const loadOpenAIChatModels = async () => {
           apiKey: openaiApiKey,
           modelName: model,
           maxRetries: 10,
-          //temperature: model.includes('gpt-5') ? 1 : 0.7,
         }) as unknown as BaseChatModel,
         ...getReasoningEffortMetadata('openai', model),
       };

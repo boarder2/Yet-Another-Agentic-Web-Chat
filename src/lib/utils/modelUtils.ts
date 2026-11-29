@@ -49,13 +49,3 @@ export function getModelName(llm: BaseChatModel): string {
     return 'Unknown';
   }
 }
-
-export function setTemperature(llm: BaseChatModel, temperature?: number) {
-  try {
-    if ('temperature' in llm) {
-      (llm as unknown as Record<string, unknown>).temperature = temperature;
-    }
-  } catch (e) {
-    console.error('Failed to set temperature:', e);
-  }
-}

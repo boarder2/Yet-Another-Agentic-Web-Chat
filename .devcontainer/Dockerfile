@@ -30,7 +30,8 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends gh \
   && apt-get clean && rm -rf /var/lib/apt/lists/* \
   && echo 'node ALL=(root) NOPASSWD:ALL' > /etc/sudoers.d/node \
-  && chmod 0440 /etc/sudoers.d/node
+  && chmod 0440 /etc/sudoers.d/node \
+  && chsh -s /usr/bin/zsh node
 
 # Enable Yarn via Corepack (ships with Node)
 RUN corepack enable
@@ -71,8 +72,9 @@ RUN curl -s https://ohmyposh.dev/install.sh | bash -s && echo 'eval "$(oh-my-pos
   curl -fsSL https://opencode.ai/install | bash && \
   curl -fsSL https://herdr.dev/install.sh | sh
 
-RUN mkdir -p /home/node/.persist/.claude /home/node/.persist/gh /home/node/.persist/keyrings /home/node/.persist/opencode-config /home/node/.persist/opencode-data /home/node/.persist/opencode-state /home/node/.persist/herdr /home/node/.persist/pi /home/node/.config /home/node/.local/share /home/node/.local/state \
+RUN mkdir -p /home/node/.persist/.claude /home/node/.persist/gh /home/node/.persist/keyrings /home/node/.persist/opencode-config /home/node/.persist/opencode-data /home/node/.persist/opencode-state /home/node/.persist/herdr /home/node/.persist/herdr-core /home/node/.persist/pi /home/node/.config /home/node/.local/share /home/node/.local/state \
   && touch /home/node/.persist/.claude.json /home/node/.persist/.zsh_history \
+  && printf '%s\n' '# Herdr.app drives the container through herdr-core (`hc`), which reads this config, not ~/.config/herdr.' 'shell = ["/usr/bin/zsh"]' > /home/node/.persist/herdr-core/config.toml \
   && if [ -d /home/node/.claude ] && [ ! -L /home/node/.claude ]; then cp -a /home/node/.claude/. /home/node/.persist/.claude/ && rm -rf /home/node/.claude; fi \
   && if [ -d /home/node/.config/gh ] && [ ! -L /home/node/.config/gh ]; then cp -a /home/node/.config/gh/. /home/node/.persist/gh/ && rm -rf /home/node/.config/gh; fi \
   && if [ -d /home/node/.local/share/keyrings ] && [ ! -L /home/node/.local/share/keyrings ]; then cp -a /home/node/.local/share/keyrings/. /home/node/.persist/keyrings/ && rm -rf /home/node/.local/share/keyrings; fi \
@@ -90,6 +92,7 @@ RUN mkdir -p /home/node/.persist/.claude /home/node/.persist/gh /home/node/.pers
   && ln -sfn /home/node/.persist/opencode-data /home/node/.local/share/opencode \
   && ln -sfn /home/node/.persist/opencode-state /home/node/.local/state/opencode \
   && ln -sfn /home/node/.persist/herdr /home/node/.config/herdr \
+  && ln -sfn /home/node/.persist/herdr-core /home/node/.config/herdr-core \
   && ln -sfn /home/node/.persist/pi /home/node/.pi \
   && ln -sfn /home/node/.persist/.claude.json /home/node/.claude.json \
   && ln -sfn /home/node/.persist/.zsh_history /home/node/.zsh_history

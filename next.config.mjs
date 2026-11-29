@@ -1,6 +1,23 @@
+import { execSync } from 'node:child_process';
+
 const allowedDevOrigins = process.env.YAAWC_ALLOWED_DEV_ORIGINS?.split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
+
+// CI passes the SHA; a local build falls back to its git HEAD. Image builds have
+// neither a copied git tree nor a git binary, so the chain must never throw.
+function buildSha() {
+  if (process.env.NEXT_PUBLIC_BUILD_SHA)
+    return process.env.NEXT_PUBLIC_BUILD_SHA;
+  try {
+    return execSync('git rev-parse --short HEAD', {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    return 'unknown';
+  }
+}
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -25,6 +42,12 @@ const nextConfig = {
       './node_modules/playwright/**/*',
       './docs/capabilities/**/*.md',
     ],
+  },
+  // Inlined into the server and client bundles at build time, so the running
+  // image needs no env to report its identity in the Settings header.
+  env: {
+    NEXT_PUBLIC_BUILD_SHA: buildSha(),
+    NEXT_PUBLIC_BUILD_DATE: new Date().toISOString().slice(0, 10),
   },
   allowedDevOrigins,
 };

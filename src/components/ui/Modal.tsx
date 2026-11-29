@@ -39,6 +39,7 @@ export default function Modal({
   size = 'md',
   title,
   footer,
+  headerAccessory,
   className,
   bodyClassName,
   children,
@@ -48,6 +49,7 @@ export default function Modal({
   size?: ModalSize;
   title?: React.ReactNode;
   footer?: React.ReactNode;
+  headerAccessory?: React.ReactNode;
   className?: string;
   bodyClassName?: string;
   children: React.ReactNode;
@@ -85,6 +87,13 @@ export default function Modal({
               <DialogTitle className="flex min-w-0 items-center gap-2 truncate font-medium">
                 {title}
               </DialogTitle>
+              {/* Never inside DialogTitle: the dialog's accessible name must stay
+                  exactly the title. */}
+              {headerAccessory && (
+                <div className="ml-auto flex shrink-0 items-center">
+                  {headerAccessory}
+                </div>
+              )}
               <IconButton icon={X} label="Close" onClick={onClose} />
             </div>
           )}

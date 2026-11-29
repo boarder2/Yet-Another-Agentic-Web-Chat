@@ -62,7 +62,7 @@ docker compose logs --no-color --tail=200 app
 curl -f http://localhost:5005/api/config
 ```
 
-Then open the application and verify that existing chats, uploads, workspace files, credentials, model discovery, search, and any enabled Docker-backed tools behave as expected. A successful HTTP response alone does not prove that the correct data volume or configuration was mounted. Confirm that `DATA_DIR`, `CONFIG_PATH`, and the passphrase source are unchanged.
+Then open the application and verify that existing chats, uploads, workspace files, credentials, model discovery, search, and any enabled Docker-backed tools behave as expected. A successful HTTP response alone does not prove that the correct data volume or configuration was mounted. Confirm that `DATA_DIR`, `CONFIG_PATH`, and the passphrase source are unchanged. The Settings dialog header shows the running build's commit SHA and build date, so an operator can confirm which build is live, which matters because `latest` is a moving channel; only the Docker workflow supplies the SHA, so any image built without `--build-arg NEXT_PUBLIC_BUILD_SHA=<sha>` reports `unknown` as the commit, since no build stage copies the git tree and the base image ships no `git` binary.
 
 ## Manual update
 

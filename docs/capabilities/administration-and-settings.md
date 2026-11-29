@@ -1,6 +1,6 @@
 # Administration and settings
 
-Settings are opened from the desktop sidebar or the mobile chat settings control, and are grouped by the area they change. Most non-secret settings are synchronized through the local database so another browser can receive them; appearance and a few device controls remain device-local.
+Settings are opened from the desktop sidebar or the mobile chat settings control, and are grouped by the area they change. Most non-secret settings are synchronized through the local database so another browser can receive them; appearance and a few device controls remain device-local. The Settings header shows the running build's commit and build date.
 
 ## General settings
 

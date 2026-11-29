@@ -20,6 +20,10 @@ COPY public ./public
 RUN mkdir -p /home/yaawc/data
 # Fail the build on lint or type errors so the image build is the single CI gate.
 RUN npm run lint && npx tsc --noEmit
+# The runtime stage needs nothing: NEXT_PUBLIC_* is inlined by `next build`.
+# Declared last so a changing SHA does not also bust `npm ci`, lint, and tsc.
+ARG NEXT_PUBLIC_BUILD_SHA
+ENV NEXT_PUBLIC_BUILD_SHA=$NEXT_PUBLIC_BUILD_SHA
 RUN npm run build
 
 RUN npx --yes @vercel/ncc build ./src/lib/db/migrate.ts -o migrator

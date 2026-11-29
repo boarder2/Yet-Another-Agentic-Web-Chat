@@ -34,6 +34,9 @@ export default function SettingsDialog({
           Settings
         </>
       }
+      headerAccessory={
+        <span className="text-xs text-fg-muted">{`${process.env.NEXT_PUBLIC_BUILD_SHA?.slice(0, 7)} · ${process.env.NEXT_PUBLIC_BUILD_DATE}`}</span>
+      }
     >
       <SettingsPanel
         variant="modal"

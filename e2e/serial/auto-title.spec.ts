@@ -3,6 +3,7 @@ import type { APIRequestContext } from '@playwright/test';
 import { uid } from '../utils/helpers';
 import { seedScheduledChat } from '../utils/seed';
 import { collectSseEvents, eventsOfType, type ChatEvent } from '../utils/sse';
+import { HomePage } from '../pages/HomePage';
 
 // autoTitleEnabled is a DB-synced, instance-wide setting (seeded OFF for the
 // suite). These tests flip it, so they live in the single-worker `serial`
@@ -11,6 +12,13 @@ import { collectSseEvents, eventsOfType, type ChatEvent } from '../utils/sse';
 async function setAutoTitle(request: APIRequestContext, on: boolean) {
   const res = await request.patch('/api/settings', {
     data: { autoTitleEnabled: String(on) },
+  });
+  expect(res.ok()).toBe(true);
+}
+
+async function setChatModel(request: APIRequestContext, model: string) {
+  const res = await request.patch('/api/settings', {
+    data: { chatModelProvider: 'test', chatModel: model },
   });
   expect(res.ok()).toBe(true);
 }
@@ -63,6 +71,39 @@ async function getChat(request: APIRequestContext, chatId: string) {
 test.describe('auto-generated chat titles', () => {
   test.afterEach(async ({ request }) => {
     await setAutoTitle(request, false);
+    await setChatModel(request, 'test-direct');
+  });
+
+  // Pins the visible contract, not the mechanism that keeps it: a turn
+  // abandoned mid-stream still titles the chat in the DB, while the tab stays
+  // on the page title of the blank window the navigation mounted.
+  test('an abandoned turn titles the chat without pulling the tab back', async ({
+    page,
+    request,
+  }) => {
+    await setAutoTitle(request, true);
+    // Paced so the turn is still streaming when the user navigates away; the
+    // auto-title is pushed after the answer completes, i.e. after the chat
+    // window is gone.
+    await setChatModel(request, 'test-slow');
+
+    const chat = new HomePage(page);
+    await chat.goto();
+    await chat.sendMessage(`left-behind-${Date.now()}`);
+    await page.waitForURL(/\/c\//);
+    const chatId = new URL(page.url()).pathname.split('/').pop()!;
+    await chat.cancelButton.waitFor({ state: 'visible' });
+
+    await page.locator('.hidden.lg\\:fixed a[href="/"]').last().click();
+
+    // The title lands only after the whole paced answer streams, so the poll
+    // needs a run-sized budget; then the tab must still show the page title.
+    await expect
+      .poll(async () => (await getChat(request, chatId)).title, {
+        timeout: 15_000,
+      })
+      .toBe('Deterministic Test Title');
+    expect(await page.title()).toMatch(/^(\(\d+\) )?Chat - YAAWC$/);
   });
 
   test('first-turn completion generates a title and pushes a chatTitle event', async ({

@@ -64,10 +64,7 @@ const ChatActions = ({
     beginEdit,
     cancel,
     save: saveTitle,
-  } = useInlineRename(chatId, displayTitle, (next) => {
-    onTitleChange?.(next);
-    document.title = next;
-  });
+  } = useInlineRename(chatId, displayTitle, (next) => onTitleChange?.(next));
 
   const timeAgo =
     messages.length > 0

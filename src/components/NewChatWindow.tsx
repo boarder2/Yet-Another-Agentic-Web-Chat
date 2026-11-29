@@ -15,9 +15,12 @@ import ChatWindow from './ChatWindow';
 const NewChatWindow = ({
   rootPath,
   workspaceId,
+  tabTitle,
 }: {
   rootPath: string;
   workspaceId?: string;
+  /** This page's tab title, restored when a fresh blank chat mounts. */
+  tabTitle?: string;
 }) => {
   const pathname = usePathname();
   const [resetKey, setResetKey] = useState(0);
@@ -30,7 +33,9 @@ const NewChatWindow = ({
     prevPath.current = pathname;
   }, [pathname, rootPath]);
 
-  return <ChatWindow key={resetKey} workspaceId={workspaceId} />;
+  return (
+    <ChatWindow key={resetKey} workspaceId={workspaceId} tabTitle={tabTitle} />
+  );
 };
 
 export default NewChatWindow;

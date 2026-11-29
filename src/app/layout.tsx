@@ -3,6 +3,7 @@ import { Montserrat } from 'next/font/google';
 import 'katex/dist/katex.min.css';
 import './globals.css';
 import { cn } from '@/lib/utils';
+import { DEFAULT_TAB_TITLE } from '@/lib/tabTitle';
 import Sidebar from '@/components/Sidebar';
 import { Toaster } from 'sonner';
 import ThemeController from '@/components/theme/Controller';
@@ -19,7 +20,7 @@ const montserrat = Montserrat({
 });
 
 export const metadata: Metadata = {
-  title: 'YAAWC - Chat with the internet',
+  title: DEFAULT_TAB_TITLE,
   description:
     'YAAWC is an AI powered chatbot that is connected to the internet.',
 };

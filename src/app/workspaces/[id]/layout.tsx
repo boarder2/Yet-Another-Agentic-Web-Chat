@@ -1,6 +1,7 @@
 import { Metadata } from 'next';
 import WorkspaceShell from '@/components/Workspaces/WorkspaceShell';
 import { getWorkspace } from '@/lib/workspaces/service';
+import { workspaceTabTitle } from '@/lib/tabTitle';
 
 export async function generateMetadata({
   params,
@@ -10,7 +11,7 @@ export async function generateMetadata({
   const { id } = await params;
   const workspace = await getWorkspace(id);
   if (!workspace?.name) return {};
-  return { title: `${workspace.name} - YAAWC` };
+  return { title: workspaceTabTitle(workspace.name) };
 }
 
 export default async function Layout({

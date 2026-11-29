@@ -295,10 +295,6 @@ const Chat = ({
       messageEnd.current?.scrollIntoView({ behavior: 'smooth' });
     };
 
-    if (messages.length === 1) {
-      document.title = `${messages[0].content.substring(0, 30)} - YAAWC`;
-    }
-
     // Always scroll when user sends a message, resetting the scroll-tracking
     // state that the scroll listeners maintain. These resets are coupled to the
     // scroll side-effect performed here.

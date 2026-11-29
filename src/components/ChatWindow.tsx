@@ -58,6 +58,7 @@ import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { qk } from '@/lib/api/keys';
 import { apiFetch, clientFetch } from '@/lib/api/client';
+import { DEFAULT_TAB_TITLE } from '@/lib/tabTitle';
 import type { ActiveRunsData } from '@/lib/hooks/api/useActiveRuns';
 import { useMarkChatSeen } from '@/lib/hooks/api/useActiveRuns';
 import { useSkills } from '@/lib/hooks/api/useSkills';
@@ -273,7 +274,6 @@ const loadMessages = async (
   // first message only for a title-less legacy row.
   const chatTitle = data.chat.title || messages[0]?.content || '';
   if (setTitle) setTitle(chatTitle);
-  document.title = chatTitle;
 
   const files = data.chat.files.map((file: Record<string, string>) => {
     return {
@@ -338,9 +338,12 @@ const RENDER_KEYS = [
 const ChatWindow = ({
   id,
   workspaceId,
+  tabTitle = DEFAULT_TAB_TITLE,
 }: {
   id?: string;
   workspaceId?: string;
+  /** The tab title of the page hosting this window, used while it shows no chat. */
+  tabTitle?: string;
 }) => {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -380,6 +383,14 @@ const ChatWindow = ({
   // title, the in-chat header, and export filenames; updated live by the
   // auto-title `setChatTitle` effect and by manual rename.
   const [title, setTitle] = useState('');
+
+  // The tab title is this window's to own while it is the chat on screen: a
+  // new chat swaps the URL with history.replaceState, so returning to an
+  // already-mounted page changes no route tree and Next applies no metadata —
+  // without this effect nothing else would put the page title back.
+  useEffect(() => {
+    document.title = title || tabTitle;
+  }, [title, tabTitle]);
 
   const [chatModelProvider, setChatModelProvider] = useState<ChatModelProvider>(
     {
@@ -753,7 +764,6 @@ const ChatWindow = ({
         // refreshed via the invalidation below regardless.
         if (effect.chatId === chatId) {
           setTitle(effect.title);
-          document.title = effect.title;
         }
         queryClient.invalidateQueries({ queryKey: qk.chatsInfiniteRoot });
         break;
@@ -1312,12 +1322,10 @@ const ChatWindow = ({
       const wsId = workspaceId ?? selectedWorkspaceId;
       const newUrl = wsId ? `/workspaces/${wsId}/c/${chatId}` : `/c/${chatId}`;
       window.history.replaceState(null, '', newUrl);
-      // loadMessages normally sets the tab title on mount; since we no longer
-      // remount, set it here for the freshly-titled chat. This is the interim
-      // title (matches what chat creation writes to the DB) until the auto-title
-      // `setChatTitle` effect replaces it when the first answer completes.
+      // The interim title (matches what chat creation writes to the DB) until
+      // the auto-title `setChatTitle` effect replaces it when the first answer
+      // completes.
       setTitle(message);
-      document.title = message;
       // The chat row is created server-side on this first message; invalidate
       // the cached chat lists so history/sidebar show it instead of waiting out
       // the default staleTime.

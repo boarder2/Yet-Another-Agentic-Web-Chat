@@ -11,7 +11,6 @@ import { RecursiveCharacterTextSplitter } from '@langchain/textsplitters';
 import { Document } from '@langchain/core/documents';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { z } from 'zod';
-// import { getLangfuseCallbacks } from '@/lib/tracing/langfuse';
 
 interface FileRes {
   fileName: string;
@@ -62,9 +61,7 @@ Generate topics that describe what this document is about, its domain, and key s
       name: 'generate_topics',
     });
 
-    const result = await structuredLlm.invoke(prompt, {
-      // ...getLangfuseCallbacks(),
-    });
+    const result = await structuredLlm.invoke(prompt);
     console.log('Generated topics:', result.topics);
     // Filename is included for context
     return filename + ', ' + result.topics.join(', ');

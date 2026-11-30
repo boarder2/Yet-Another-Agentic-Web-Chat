@@ -8,7 +8,6 @@ import { WidgetProcessRequest } from '@/lib/types/api';
 import { fetchSourceContent } from '@/lib/dashboard/sources';
 import { themePromptBlock } from '@/lib/widgets/widgetTheme';
 import { getRequestClock, localIsoString, type RunClock } from '@/lib/clock';
-// import { getLangfuseCallbacks } from '@/lib/tracing/langfuse';
 
 // Helper function to replace variables in prompt
 function replacePromptVariables(
@@ -94,7 +93,6 @@ async function processWithLLM(
     },
     {
       recursionLimit: 15, // Limit recursion depth to prevent infinite loops
-      // ...getLangfuseCallbacks(),
     },
   );
 

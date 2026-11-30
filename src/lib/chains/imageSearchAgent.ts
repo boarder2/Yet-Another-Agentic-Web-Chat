@@ -10,7 +10,6 @@ import LineOutputParser from '../outputParsers/lineOutputParser';
 import { getImageSearchProvider } from '../search/providers';
 import { formatDateForLLM, type RunClock } from '@/lib/clock';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
-// import { getLangfuseCallbacks } from '@/lib/tracing/langfuse';
 
 const imageSearchChainPrompt = `
 # Instructions
@@ -139,7 +138,7 @@ const handleImageSearch = (
   llm: BaseChatModel,
 ) => {
   const imageSearchChain = createImageSearchChain(llm, !!input.isPrivate);
-  return imageSearchChain.invoke(input, {/* ...getLangfuseCallbacks() */});
+  return imageSearchChain.invoke(input);
 };
 
 export default handleImageSearch;

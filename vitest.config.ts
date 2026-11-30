@@ -1,12 +1,11 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
-import tsconfigPaths from 'vite-tsconfig-paths';
 
 // Unit tests cover isolated behavior through interfaces. Keep this suite fast:
 // no DOM, network, or LLM. See CLAUDE.md.
 export default defineConfig({
-  plugins: [tsconfigPaths()],
   resolve: {
+    tsconfigPaths: true,
     alias: {
       'server-only': fileURLToPath(
         new URL('./test/server-only-stub.ts', import.meta.url),

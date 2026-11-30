@@ -5,7 +5,6 @@ import { removeThinkingBlocks } from '@/lib/utils/contentUtils';
 import { Command, getCurrentTaskInput } from '@langchain/langgraph';
 import { SimplifiedAgentStateType } from '@/lib/state/chatAgentState';
 import { ToolMessage } from '@langchain/core/messages';
-// import { getLangfuseCallbacks } from '@/lib/tracing/langfuse';
 import { defineTool } from '@/lib/tools/defineTool';
 
 // Schema for URL fetch tool input
@@ -151,7 +150,6 @@ Provide a comprehensive summary of the above web page content, focusing on infor
 
             const result = await llm.invoke(summarizationPrompt, {
               signal: retrievalSignal || runtime.signal,
-              // ...getLangfuseCallbacks(),
             });
 
             // Record token usage from this LLM call onto the turn's system model row.

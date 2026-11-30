@@ -17,10 +17,6 @@ import {
   yaawcDocsTool,
 } from '@/lib/tools/agents';
 import { ARTIFACT_TOOL_NAMES } from '@/lib/tools/agents/artifactTools';
-// import {
-//   getLangfuseCallbacks,
-//   getLangfuseHandler,
-// } from '@/lib/tracing/langfuse';
 import { getLanggraphCheckpointer } from '@/lib/runs/checkpointer';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { BaseMessage, HumanMessage } from '@langchain/core/messages';

@@ -4,7 +4,6 @@ import { PromptTemplate } from '@langchain/core/prompts';
 import formatChatHistoryAsString from '../utils/formatHistory';
 import { BaseMessage } from '@langchain/core/messages';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
-// import { getLangfuseCallbacks } from '@/lib/tracing/langfuse';
 
 const suggestionGeneratorPrompt = `
 You are an AI suggestion generator for an AI powered search engine.
@@ -64,9 +63,7 @@ const generateSuggestions = (
   llm: BaseChatModel,
 ) => {
   const suggestionGeneratorChain = createSuggestionGeneratorChain(llm);
-  return suggestionGeneratorChain.invoke(input, {
-    // ...getLangfuseCallbacks(),
-  });
+  return suggestionGeneratorChain.invoke(input);
 };
 
 export default generateSuggestions;

@@ -1510,6 +1510,27 @@ const ChatWindow = ({
     });
   };
 
+  // A delete truncates like a rewrite without re-sending: the server already
+  // dropped the rows, so this folds the same slice into the local view. An
+  // artifact the delete destroyed closes its viewer rather than 404 in it.
+  const deleteMessage = (
+    messageId: string,
+    deletedArtifactIds: string[] = [],
+  ) => {
+    const messageIndex = messages.findIndex(
+      (msg) => msg.messageId === messageId,
+    );
+    if (messageIndex === -1) return;
+    setMessages((prev) => prev.slice(0, messageIndex));
+    setScrollTrigger((prev) => prev + 1);
+    if (
+      artifactPanel.artifactId &&
+      deletedArtifactIds.includes(artifactPanel.artifactId)
+    ) {
+      artifactPanel.close();
+    }
+  };
+
   const handleEditMessage = async (
     messageId: string,
     newContent: string,
@@ -1817,6 +1838,7 @@ const ChatWindow = ({
                     sendMessage={sendMessage}
                     scrollTrigger={scrollTrigger}
                     rewrite={rewrite}
+                    deleteMessage={deleteMessage}
                     fileIds={fileIds}
                     setFileIds={setFileIds}
                     files={files}

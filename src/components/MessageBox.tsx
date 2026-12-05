@@ -7,6 +7,7 @@ import { SKILL_TOKEN_SCAN_REGEX } from '@/lib/skills/validation';
 import MarkdownRenderer from './MarkdownRenderer';
 import MessageInput from './MessageInput';
 import MessageTabs from './MessageTabs';
+import DeleteMessage from './MessageActions/DeleteMessage';
 import { IconButton } from '@/components/ui/IconButton';
 import { Document } from '@langchain/core/documents';
 // Wrap valid /skill-name tokens with <SkillToken> so MarkdownRenderer styles
@@ -49,6 +50,7 @@ const MessageBox = ({
   loading,
   isLast,
   rewrite,
+  deleteMessage,
   sendMessage,
   handleEditMessage,
   onThinkBoxToggle,
@@ -64,6 +66,7 @@ const MessageBox = ({
   loading: boolean;
   isLast: boolean;
   rewrite: (messageId: string) => void;
+  deleteMessage: (messageId: string, deletedArtifactIds?: string[]) => void;
   sendMessage: (
     message: string,
     options?: {
@@ -130,6 +133,12 @@ const MessageBox = ({
     setEditPendingImages(message.images ? [...message.images] : []);
   };
 
+  // The opening message has nothing to truncate — the conversation itself is
+  // deleted from the chat header.
+  const canDelete = history
+    .slice(0, messageIndex)
+    .some((msg) => msg.role === 'user');
+
   // Cancel editing
   const cancelEditMessage = () => {
     setIsEditing(false);
@@ -168,16 +177,28 @@ const MessageBox = ({
           ) : (
             <div className="ml-[15%]">
               <div className="relative bg-surface-2 rounded-floating px-4 py-3 border-b-2 border-accent overflow-hidden">
-                <IconButton
-                  icon={Pencil}
-                  label="Edit message"
-                  onClick={startEditMessage}
-                  disabled={loading}
-                  className="absolute right-2 top-2 z-10"
-                />
+                <div className="absolute right-2 top-2 z-10 flex items-center gap-0.5">
+                  <IconButton
+                    icon={Pencil}
+                    label="Edit message"
+                    onClick={startEditMessage}
+                    disabled={loading}
+                  />
+                  {canDelete && (
+                    <DeleteMessage
+                      chatId={message.chatId}
+                      messageId={message.messageId}
+                      disabled={loading}
+                      onDeleted={(artifactIds) =>
+                        deleteMessage(message.messageId, artifactIds)
+                      }
+                    />
+                  )}
+                </div>
                 <div
                   className={cn(
-                    'relative pr-8',
+                    'relative',
+                    canDelete ? 'pr-16' : 'pr-8',
                     isLongMessage && isCollapsed && 'max-h-32 overflow-hidden',
                   )}
                 >

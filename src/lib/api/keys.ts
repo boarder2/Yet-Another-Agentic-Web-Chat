@@ -8,6 +8,7 @@ type ChatsSearchFilter = Omit<ChatsFilter, 'pinned' | 'scheduled'>;
 const SKILLS_NS = ['skills'] as const;
 const MEMORIES_NS = ['memories'] as const;
 const ARTIFACTS_NS = ['artifacts'] as const;
+const MESSAGES_NS = ['messages'] as const;
 
 export const qk = {
   config: ['config'] as const,
@@ -50,7 +51,10 @@ export const qk = {
     ['chats', 'search', q, filter] as const,
   chatLlmSearch: (query: string, filter: ChatsSearchFilter) =>
     ['chats', 'search', 'llm', query, filter] as const,
-  message: (id: string) => ['messages', id] as const,
+  messagesRoot: MESSAGES_NS,
+  message: (id: string) => [...MESSAGES_NS, id] as const,
+  messageDeletionPreview: (chatId: string, messageId: string) =>
+    [...MESSAGES_NS, 'deletion-preview', chatId, messageId] as const,
   activeRuns: ['active-runs'] as const,
   artifactsRoot: ARTIFACTS_NS,
   artifacts: (chatId: string) => [...ARTIFACTS_NS, { chatId }] as const,

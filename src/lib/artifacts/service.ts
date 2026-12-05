@@ -7,6 +7,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  notInArray,
   or,
   sql,
   type SQL,
@@ -433,44 +434,91 @@ export function deleteWorkspaceArtifact(
 }
 
 /**
- * Rewind cleanup: drop the versions those messages produced, then drop any
- * artifact left with no versions at all. Workspace-scoped artifacts are exempt —
- * once an artifact belongs to the workspace its history is shared, and rewinding
- * one chat's turn must not roll back work another chat built on top of.
+ * The chat-scoped artifacts these messages produced, each flagged with whether
+ * it is destroyed outright or merely rewound. Shared by the confirmation
+ * preview and the cleanup so the dialog can never promise more than the delete
+ * delivers. Workspace-scoped artifacts are exempt — once an artifact belongs to
+ * the workspace its history is shared, and rewinding one chat's turn must not
+ * roll back work another chat built on top of.
+ */
+interface AnchoredArtifact {
+  id: string;
+  title: string;
+  /** True when no version anchored outside these messages survives. */
+  removed: boolean;
+}
+
+function anchoredChatScoped(tx: Tx, messageIds: string[]): AnchoredArtifact[] {
+  if (messageIds.length === 0) return [];
+  const affected = tx
+    .selectDistinct({ artifactId: artifactVersions.artifactId })
+    .from(artifactVersions)
+    .where(inArray(artifactVersions.messageId, messageIds))
+    .all()
+    .map((r) => r.artifactId);
+  if (affected.length === 0) return [];
+
+  const exempt = new Set(workspaceOwned(tx, affected));
+  const targets = affected.filter((id) => !exempt.has(id));
+  if (targets.length === 0) return [];
+
+  const surviving = new Set(
+    tx
+      .selectDistinct({ artifactId: artifactVersions.artifactId })
+      .from(artifactVersions)
+      .where(
+        and(
+          inArray(artifactVersions.artifactId, targets),
+          notInArray(artifactVersions.messageId, messageIds),
+        ),
+      )
+      .all()
+      .map((r) => r.artifactId),
+  );
+  return tx
+    .select({ id: artifacts.id, title: artifacts.title })
+    .from(artifacts)
+    .where(inArray(artifacts.id, targets))
+    .all()
+    .map((artifact) => ({ ...artifact, removed: !surviving.has(artifact.id) }));
+}
+
+/** Artifacts a rewind of these messages deletes outright, for a confirmation preview. */
+export function listForMessages(
+  messageIds: string[],
+): Array<{ id: string; title: string }> {
+  return db
+    .transaction((tx) => anchoredChatScoped(tx, messageIds))
+    .filter((artifact) => artifact.removed);
+}
+
+/**
+ * Rewind cleanup: drop the versions those messages produced, then drop every
+ * artifact left with no versions at all.
  */
 export function deleteVersionsForMessages(messageIds: string[]): void {
   if (messageIds.length === 0) return;
   db.transaction((tx) => {
-    const affected = tx
-      .selectDistinct({ artifactId: artifactVersions.artifactId })
-      .from(artifactVersions)
-      .where(inArray(artifactVersions.messageId, messageIds))
-      .all()
-      .map((r) => r.artifactId);
-    if (affected.length === 0) return;
-
-    const exempt = new Set(workspaceOwned(tx, affected));
-    const targets = affected.filter((id) => !exempt.has(id));
-    if (targets.length === 0) return;
+    const anchored = anchoredChatScoped(tx, messageIds);
+    if (anchored.length === 0) return;
 
     tx.delete(artifactVersions)
       .where(
         and(
           inArray(artifactVersions.messageId, messageIds),
-          inArray(artifactVersions.artifactId, targets),
+          inArray(
+            artifactVersions.artifactId,
+            anchored.map((artifact) => artifact.id),
+          ),
         ),
       )
       .run();
 
-    const surviving = tx
-      .selectDistinct({ artifactId: artifactVersions.artifactId })
-      .from(artifactVersions)
-      .where(inArray(artifactVersions.artifactId, targets))
-      .all()
-      .map((r) => r.artifactId);
     dropArtifacts(
       tx,
-      targets.filter((id) => !surviving.includes(id)),
+      anchored
+        .filter((artifact) => artifact.removed)
+        .map((artifact) => artifact.id),
     );
   });
 }

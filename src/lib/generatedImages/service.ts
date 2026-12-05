@@ -25,6 +25,15 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 type BlobRow = Pick<GeneratedImageRow, 'id' | 'extension'>;
 
+type AnchoredRow = BlobRow & {
+  workspaceId: string | null;
+  prompt: string;
+};
+
+const dedupe = (messageIds: string[]) => [
+  ...new Set(messageIds.filter(Boolean)),
+];
+
 const MIME_TO_EXTENSION: Record<string, GeneratedImageExtension> = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
@@ -379,25 +388,41 @@ export function deleteForWorkspace(workspaceId: string): void {
   db.transaction((tx) => deleteRows(tx, deleted));
 }
 
-/** Delete chat-scoped images anchored to discarded assistant messages. */
-export function deleteForMessages(messageIds: string[]): void {
-  const ids = [...new Set(messageIds.filter(Boolean))];
-  if (ids.length === 0) return;
-
-  const rows = db
+/** Chat-scoped images anchored to these assistant messages — the rewind targets. */
+function anchoredChatScoped(messageIds: string[]): AnchoredRow[] {
+  if (messageIds.length === 0) return [];
+  return db
     .select({
       id: generatedImages.id,
       extension: generatedImages.extension,
       workspaceId: generatedImages.workspaceId,
+      prompt: generatedImages.prompt,
     })
     .from(generatedImages)
     .where(
       and(
-        inArray(generatedImages.assistantMessageId, ids),
+        inArray(generatedImages.assistantMessageId, messageIds),
         isNull(generatedImages.workspaceId),
       ),
     )
     .all();
-  const deleted = removeBlobs(rows);
+}
+
+/** Images a rewind of these messages deletes, for a confirmation preview. */
+export function listForMessages(
+  messageIds: string[],
+): Array<{ id: string; prompt: string }> {
+  return anchoredChatScoped(dedupe(messageIds)).map(({ id, prompt }) => ({
+    id,
+    prompt,
+  }));
+}
+
+/** Delete chat-scoped images anchored to discarded assistant messages. */
+export function deleteForMessages(messageIds: string[]): void {
+  const ids = dedupe(messageIds);
+  if (ids.length === 0) return;
+
+  const deleted = removeBlobs(anchoredChatScoped(ids));
   db.transaction((tx) => deleteRows(tx, deleted));
 }

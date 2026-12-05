@@ -39,6 +39,8 @@ Private data is still stored locally while the session exists so the active conv
 
 **Settings → Retention** controls regular chats and scheduled-run chats independently. Each policy can keep data for a number of days, keep a number of most-recent chats, or be disabled. Pinned chats are excluded from regular retention deletion. Scheduled tasks can override the global scheduled-run policy.
 
+Deleting a single message truncates the conversation from that message onward — the same truncation an edit performs — removing it and every later turn along with their persisted run events, cached narration, approval requests and responses, and chat-scoped artifacts and generated images. Only your own messages are deletable, not a conversation's opening message, and not while a run is live or paused. The confirmation dialog previews what the delete will remove before it runs.
+
 Deleting a chat removes its messages and chat-scoped artifacts and generated images. Workspace-owned artifacts and generated images survive deletion of their originating chat because the workspace owns them. Deleting a workspace removes its files and workspace-owned artifacts/images, but detaches its chats and memories into the unscoped area instead of deleting those records.
 
 Retention cleanup also removes expired private sessions and eligible scheduled or regular chats. Keep backups of the deployment data directory if you need recovery; YAAWC does not provide a separate cloud backup.

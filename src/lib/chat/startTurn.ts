@@ -11,7 +11,7 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { BaseMessage, SystemMessage } from '@langchain/core/messages';
 import { buildHistoryFromDb } from '@/lib/utils/buildHistory';
 import crypto from 'crypto';
-import { and, eq, gte } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { EventEmitter } from 'stream';
 import { CachedEmbeddings } from '@/lib/utils/cachedEmbeddings';
 import { retrieveRelevantMemories } from '@/lib/utils/memoryRetrieval';
@@ -43,7 +43,7 @@ import {
   persistInvokedSkills,
 } from '@/lib/skills/invocation';
 import { computeSanitizedContent } from '@/lib/db/sanitizedContent';
-import { deleteForMessages as deleteHistoryForMessages } from '@/lib/history/service';
+import { truncateFrom } from './truncate';
 import {
   startRun,
   getRun,
@@ -144,19 +144,9 @@ const handleHistorySave = async (
   if (messageExists) {
     // Edit equals nuke-and-rebuild from that point. Drops the edited user
     // row, any newer assistant/system rows, and any compaction checkpoints
-    // whose summarized region the edit invalidates.
-    const dropped = await db
-      .delete(messagesSchema)
-      .where(
-        and(
-          eq(messagesSchema.chatId, message.chatId),
-          gte(messagesSchema.id, messageExists.id),
-        ),
-      )
-      .returning({ messageId: messagesSchema.messageId });
-    // Durable history is anchored to the assistant message that produced it,
-    // so the rewind removes discarded chat-scoped items.
-    deleteHistoryForMessages(dropped.map((r) => r.messageId));
+    // whose summarized region the edit invalidates — plus the durable history
+    // and per-message records those turns produced.
+    truncateFrom(message.chatId, messageExists.id);
   }
 
   await db

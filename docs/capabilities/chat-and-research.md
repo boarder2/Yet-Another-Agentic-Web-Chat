@@ -59,6 +59,7 @@ Rendering is display-only. The original Markdown and LaTeX remain the source for
 - Stop an in-progress run from the composer.
 - Steer a running agent by typing into the composer while it works. See [Steer a running agent](#steer-a-running-agent).
 - Edit a user message to rebuild the conversation from that turn onward. Later messages and turn-scoped generated history are discarded.
+- Delete one of your own messages to remove it and everything after it, without rebuilding. The confirmation lists the messages, artifacts, and generated images that go with them — chat-scoped history is deleted, workspace-owned artifacts are kept. There is no undo. The opening message has no delete action, and deletion is unavailable while a run is active: delete the conversation or stop the run instead.
 - Rename a conversation from its title. Automatic titles can be disabled in Settings.
 - Rewrite an assistant answer, copy the response with its citations, or read it aloud.
 - Export a conversation as Markdown or PDF from the chat header.

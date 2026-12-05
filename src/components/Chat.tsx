@@ -65,6 +65,7 @@ const Chat = ({
   sendMessage,
   scrollTrigger,
   rewrite,
+  deleteMessage,
   fileIds,
   setFileIds,
   files,
@@ -126,6 +127,7 @@ const Chat = ({
   loading: boolean;
   scrollTrigger: number;
   rewrite: (messageId: string) => void;
+  deleteMessage: (messageId: string, deletedArtifactIds?: string[]) => void;
   fileIds: string[];
   setFileIds: (fileIds: string[]) => void;
   files: File[];
@@ -447,6 +449,7 @@ const Chat = ({
               loading={loading}
               isLast={isLast}
               rewrite={rewrite}
+              deleteMessage={deleteMessage}
               sendMessage={sendMessage}
               handleEditMessage={handleEditMessage}
               onThinkBoxToggle={onThinkBoxToggle}

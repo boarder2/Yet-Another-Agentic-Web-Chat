@@ -16,7 +16,7 @@ Artifacts are agent-authored, self-contained HTML documents stored beside a chat
 - `editArtifact()` reads the scoped latest version, applies one exact edit, and inserts a full successor snapshot in the same transaction.
 - `readArtifact()` hides inaccessible artifacts as missing. Explicit invalid versions report the latest version.
 - Chat deletion removes chat-scoped artifacts but only clears chat provenance from workspace artifacts. Workspace deletion removes its artifacts.
-- Rewind cleanup removes versions anchored to rewound messages only for chat-scoped artifacts; one workspace chat must not roll back shared history.
+- Rewind cleanup (message edit or delete) removes versions anchored to the discarded messages only for chat-scoped artifacts; one workspace chat must not roll back shared history. `listForMessages` reports only the artifacts that are destroyed outright — one still holding a version anchored outside the range is rewound, not deleted — so a delete confirmation never over-claims.
 
 Agent edits always target the latest version. Concurrent edits serialize, and each `oldStr` is matched against the latest content inside the transaction. There is no expected-version CAS: a stale edit can still succeed when its exact match remains unique. On no-match or ambiguity, reread instead of replacing blindly. `applyExactEdit.ts` rejects an empty `oldStr`, identical strings, no match, and ambiguous matches; an empty `newStr` is deletion.
 

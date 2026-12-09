@@ -14,8 +14,8 @@
     "source=yaawc-user-state,target=/home/node/.persist,type=volume",
     // Keeps the container's Linux install from clobbering the host checkout's node_modules.
     "source=yaawc-node-modules,target=/workspaces/YAAWC/node_modules,type=volume",
-    // Docker Desktop's forward of the host's launchd SSH agent; VS Code forwards its own, plain `docker exec` shells need this.
-    "source=/run/host-services/ssh-auth.sock,target=/run/host-services/ssh-auth.sock,type=bind"
+    // Host SSH agent socket (GNOME Keyring on Linux, Docker Desktop forward on macOS); plain `docker exec` shells need this.
+    "source=${localEnv:SSH_AUTH_SOCK},target=/run/host-services/ssh-auth.sock,type=bind"
   ],
   "containerEnv": {
     "SEARXNG_API_URL": "${localEnv:SEARXNG_API_SCHEME:https}://${localEnv:SEARXNG_API_HOST:searxng.int.bit-shift.com}",

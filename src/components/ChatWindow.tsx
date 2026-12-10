@@ -1382,12 +1382,14 @@ const ChatWindow = ({
       : chatModelProvider.name;
 
     // An absent System selection means the server should use the complete Chat
-    // reference, including its reasoning effort. A partial persisted selection
-    // is explicit and must remain invalid rather than falling back to Chat.
+    // reference, including its reasoning effort. Empty strings count as absent
+    // (the picker batch-writes cleared roles as ''), while a partial persisted
+    // selection is explicit and must remain invalid rather than falling back
+    // to Chat.
     const systemModelProvider = localStorage.getItem('systemModelProvider');
     const systemModelName = localStorage.getItem('systemModel');
     const hasExplicitSystemModel =
-      systemModelProvider !== null || systemModelName !== null;
+      (systemModelProvider ?? '') !== '' || (systemModelName ?? '') !== '';
     const chatReasoningEffort = localStorage.getItem('chatReasoningEffort');
     const systemReasoningEffort = localStorage.getItem('systemReasoningEffort');
 
@@ -1750,7 +1752,7 @@ const ChatWindow = ({
       const systemModelProvider = localStorage.getItem('systemModelProvider');
       const systemModel = localStorage.getItem('systemModel');
       const hasExplicitSystemModel =
-        systemModelProvider !== null || systemModel !== null;
+        (systemModelProvider ?? '') !== '' || (systemModel ?? '') !== '';
       const chatReasoningEffort = localStorage.getItem('chatReasoningEffort');
       const systemReasoningEffort = localStorage.getItem(
         'systemReasoningEffort',

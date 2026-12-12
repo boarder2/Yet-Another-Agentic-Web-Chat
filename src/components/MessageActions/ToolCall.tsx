@@ -28,6 +28,7 @@ import {
   ChevronRight,
   BookOpen,
   Plug,
+  CalendarClock,
 } from 'lucide-react';
 import { CodeBlock } from '../CodeBlock';
 import { Card } from '@/components/ui/Card';
@@ -135,6 +136,13 @@ export const ToolCall = ({
   imageId,
   mcpArgs,
   mcpResult,
+  action,
+  cron,
+  scheduleSummary,
+  timezone,
+  decision,
+  runChatId,
+  enabled,
   children,
 }: {
   type?: string;
@@ -160,6 +168,13 @@ export const ToolCall = ({
   imageId?: string;
   mcpArgs?: string;
   mcpResult?: string;
+  action?: string;
+  cron?: string;
+  scheduleSummary?: string;
+  timezone?: string;
+  decision?: string;
+  runChatId?: string;
+  enabled?: string | boolean;
   children?: React.ReactNode;
 }) => {
   const [expanded, setExpanded] = useState(false);
@@ -262,6 +277,8 @@ export const ToolCall = ({
         return <FilePen size={16} className="text-accent" />;
       case 'read_artifact':
         return <FileCode size={16} className="text-accent" />;
+      case 'manage_scheduled_tasks':
+        return <CalendarClock size={16} className="text-accent" />;
       default:
         return <Settings size={16} className="text-fg-muted" />;
     }
@@ -607,6 +624,59 @@ export const ToolCall = ({
             <BookOpen size={16} />
           </span>
           <span>Edit skill</span>
+        </>
+      );
+    }
+
+    if (type === 'manage_scheduled_tasks') {
+      const labels: Record<string, string> = {
+        list: 'Listing scheduled tasks',
+        create: 'Creating scheduled task',
+        update: 'Updating scheduled task',
+        delete: 'Deleting scheduled task',
+        run_now: 'Running scheduled task now',
+      };
+      const label = (action && labels[action]) || 'Managing scheduled tasks';
+      // The approval answer patches the widget with the resolved task state;
+      // before that, fall back to whatever the model named at call time.
+      const summary = scheduleSummary ?? cron;
+      return (
+        <>
+          <span className="mr-2">{getIcon(type)}</span>
+          <span>
+            {label}
+            {query || summary ? ':' : ''}
+          </span>
+          {query && (
+            <ArgChip wide mono={false}>
+              {decodeHtmlEntities(query)}
+            </ArgChip>
+          )}
+          {summary && <ArgChip bordered>{decodeHtmlEntities(summary)}</ArgChip>}
+          {timezone && <ArgChip bordered>{timezone}</ArgChip>}
+          {action === 'update' &&
+            enabled !== undefined &&
+            !isTrue(enabled) &&
+            status !== 'running' && (
+              <span className="ml-2 px-2 py-0.5 bg-warning-soft text-warning rounded-control text-xs">
+                Disabled
+              </span>
+            )}
+          {decision === 'rejected' && (
+            <span className="ml-2 px-2 py-0.5 bg-danger-soft text-danger rounded-control text-xs">
+              Rejected
+            </span>
+          )}
+          {freeformText && (
+            <ArgChip wide mono={false}>
+              {decodeHtmlEntities(freeformText)}
+            </ArgChip>
+          )}
+          {status === 'success' && runChatId && (
+            <ArgChip href={`/c/${runChatId}`} mono={false}>
+              View run ↗
+            </ArgChip>
+          )}
         </>
       );
     }

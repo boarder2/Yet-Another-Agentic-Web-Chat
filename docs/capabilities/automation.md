@@ -1,6 +1,6 @@
 # Automation
 
-Automations turn a reusable prompt into a manual workflow or a cron-based scheduled task. They are managed under `/automations`.
+Automations turn a reusable prompt into a manual workflow or a cron-based scheduled task. They are managed under `/automations` and from chat.
 
 ## Build a workflow
 
@@ -34,6 +34,12 @@ Create one or more schedules for a workflow. A schedule stores a label, the save
 The Scheduled Tasks page shows the cron description, enabled/disabled state, active run, last status, last error, and a link to the latest run chat. You can run a schedule immediately, edit it, toggle it, or delete it. Deleting a workflow or schedule does not delete past run chats.
 
 If a workflow edit makes a saved schedule fill set invalid, the schedule is disabled with a reason. Update its inputs or edit the workflow before enabling it again.
+
+## Manage from chat
+
+The agent can manage scheduled tasks from an interactive chat. Its scheduled-task tool lists existing tasks (read-only) and proposes creating, updating, deleting, or immediately running one; the tool is fully unavailable outside interactive chats, so subagents, Agent Panel runs, and scheduled runs cannot read or change the task list. Every proposal pauses the run for user approval, showing the task name, full prompt, a human-readable schedule summary, timezone, model, and enabled state; nothing applies until you approve, and you can reject with a comment. An immediate run starts in the background: the reply links to the new run chat instead of waiting for the result, and a disabled task must be enabled before it can run. A task that changed since the proposal was made is rejected and the agent must re-read it. Deleting a task removes its workflow only when no other schedule references it, and past run chats are kept either way.
+
+A task created through the tool is a dedicated workflow that inherits the launching chat's Chat and System models, runs with Web Search focus, has no persona, methodology, or icon, and inherits global retention. Its timezone defaults to your current timezone. Created tasks use a plain prompt: custom input fields are not supported through the tool (built-ins such as `{{@today}}` remain valid), and the tool cannot change a task's model or focus mode — edit those under `/automations`. The tool is available in all top-level focus modes but not in subagents, Agent Panel runs, or scheduled runs.
 
 ## Headless behavior
 

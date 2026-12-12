@@ -27,6 +27,7 @@ import type {
   PendingQuestion,
   PendingEditApproval,
   PendingSkillEditApproval,
+  PendingScheduleChangeApproval,
   PendingMcpApproval,
 } from '@/lib/streaming/chatState';
 // The chat message vocabulary is defined once in the streaming module; re-export
@@ -331,6 +332,7 @@ const RENDER_KEYS = [
   'pendingQuestions',
   'pendingEditApprovals',
   'pendingSkillEditApprovals',
+  'pendingScheduleChangeApprovals',
   'pendingMcpApprovals',
   'chartSpecsByMessage',
 ] as const satisfies readonly (keyof ChatStreamState)[];
@@ -480,6 +482,7 @@ const ChatWindow = ({
     pendingQuestions,
     pendingEditApprovals,
     pendingSkillEditApprovals,
+    pendingScheduleChangeApprovals,
     pendingMcpApprovals,
     chartSpecsByMessage,
   } = streamState;
@@ -513,6 +516,9 @@ const ChatWindow = ({
   const setPendingSkillEditApprovals = (
     v: SetStateAction<Record<string, PendingSkillEditApproval[]>>,
   ) => setField('pendingSkillEditApprovals', v);
+  const setPendingScheduleChangeApprovals = (
+    v: SetStateAction<Record<string, PendingScheduleChangeApproval[]>>,
+  ) => setField('pendingScheduleChangeApprovals', v);
   const setPendingMcpApprovals = (
     v: SetStateAction<Record<string, PendingMcpApproval[]>>,
   ) => setField('pendingMcpApprovals', v);
@@ -1025,6 +1031,7 @@ const ChatWindow = ({
                       executions: PendingExecution[];
                       editApprovals: PendingEditApproval[];
                       skillEditApprovals: PendingSkillEditApproval[];
+                      scheduleChangeApprovals: PendingScheduleChangeApproval[];
                       mcpApprovals: PendingMcpApproval[];
                     }
                   >();
@@ -1034,6 +1041,7 @@ const ChatWindow = ({
                       executions: [],
                       editApprovals: [],
                       skillEditApprovals: [],
+                      scheduleChangeApprovals: [],
                       mcpApprovals: [],
                     };
                     seeds.set(msgId, b);
@@ -1107,6 +1115,29 @@ const ChatWindow = ({
                         createdAt: p.createdAt as number | undefined,
                         status: 'pending',
                       });
+                    } else if (approval.toolKind === 'schedule_change') {
+                      bucket(key).scheduleChangeApprovals.push({
+                        approvalId: approval.approvalId,
+                        toolCallId: p.toolCallId as string | undefined,
+                        action: p.action as
+                          'create' | 'update' | 'delete' | 'run_now',
+                        scheduleId: p.scheduleId as string,
+                        workflowId: p.workflowId as string,
+                        name: p.name as string,
+                        prompt: p.prompt as string,
+                        cron: p.cron as string,
+                        timezone:
+                          (p.timezone as string | null | undefined) ?? null,
+                        scheduleSummary: p.scheduleSummary as string,
+                        chatModel:
+                          p.chatModel as PendingScheduleChangeApproval['chatModel'],
+                        systemModel:
+                          (p.systemModel as PendingScheduleChangeApproval['systemModel']) ??
+                          null,
+                        enabled: p.enabled as boolean,
+                        createdAt: p.createdAt as number | undefined,
+                        status: 'pending',
+                      });
                     } else if (approval.toolKind === 'mcp_tool') {
                       bucket(key).mcpApprovals.push({
                         approvalId: approval.approvalId,
@@ -1138,6 +1169,11 @@ const ChatWindow = ({
                         : {}),
                       ...(b.skillEditApprovals.length
                         ? { skillEditApprovals: b.skillEditApprovals }
+                        : {}),
+                      ...(b.scheduleChangeApprovals.length
+                        ? {
+                            scheduleChangeApprovals: b.scheduleChangeApprovals,
+                          }
                         : {}),
                       ...(b.mcpApprovals.length
                         ? { mcpApprovals: b.mcpApprovals }
@@ -2038,6 +2074,50 @@ const ChatWindow = ({
                       } catch {
                         toast.error(
                           'Failed to send skill edit decision. The agent will continue on its own.',
+                        );
+                      }
+                    }}
+                    pendingScheduleChangeApprovals={
+                      pendingScheduleChangeApprovals
+                    }
+                    onScheduleChangeDecide={async (
+                      approvalId: string,
+                      decision: 'accept' | 'reject',
+                      freeformText?: string,
+                    ) => {
+                      setPendingScheduleChangeApprovals((prev) => {
+                        const updated: Record<
+                          string,
+                          PendingScheduleChangeApproval[]
+                        > = {};
+                        for (const [msgId, approvals] of Object.entries(prev)) {
+                          updated[msgId] = approvals.map((a) =>
+                            a.approvalId === approvalId
+                              ? {
+                                  ...a,
+                                  status: (decision === 'reject'
+                                    ? 'rejected'
+                                    : 'accepted') as 'accepted' | 'rejected',
+                                }
+                              : a,
+                          );
+                        }
+                        return updated;
+                      });
+                      try {
+                        const res = await fetch('/api/chat/runs/resume', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            approvalId,
+                            response: { decision, freeformText },
+                          }),
+                        });
+                        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                        reattachToActiveRun();
+                      } catch {
+                        toast.error(
+                          'Failed to send scheduled task decision. The agent will continue on its own.',
                         );
                       }
                     }}

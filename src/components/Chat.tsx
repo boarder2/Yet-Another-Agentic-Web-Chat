@@ -19,6 +19,10 @@ import {
   PendingSkillEditApproval,
   SkillEditApproval,
 } from './SkillEditApproval';
+import {
+  PendingScheduleChangeApproval,
+  ScheduleChangeApproval,
+} from './ScheduleChangeApproval';
 import { PendingMcpApproval, McpToolApproval } from './McpToolApproval';
 import { toast } from 'sonner';
 import { useRemoveSteer, useSteerRun } from '@/lib/hooks/api/useActiveRuns';
@@ -96,6 +100,8 @@ const Chat = ({
   onEditDecide,
   pendingSkillEditApprovals = {},
   onSkillEditDecide,
+  pendingScheduleChangeApprovals = {},
+  onScheduleChangeDecide,
   pendingMcpApprovals = {},
   onMcpToolDecide,
   pendingImages,
@@ -176,6 +182,15 @@ const Chat = ({
   ) => void;
   pendingSkillEditApprovals?: Record<string, PendingSkillEditApproval[]>;
   onSkillEditDecide?: (
+    approvalId: string,
+    decision: 'accept' | 'reject',
+    freeformText?: string,
+  ) => void;
+  pendingScheduleChangeApprovals?: Record<
+    string,
+    PendingScheduleChangeApproval[]
+  >;
+  onScheduleChangeDecide?: (
     approvalId: string,
     decision: 'accept' | 'reject',
     freeformText?: string,
@@ -608,6 +623,35 @@ const Chat = ({
               oldDisableModelInvocation={current.oldDisableModelInvocation}
               disableModelInvocation={current.disableModelInvocation}
               onDecide={onSkillEditDecide}
+              onDismiss={() => {
+                setTimeout(() => {
+                  document.getElementById('message-input')?.focus();
+                }, 0);
+              }}
+            />
+          );
+        })()}
+        {/* Scheduled task change approval queue */}
+        {(() => {
+          const allPending = Object.values(pendingScheduleChangeApprovals)
+            .flat()
+            .filter((a) => a.status === 'pending');
+          if (allPending.length === 0 || !onScheduleChangeDecide) return null;
+          const current = allPending[0];
+          return (
+            <ScheduleChangeApproval
+              key={current.approvalId}
+              approvalId={current.approvalId}
+              action={current.action}
+              name={current.name}
+              prompt={current.prompt}
+              cron={current.cron}
+              timezone={current.timezone}
+              scheduleSummary={current.scheduleSummary}
+              chatModel={current.chatModel}
+              systemModel={current.systemModel}
+              enabled={current.enabled}
+              onDecide={onScheduleChangeDecide}
               onDismiss={() => {
                 setTimeout(() => {
                   document.getElementById('message-input')?.focus();

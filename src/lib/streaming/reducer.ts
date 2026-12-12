@@ -39,6 +39,7 @@ import type {
   PendingQuestion,
   PendingEditApproval,
   PendingSkillEditApproval,
+  PendingScheduleChangeApproval,
   PendingMcpApproval,
 } from './chatState';
 import { panelExecutorTokens, type StreamEvent } from './events';
@@ -104,6 +105,10 @@ export interface ChatStreamState {
   pendingQuestions: Record<string, PendingQuestion[]>;
   pendingEditApprovals: Record<string, PendingEditApproval[]>;
   pendingSkillEditApprovals: Record<string, PendingSkillEditApproval[]>;
+  pendingScheduleChangeApprovals: Record<
+    string,
+    PendingScheduleChangeApproval[]
+  >;
   pendingMcpApprovals: Record<string, PendingMcpApproval[]>;
   chartSpecsByMessage: Record<string, Record<string, ChartSpec>>;
 }
@@ -123,6 +128,7 @@ export type LocalAction =
       questions?: PendingQuestion[];
       editApprovals?: PendingEditApproval[];
       skillEditApprovals?: PendingSkillEditApproval[];
+      scheduleChangeApprovals?: PendingScheduleChangeApproval[];
       mcpApprovals?: PendingMcpApproval[];
     }
   | { type: 'set_messages'; updater: (messages: Message[]) => Message[] };
@@ -161,6 +167,7 @@ export function initialChatStreamState(
     pendingQuestions: {},
     pendingEditApprovals: {},
     pendingSkillEditApprovals: {},
+    pendingScheduleChangeApprovals: {},
     pendingMcpApprovals: {},
     chartSpecsByMessage: {},
   };
@@ -383,6 +390,11 @@ function reduceStreamAction(
           ...state.pendingSkillEditApprovals,
           [action.messageId]: action.skillEditApprovals,
         };
+      if (action.scheduleChangeApprovals)
+        next.pendingScheduleChangeApprovals = {
+          ...state.pendingScheduleChangeApprovals,
+          [action.messageId]: action.scheduleChangeApprovals,
+        };
       if (action.mcpApprovals)
         next.pendingMcpApprovals = {
           ...state.pendingMcpApprovals,
@@ -417,6 +429,7 @@ function reduceStreamAction(
           pendingExecutions: {},
           pendingEditApprovals: {},
           pendingSkillEditApprovals: {},
+          pendingScheduleChangeApprovals: {},
           pendingMcpApprovals: {},
         },
         effects,
@@ -951,6 +964,12 @@ function reduceStreamAction(
     case 'skill_edit_answered':
       return reduceSkillEditAnswered(state, action, effects);
 
+    case 'schedule_change_pending':
+      return reduceScheduleChangePending(state, action, effects);
+
+    case 'schedule_change_answered':
+      return reduceScheduleChangeAnswered(state, action, effects);
+
     case 'mcp_tool_pending':
       return reduceMcpPending(state, action, effects);
 
@@ -1299,6 +1318,63 @@ function reduceSkillEditAnswered(
   return { state: next, effects };
 }
 
+function reduceScheduleChangePending(
+  state: ChatStreamState,
+  action: WithData<Record<string, unknown>>,
+  effects: StreamEffect[],
+): ReduceResult {
+  const msgId = msgIdFor(state, action);
+  const d = action.data;
+  const existing = state.pendingScheduleChangeApprovals[msgId] ?? [];
+  if (existing.some((a) => a.approvalId === d.approvalId)) {
+    return { state, effects };
+  }
+  effects.push({ kind: 'bumpScroll' });
+  return {
+    state: {
+      ...state,
+      pendingScheduleChangeApprovals: {
+        ...state.pendingScheduleChangeApprovals,
+        [msgId]: [
+          ...existing,
+          {
+            ...d,
+            status: 'pending',
+          } as unknown as PendingScheduleChangeApproval,
+        ],
+      },
+    },
+    effects,
+  };
+}
+
+function reduceScheduleChangeAnswered(
+  state: ChatStreamState,
+  action: WithData<Record<string, unknown>>,
+  effects: StreamEffect[],
+): ReduceResult {
+  const msgId = msgIdFor(state, action);
+  const d = action.data;
+  const status = d.decision === 'reject' ? 'rejected' : 'accepted';
+  return {
+    state: {
+      ...state,
+      pendingScheduleChangeApprovals: {
+        ...state.pendingScheduleChangeApprovals,
+        [msgId]: (state.pendingScheduleChangeApprovals[msgId] ?? []).map((a) =>
+          a.approvalId === d.approvalId
+            ? {
+                ...a,
+                status: status as PendingScheduleChangeApproval['status'],
+              }
+            : a,
+        ),
+      },
+    },
+    effects,
+  };
+}
+
 function reduceMcpPending(
   state: ChatStreamState,
   action: WithData<Record<string, unknown>>,
@@ -1384,6 +1460,11 @@ function reduceStale(
         (a) => match(a.approvalId),
         'cancelled',
       ),
+      pendingScheduleChangeApprovals: sweepStatus(
+        state.pendingScheduleChangeApprovals,
+        (a) => match(a.approvalId),
+        'cancelled',
+      ),
       pendingMcpApprovals: sweepStatus(
         state.pendingMcpApprovals,
         (a) => match(a.approvalId),
@@ -1427,6 +1508,11 @@ function reduceCancelled(
       ),
       pendingSkillEditApprovals: sweepStatus(
         state.pendingSkillEditApprovals,
+        (a) => match(a.approvalId),
+        'cancelled',
+      ),
+      pendingScheduleChangeApprovals: sweepStatus(
+        state.pendingScheduleChangeApprovals,
         (a) => match(a.approvalId),
         'cancelled',
       ),

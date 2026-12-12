@@ -592,6 +592,128 @@ describe('AgentStreamDriver', () => {
     ]);
   });
 
+  it('extracts manage_scheduled_tasks widget attrs from the tool input', async () => {
+    const { driver, events } = makeHarness();
+    const callbacks = toolCallbacks(driver, { kind: 'start' });
+
+    callbacks.handleToolStart(
+      { name: 'manage_scheduled_tasks' },
+      {
+        action: 'create',
+        name: 'HN digest',
+        cron: '30 6 * * 1-5',
+        timezone: 'Europe/Berlin',
+      },
+      'schedule-run',
+    );
+    callbacks.handleToolStart(
+      { name: 'manage_scheduled_tasks' },
+      { action: 'update', scheduleId: 'sched-9' },
+      'schedule-update-run',
+    );
+    callbacks.handleToolStart(
+      { name: 'manage_scheduled_tasks' },
+      { action: 'list' },
+      'schedule-list-run',
+    );
+
+    // The interrupt-time markupKey (schedule id, else task name) must pop
+    // back to each widget's callback runId, or the answered approval can
+    // never resolve the pending widget.
+    const { popCallbackRunId: popQuestion } =
+      await import('@/lib/userQuestion/questionCorrelation');
+    expect(popQuestion('HN digest')).toBe('schedule-run');
+    expect(popQuestion('sched-9')).toBe('schedule-update-run');
+    expect(popQuestion('HN digest')).toBeUndefined();
+
+    callbacks.handleToolEnd({}, 'schedule-run');
+    callbacks.handleToolEnd({}, 'schedule-update-run');
+    callbacks.handleToolEnd({}, 'schedule-list-run');
+
+    expect(events).toEqual([
+      {
+        type: 'tool_call_started',
+        data: {
+          toolCallId: 'schedule-run',
+          toolType: 'manage_scheduled_tasks',
+          status: 'running',
+          attrs: {
+            action: 'create',
+            query: 'HN digest',
+            cron: '30 6 * * 1-5',
+            scheduleSummary: 'weekdays 06:30',
+            timezone: 'Europe/Berlin',
+          },
+        },
+      },
+      {
+        type: 'tool_call_started',
+        data: {
+          toolCallId: 'schedule-update-run',
+          toolType: 'manage_scheduled_tasks',
+          status: 'running',
+          attrs: { action: 'update', query: 'sched-9' },
+        },
+      },
+      {
+        type: 'tool_call_started',
+        data: {
+          toolCallId: 'schedule-list-run',
+          toolType: 'manage_scheduled_tasks',
+          status: 'running',
+          attrs: { action: 'list' },
+        },
+      },
+      {
+        type: 'tool_call_success',
+        data: { toolCallId: 'schedule-run', status: 'success' },
+      },
+      {
+        type: 'tool_call_success',
+        data: { toolCallId: 'schedule-update-run', status: 'success' },
+      },
+      {
+        type: 'tool_call_success',
+        data: { toolCallId: 'schedule-list-run', status: 'success' },
+      },
+    ]);
+  });
+
+  it('links the manage_scheduled_tasks widget to the run chat on run_now', () => {
+    const { driver, events } = makeHarness();
+    const callbacks = toolCallbacks(driver, { kind: 'start' });
+
+    callbacks.handleToolStart(
+      { name: 'manage_scheduled_tasks' },
+      { action: 'run_now', scheduleId: 'sched-1' },
+      'schedule-now-run',
+    );
+    callbacks.handleToolEnd(
+      {
+        update: {
+          messages: [
+            {
+              content:
+                'Scheduled task "HN digest" ran now successfully (run chat: 5f0d3b2a-1111-4c2b-9d3e-84a1f2c6b9e0).',
+            },
+          ],
+        },
+      },
+      'schedule-now-run',
+    );
+
+    expect(events[1]).toEqual({
+      type: 'tool_call_success',
+      data: {
+        toolCallId: 'schedule-now-run',
+        status: 'success',
+        extra: {
+          runChatId: '5f0d3b2a-1111-4c2b-9d3e-84a1f2c6b9e0',
+        },
+      },
+    });
+  });
+
   it('suppresses system skill and specialized tool chrome but keeps user skills visible', () => {
     const systemSkill: Skill = {
       source: 'system',

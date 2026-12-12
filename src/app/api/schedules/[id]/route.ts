@@ -1,14 +1,16 @@
 import { NextRequest } from 'next/server';
-import { validateCronExpression } from 'cron';
 import db from '@/lib/db';
-import { chats, schedules, workflows } from '@/lib/db/schema';
+import { schedules, workflows } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
-import { parseWorkflowTemplate, fillSetErrors } from '@/lib/workflows/template';
-import { isValidTimeZone } from '@/lib/clock';
 import {
-  rescheduleSchedule,
-  unregisterSchedule,
-} from '@/lib/scheduledTasks/scheduler';
+  fillSetMissing,
+  isCronExpressionValid,
+  isTimezoneValid,
+} from '@/lib/scheduledTasks/validation';
+import {
+  deleteSchedule,
+  updateScheduleRow,
+} from '@/lib/scheduledTasks/service';
 
 export const runtime = 'nodejs';
 
@@ -36,13 +38,10 @@ export async function PATCH(
   });
   if (!existing) return Response.json({ error: 'Not found' }, { status: 404 });
 
-  if (
-    body.cronExpression &&
-    !validateCronExpression(body.cronExpression).valid
-  ) {
+  if (body.cronExpression && !isCronExpressionValid(body.cronExpression)) {
     return Response.json({ error: 'Invalid cron expression' }, { status: 400 });
   }
-  if (body.timezone && !isValidTimeZone(body.timezone)) {
+  if (body.timezone && !isTimezoneValid(body.timezone)) {
     return Response.json({ error: 'Invalid timezone' }, { status: 400 });
   }
 
@@ -57,8 +56,7 @@ export async function PATCH(
         string,
         string | string[]
       >;
-      const { fields } = parseWorkflowTemplate(workflow.prompt);
-      const missing = fillSetErrors(fields, values);
+      const missing = fillSetMissing(workflow.prompt, values);
       if (missing.length > 0) {
         return Response.json(
           { error: 'Incomplete fill-set', missing },
@@ -91,19 +89,11 @@ export async function PATCH(
     updates.retentionValue = null;
   }
 
-  await db.update(schedules).set(updates).where(eq(schedules.id, id)).execute();
+  await updateScheduleRow(id, updates);
 
   const updated = await db.query.schedules.findFirst({
     where: eq(schedules.id, id),
   });
-  if (
-    updated &&
-    (body.cronExpression !== undefined ||
-      body.enabled !== undefined ||
-      body.timezone !== undefined)
-  ) {
-    rescheduleSchedule(updated);
-  }
 
   return Response.json(updated);
 }
@@ -113,13 +103,6 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  unregisterSchedule(id);
-  // Keep past run chats; drop only the run-history link (Decision 19).
-  await db
-    .update(chats)
-    .set({ scheduleId: null })
-    .where(eq(chats.scheduleId, id))
-    .execute();
-  await db.delete(schedules).where(eq(schedules.id, id)).execute();
+  await deleteSchedule(id);
   return Response.json({ success: true });
 }

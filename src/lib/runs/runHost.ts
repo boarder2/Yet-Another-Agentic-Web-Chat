@@ -64,6 +64,8 @@ import {
   chats,
   approvalRequests,
   runEvents,
+  schedules,
+  workflows,
   messages as messagesSchema,
 } from '@/lib/db/schema';
 import { eq, sql, and, isNull, ne, asc } from 'drizzle-orm';
@@ -425,7 +427,7 @@ function isRejection(toolKind: ToolKind, response: unknown): boolean {
   if (toolKind === 'workspace_edit' || toolKind === 'workspace_create') {
     return decision === 'reject' || decision === 'always_prompt';
   }
-  if (toolKind === 'skill_edit') {
+  if (toolKind === 'skill_edit' || toolKind === 'schedule_change') {
     return decision === 'reject';
   }
   if (toolKind === 'mcp_tool') {
@@ -512,6 +514,40 @@ async function assertSnapshotFresh(
       }
     }
   }
+
+  if (approval.toolKind === 'schedule_change') {
+    // Dynamic import: the tool module pulls in the scheduler/runner graph.
+    const { stateFingerprint } =
+      await import('@/lib/tools/agents/scheduledTaskTools');
+    const name = payload.name as string | undefined;
+    const scheduleId = payload.scheduleId as string | undefined;
+    if (!scheduleId) return;
+    const current = await db.query.schedules.findFirst({
+      where: eq(schedules.id, scheduleId),
+    });
+    const existedThen = snapshot.scheduleExists === true;
+    if (existedThen !== !!current) {
+      throw new StaleSnapshotError(
+        `Scheduled task "${name ?? scheduleId}" was ${current ? 'created' : 'deleted'} since the change was proposed; resolve again.`,
+      );
+    }
+    const expectedFingerprint = snapshot.fingerprint as
+      string | null | undefined;
+    if (current && expectedFingerprint) {
+      const workflow = await db.query.workflows.findFirst({
+        where: eq(workflows.id, current.workflowId),
+      });
+      const currentFingerprint = stateFingerprint(
+        current,
+        workflow?.prompt ?? '',
+      );
+      if (currentFingerprint !== expectedFingerprint) {
+        throw new StaleSnapshotError(
+          `Scheduled task "${name ?? scheduleId}" changed since the change was proposed; resolve again.`,
+        );
+      }
+    }
+  }
 }
 
 /** Find the markup tool-call id for an approval from its persisted pending event. */
@@ -577,6 +613,17 @@ function emitAnsweredAndMarkup(
   if (res.decision === 'reject' || res.decision === 'always_prompt')
     extra.decision = 'rejected';
   if (res.approved === false) extra.decision = 'denied';
+  // The widget only knows the raw tool args until now; enrich it with the
+  // approved proposal's resolved task state.
+  if (approval.toolKind === 'schedule_change') {
+    const p = (approval.payload ?? {}) as Record<string, unknown>;
+    if (typeof p.name === 'string' && p.name) extra.query = p.name;
+    if (typeof p.scheduleSummary === 'string' && p.scheduleSummary)
+      extra.scheduleSummary = p.scheduleSummary;
+    if (typeof p.timezone === 'string' && p.timezone)
+      extra.timezone = p.timezone;
+    if (typeof p.enabled === 'boolean') extra.enabled = p.enabled;
+  }
   emitStreamEvent(run.emitter, {
     type: 'tool_call_success',
     data: { toolCallId: markupToolCallId, status: 'success', extra },

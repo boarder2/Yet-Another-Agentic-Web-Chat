@@ -1,6 +1,6 @@
 ---
 name: yaawc-automation
-description: 'Workflows and schedules: templates, manual/headless runs, cron lifecycle, persistence, failures, and unavailable interactions.'
+description: 'Workflows and schedules: templates, manual/headless runs, cron lifecycle, chat-managed CRUD, persistence, failures, and unavailable interactions.'
 ---
 
 # Workflows and Schedules
@@ -44,6 +44,10 @@ Scheduled execution is headless: it cannot wait for ask-user, code execution, wo
 - Periodic maintenance performs retention cleanup and run GC.
 
 `migrateScheduledTasks.ts` idempotently maps legacy scheduled-task rows to workflows/schedules and remaps run chats. Preserve legacy data on migration failure.
+
+## Chat-managed tasks
+
+`src/lib/tools/agents/scheduledTaskTools.ts` (`manage_scheduled_tasks`) lists and mutates schedules from interactive chats. It is in `ALWAYS_ON_TOOLS` (every top-level toolset getter, which also serves panels and headless runs) and gates every action — including `list` — on `interactiveSession`, so non-interactive contexts only get an unavailable result. Mutations interrupt with kind `schedule_change` plus a stale-discriminator snapshot and apply only on accept; validation errors return as tool results for retry. Create makes a dedicated workflow inheriting the launching chat's persisted model refs, `focusMode: 'webSearch'`, no personas/methodology/icon, and a timezone defaulting to the run clock's zone. `run_now` is fire-and-forget via the runner's `startScheduleRun` and refuses disabled tasks; apply mechanics shared with the API routes live in `src/lib/scheduledTasks/service.ts`. v1 limits: no custom template fields, no model/focus-mode edits through the tool. Delete cascades the workflow only when no other schedule references it.
 
 ## Persistence and retention
 

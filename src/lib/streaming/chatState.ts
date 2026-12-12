@@ -125,6 +125,24 @@ export type PendingSkillEditApproval = {
   status: 'pending' | 'accepted' | 'rejected' | 'cancelled';
 };
 
+export type PendingScheduleChangeApproval = {
+  approvalId: string;
+  toolCallId?: string;
+  action: 'create' | 'update' | 'delete' | 'run_now';
+  scheduleId: string;
+  workflowId: string;
+  name: string;
+  prompt: string;
+  cron: string;
+  timezone?: string | null;
+  scheduleSummary: string;
+  chatModel: { provider: string; name: string };
+  systemModel?: { provider: string; name: string } | null;
+  enabled: boolean;
+  createdAt?: number;
+  status: 'pending' | 'accepted' | 'rejected' | 'cancelled';
+};
+
 export type PendingMcpApproval = {
   approvalId: string;
   toolCallId?: string;

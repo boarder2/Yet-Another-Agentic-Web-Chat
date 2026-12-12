@@ -71,6 +71,7 @@ export type ToolKind =
   | 'workspace_edit'
   | 'workspace_create'
   | 'skill_edit'
+  | 'schedule_change'
   | 'mcp_tool';
 
 export interface InterruptValue {

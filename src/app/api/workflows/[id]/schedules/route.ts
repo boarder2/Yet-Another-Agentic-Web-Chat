@@ -1,10 +1,12 @@
 import { NextRequest } from 'next/server';
-import { validateCronExpression } from 'cron';
 import db from '@/lib/db';
 import { schedules, workflows } from '@/lib/db/schema';
 import { desc, eq } from 'drizzle-orm';
-import { parseWorkflowTemplate, fillSetErrors } from '@/lib/workflows/template';
-import { isValidTimeZone } from '@/lib/clock';
+import {
+  fillSetMissing,
+  isCronExpressionValid,
+  isTimezoneValid,
+} from '@/lib/scheduledTasks/validation';
 import { registerSchedule } from '@/lib/scheduledTasks/scheduler';
 
 export const runtime = 'nodejs';
@@ -42,10 +44,10 @@ export async function POST(
       { status: 400 },
     );
   }
-  if (!validateCronExpression(body.cronExpression).valid) {
+  if (!isCronExpressionValid(body.cronExpression)) {
     return Response.json({ error: 'Invalid cron expression' }, { status: 400 });
   }
-  if (body.timezone && !isValidTimeZone(body.timezone)) {
+  if (body.timezone && !isTimezoneValid(body.timezone)) {
     return Response.json({ error: 'Invalid timezone' }, { status: 400 });
   }
 
@@ -55,8 +57,7 @@ export async function POST(
     string,
     string | string[]
   >;
-  const { fields } = parseWorkflowTemplate(workflow.prompt);
-  const missing = fillSetErrors(fields, inputValues);
+  const missing = fillSetMissing(workflow.prompt, inputValues);
   if (missing.length > 0) {
     return Response.json(
       { error: 'Incomplete fill-set', missing },

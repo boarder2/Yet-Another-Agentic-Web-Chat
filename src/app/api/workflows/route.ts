@@ -2,8 +2,10 @@ import { NextRequest } from 'next/server';
 import db from '@/lib/db';
 import { chats, workflows } from '@/lib/db/schema';
 import { and, desc, isNotNull } from 'drizzle-orm';
-import { parseWorkflowTemplate } from '@/lib/workflows/template';
-import { parseModelReference } from '@/lib/providers/resolveModels';
+import {
+  parseModelRef,
+  promptTemplateErrors,
+} from '@/lib/scheduledTasks/validation';
 
 export const runtime = 'nodejs';
 
@@ -37,24 +39,20 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let chatModel;
+  const chatModelParse = parseModelRef(body.chatModel);
+  if (!chatModelParse.ok) {
+    return Response.json({ error: chatModelParse.error }, { status: 400 });
+  }
   let systemModel = null;
-  try {
-    chatModel = parseModelReference(body.chatModel);
-    if (body.systemModel !== undefined && body.systemModel !== null) {
-      systemModel = parseModelReference(body.systemModel);
+  if (body.systemModel !== undefined && body.systemModel !== null) {
+    const systemModelParse = parseModelRef(body.systemModel);
+    if (!systemModelParse.ok) {
+      return Response.json({ error: systemModelParse.error }, { status: 400 });
     }
-  } catch (error) {
-    return Response.json(
-      {
-        error:
-          error instanceof Error ? error.message : 'Invalid model reference',
-      },
-      { status: 400 },
-    );
+    systemModel = systemModelParse.value;
   }
 
-  const { errors } = parseWorkflowTemplate(body.prompt);
+  const errors = promptTemplateErrors(body.prompt);
   if (errors.length > 0) {
     return Response.json(
       { error: 'Invalid prompt template', parseErrors: errors },
@@ -70,7 +68,7 @@ export async function POST(req: NextRequest) {
     icon: body.icon ?? null,
     prompt: body.prompt,
     focusMode: body.focusMode || 'webSearch',
-    chatModel,
+    chatModel: chatModelParse.value,
     systemModel,
     selectedSystemPromptIds: body.selectedSystemPromptIds || [],
     selectedMethodologyId: body.selectedMethodologyId || null,

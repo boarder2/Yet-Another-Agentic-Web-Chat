@@ -34,6 +34,7 @@ If a model narrates a placement instead of calling `show_chart` — writing `{ch
 - Image generation is available in a durable top-level chat when it is enabled with an OpenRouter image model. It supports the configured default aspect ratio and resolution, with per-request overrides. See [Models and providers](./models-and-providers.md).
 - Artifact tools create, edit, and read self-contained HTML documents. They are available only where artifacts can be owned; private chats withhold them. See [Artifacts and dashboards](./artifacts-and-dashboards.md).
 - Workspace tools list, read, search, create, and edit files when the chat belongs to a workspace. See [Files and workspaces](./files-and-workspaces.md).
+- The scheduled-task tool lists, creates, updates, deletes, and immediately runs cron scheduled tasks from an interactive chat; every change except listing requires user approval. See [Automation](./automation.md).
 
 ## Deep research
 
@@ -55,9 +56,10 @@ The agent may pause a top-level interactive run for:
 - Code execution approval, including an optional denial reason.
 - A workspace file create or edit approval.
 - A skill create, update, or delete approval.
+- A scheduled-task create, update, delete, or immediate-run approval.
 - An MCP tool approval unless that tool is configured to auto-run.
 
-The run remains resumable while it awaits an answer. Approvals survive a browser reconnect and are restored when the chat is opened again. A stale file or skill snapshot is rejected rather than applying an outdated change.
+The run remains resumable while it awaits an answer. Approvals survive a browser reconnect and are restored when the chat is opened again. A stale file, skill, or scheduled-task snapshot is rejected rather than applying an outdated change.
 
 Subagents, panels, and scheduled runs do not have an interactive user approval surface. Those contexts either omit approval-gated tools or receive a safe unavailable result. A manual workflow run is a continuable chat, so after navigation it can use the same interactive approval behavior while still omitting workspace, MCP, memory, and panel state.
 

@@ -210,6 +210,38 @@ class FakeChatModel extends BaseChatModel {
       return;
     }
 
+    // Scripted by the prompt: "<name>|<prompt>|<cron>". One create call;
+    // after the approval-gated tool result arrives, fall through to the
+    // fixed answer.
+    if (this.modelName.includes('schedule-create') && !hasToolResult) {
+      const [name, prompt, cron] = lastHumanText(messages).split('|');
+      yield new ChatGenerationChunk({
+        text: '',
+        message: new AIMessageChunk({
+          content: '',
+          tool_calls: [
+            {
+              name: 'manage_scheduled_tasks',
+              args: {
+                action: 'create',
+                name: (name ?? '').trim(),
+                prompt: (prompt ?? '').trim(),
+                cron: (cron ?? '').trim(),
+              },
+              id: 'test-schedule-create-call-1',
+              type: 'tool_call',
+            },
+          ],
+          usage_metadata: {
+            input_tokens: 12,
+            output_tokens: 4,
+            total_tokens: 16,
+          },
+        }),
+      });
+      return;
+    }
+
     // Scripted by the prompt: "<file>|<oldString>|<newString>".
     if (this.modelName.includes('workspace-edit') && !hasToolResult) {
       const [file, oldString, newString] = lastHumanText(messages).split('|');
@@ -917,6 +949,12 @@ export async function loadTestChatModels(): Promise<Record<string, ChatModel>> {
       displayName: 'Test (skill edit)',
       model: new FakeChatModel({
         modelName: 'test-skill-edit',
+      }) as unknown as BaseChatModel,
+    },
+    'test-schedule-create': {
+      displayName: 'Test (schedule create)',
+      model: new FakeChatModel({
+        modelName: 'test-schedule-create',
       }) as unknown as BaseChatModel,
     },
     'test-artifact': {

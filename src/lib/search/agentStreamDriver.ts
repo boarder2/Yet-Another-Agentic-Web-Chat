@@ -23,6 +23,7 @@ import type { Skill } from '@/lib/skills/types';
 import { toolContextSchema, type ToolContext } from '@/lib/tools/toolContext';
 import type { RunClock } from '@/lib/clock';
 import { TurnChartRegistry } from '@/lib/chart/turnChartRegistry';
+import { describeCronExpression } from '@/lib/scheduledTasks/validation';
 import type { Recorder, TokenTracker } from '@/lib/tokens/tracker';
 import { normalizeUsageMetadata } from '@/lib/tokens/tracker';
 
@@ -275,6 +276,18 @@ function extractToolExtra(
         // A non-JSON image result has no widget enrichment.
       }
     }
+  }
+
+  if (toolName === 'manage_scheduled_tasks') {
+    // run_now replies "…(run chat: <id>)" — link the widget to that chat.
+    const update = asRecord(record?.update);
+    const messages = Array.isArray(update?.messages) ? update.messages : [];
+    const content = asRecord(messages[0])?.content;
+    const runChat =
+      typeof content === 'string'
+        ? /run chat: ([0-9a-f-]+)/i.exec(content)
+        : null;
+    if (runChat) extra = { runChatId: runChat[1] };
   }
 
   if (toolName.startsWith('mcp__')) {
@@ -947,6 +960,34 @@ export class AgentStreamDriver {
       pushCodeCallbackRunId(input.code, runId);
       if (typeof input.description === 'string') {
         attrs.description = input.description.slice(0, 100);
+      }
+    }
+    if (toolName === 'manage_scheduled_tasks') {
+      // Tool widget enrichment: the action plus whatever target the model
+      // named at call time; the approval-answer path enriches it further.
+      if (typeof input.action === 'string') attrs.action = input.action;
+      const target =
+        typeof input.name === 'string' && input.name
+          ? input.name
+          : input.scheduleId;
+      if (typeof target === 'string') {
+        attrs.query = target.slice(0, TOOL_ARG_MAX_LENGTH);
+      }
+      if (typeof input.cron === 'string' && input.cron) {
+        attrs.cron = input.cron.slice(0, TOOL_ARG_MAX_LENGTH);
+        attrs.scheduleSummary = describeCronExpression(input.cron);
+      }
+      if (typeof input.timezone === 'string' && input.timezone) {
+        attrs.timezone = input.timezone.slice(0, TOOL_ARG_MAX_LENGTH);
+      }
+      // Correlate a later schedule_change interrupt with this widget, keyed
+      // like the tool's interrupt markupKey (schedule id, else task name).
+      const markupKey =
+        typeof input.scheduleId === 'string' && input.scheduleId
+          ? input.scheduleId
+          : input.name;
+      if (typeof markupKey === 'string' && markupKey) {
+        pushQuestionCallbackRunId(markupKey, runId);
       }
     }
     if (toolName === 'ask_user' && typeof input.question === 'string') {

@@ -53,29 +53,67 @@ import {
   createAgentRunConfig,
 } from '@/lib/search/agentRunConfig';
 
-export async function runSchedule(
+type ScheduleRow = typeof schedules.$inferSelect;
+type WorkflowRow = typeof workflows.$inferSelect;
+
+async function resolveRunnableSchedule(
   scheduleId: string,
-): Promise<{ chatId: string; status: 'success' | 'error'; error?: string }> {
+): Promise<
+  | { ok: true; schedule: ScheduleRow; workflow: WorkflowRow }
+  | { ok: false; error: string }
+> {
   const schedule = await db.query.schedules.findFirst({
     where: eq(schedules.id, scheduleId),
   });
 
   if (!schedule || !schedule.enabled) {
-    return {
-      chatId: '',
-      status: 'error',
-      error: 'Schedule not found or disabled',
-    };
+    return { ok: false, error: 'Schedule not found or disabled' };
   }
 
   const workflow = await db.query.workflows.findFirst({
     where: eq(workflows.id, schedule.workflowId),
   });
   if (!workflow) {
-    return { chatId: '', status: 'error', error: 'Workflow not found' };
+    return { ok: false, error: 'Workflow not found' };
   }
+  return { ok: true, schedule, workflow };
+}
 
+/** Run a schedule headlessly and wait for completion (cron path). */
+export async function runSchedule(
+  scheduleId: string,
+): Promise<{ chatId: string; status: 'success' | 'error'; error?: string }> {
+  const resolved = await resolveRunnableSchedule(scheduleId);
+  if (!resolved.ok) {
+    return { chatId: '', status: 'error', error: resolved.error };
+  }
+  return executeScheduleRun(resolved.schedule, resolved.workflow);
+}
+
+/** Start a headless run without waiting for it, returning the new run chat's
+ *  id immediately (`manage_scheduled_tasks` run_now). Completion is persisted
+ *  to that chat by the background execution, like any scheduled run. */
+export async function startScheduleRun(
+  scheduleId: string,
+): Promise<{ chatId: string } | { error: string }> {
+  const resolved = await resolveRunnableSchedule(scheduleId);
+  if (!resolved.ok) return { error: resolved.error };
   const chatId = crypto.randomUUID();
+  void executeScheduleRun(resolved.schedule, resolved.workflow, chatId).catch(
+    (err: unknown) =>
+      console.error(
+        '[runSchedule] background run failed outside handler:',
+        err,
+      ),
+  );
+  return { chatId };
+}
+
+async function executeScheduleRun(
+  schedule: ScheduleRow,
+  workflow: WorkflowRow,
+  chatId: string = crypto.randomUUID(),
+): Promise<{ chatId: string; status: 'success' | 'error'; error?: string }> {
   const userMessageId = crypto.randomBytes(7).toString('hex');
   const aiMessageId = crypto.randomBytes(7).toString('hex');
   let assistantRowReady = false;
@@ -299,7 +337,7 @@ export async function runSchedule(
         lastRunChatId: chatId,
         updatedAt: new Date(),
       })
-      .where(eq(schedules.id, scheduleId))
+      .where(eq(schedules.id, schedule.id))
       .execute();
 
     return { chatId, status: 'success' };
@@ -356,7 +394,7 @@ export async function runSchedule(
           lastRunChatId: chatId,
           updatedAt: new Date(),
         })
-        .where(eq(schedules.id, scheduleId))
+        .where(eq(schedules.id, schedule.id))
         .execute();
     } catch {
       // Best-effort

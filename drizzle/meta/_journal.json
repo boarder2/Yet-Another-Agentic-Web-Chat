@@ -253,6 +253,13 @@
       "when": 1797319056201,
       "tag": "0035_slow_vector",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1797320252908,
+      "tag": "0036_violet_vertigo",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,453 @@
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import Database from 'better-sqlite3';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { eq } from 'drizzle-orm';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import * as schema from '@/lib/db/schema';
+
+const sqlite = new Database(':memory:');
+const testDb = drizzle(sqlite, { schema });
+const dataDir = mkdtempSync(join(tmpdir(), 'yaawc-monitors-'));
+const cronJobs = {
+  registerCronJob: vi.fn(),
+  unregisterCronJob: vi.fn(),
+};
+
+let service: typeof import('./service');
+let scheduler: typeof import('./scheduler');
+let files: typeof import('@/lib/workspaces/files');
+let paths: typeof import('@/lib/workspaces/paths');
+
+beforeAll(async () => {
+  vi.stubEnv('DATA_DIR', dataDir);
+  vi.doMock('@/lib/db', () => ({ default: testDb, sqlite }));
+  vi.doMock('@/lib/scheduledTasks/cronJobs', () => cronJobs);
+  vi.doMock('@/lib/runs/runHub', () => ({
+    getRunByChatId: () => undefined,
+    evictByChatId: () => {},
+  }));
+  vi.doMock('@/lib/runs/checkpointer', () => ({
+    deleteCheckpoint: async () => {},
+  }));
+  vi.doMock('@/lib/history/service', () => ({
+    deleteForChat: () => {},
+    deleteForWorkspace: () => {},
+  }));
+  vi.resetModules();
+  migrate(testDb, { migrationsFolder: 'drizzle' });
+  service = await import('./service');
+  scheduler = await import('./scheduler');
+  files = await import('@/lib/workspaces/files');
+  paths = await import('@/lib/workspaces/paths');
+});
+
+afterAll(() => {
+  sqlite.close();
+  rmSync(dataDir, { recursive: true, force: true });
+  vi.doUnmock('@/lib/db');
+  vi.doUnmock('@/lib/scheduledTasks/cronJobs');
+  vi.doUnmock('@/lib/runs/runHub');
+  vi.doUnmock('@/lib/runs/checkpointer');
+  vi.doUnmock('@/lib/history/service');
+  vi.unstubAllEnvs();
+});
+
+beforeEach(() => {
+  for (const table of [
+    schema.monitors,
+    schema.monitorRevisions,
+    schema.monitorChecks,
+    schema.monitorProposals,
+    schema.chats,
+    schema.messages,
+    schema.workspaceFiles,
+    schema.workspaces,
+  ])
+    testDb.delete(table).run();
+  vi.clearAllMocks();
+});
+
+const create = (workspaceId: string | null = null) =>
+  service.createMonitor({
+    title: 'Launch watch',
+    prompt: 'Watch the launch',
+    cronExpression: '0 * * * *',
+    timezone: 'UTC',
+    chatModel: { provider: 'test', name: 'test-model' },
+    systemModel: null,
+    workspaceId,
+  });
+
+const revisions = (monitorId: string) =>
+  testDb
+    .select()
+    .from(schema.monitorRevisions)
+    .where(eq(schema.monitorRevisions.monitorId, monitorId))
+    .orderBy(schema.monitorRevisions.revision)
+    .all();
+
+const userEdit = {
+  actor: 'user',
+  source: 'ui',
+  reason: null,
+  checkId: null,
+} as const;
+
+const proposal = (monitorId: string, baseRevision: number) =>
+  testDb
+    .insert(schema.monitorProposals)
+    .values({
+      monitorId,
+      checkId: 'check-1',
+      changes: { cronExpression: '*/30 * * * *' },
+      reason: 'Launch is imminent',
+      baseRevision,
+    })
+    .returning()
+    .get();
+
+describe('createMonitor', () => {
+  it('creates the main chat, revision 1, and the cron job', () => {
+    const monitor = create();
+
+    const chat = testDb
+      .select()
+      .from(schema.chats)
+      .where(eq(schema.chats.id, monitor.chatId))
+      .get();
+    expect(chat).toMatchObject({ monitorId: monitor.id, monitorRole: 'main' });
+    expect(monitor).toMatchObject({ status: 'active', revision: 1 });
+    expect(revisions(monitor.id)).toEqual([
+      expect.objectContaining({ revision: 1, source: 'create', actor: 'user' }),
+    ]);
+    expect(cronJobs.registerCronJob).toHaveBeenCalledWith(
+      `monitor:${monitor.id}`,
+      '0 * * * *',
+      'UTC',
+      'monitors',
+      expect.any(Function),
+    );
+  });
+
+  it('rejects an invalid cadence', () => {
+    expect(() =>
+      service.createMonitor({
+        title: 'x',
+        prompt: 'y',
+        cronExpression: 'nope',
+        timezone: 'UTC',
+        chatModel: { provider: 'test', name: 'm' },
+        systemModel: null,
+        workspaceId: null,
+      }),
+    ).toThrow(service.MonitorValidationError);
+  });
+});
+
+describe('applyMonitorChange', () => {
+  it('bumps the revision and snapshots the new settings', () => {
+    const monitor = create();
+    const updated = service.applyMonitorChange(
+      monitor.id,
+      { cronExpression: '0 9 * * *', status: 'paused' },
+      {
+        actor: 'agent',
+        source: 'check_auto',
+        reason: 'Nothing happens overnight',
+        checkId: 'check-1',
+      },
+    );
+
+    expect(updated).toMatchObject({
+      revision: 2,
+      cronExpression: '0 9 * * *',
+      status: 'paused',
+      statusReason: 'Nothing happens overnight',
+    });
+    expect(revisions(monitor.id)[1]).toMatchObject({
+      revision: 2,
+      prompt: 'Watch the launch',
+      cronExpression: '0 9 * * *',
+      timezone: 'UTC',
+      status: 'paused',
+      actor: 'agent',
+      source: 'check_auto',
+      reason: 'Nothing happens overnight',
+      checkId: 'check-1',
+    });
+    expect(cronJobs.unregisterCronJob).toHaveBeenCalledWith(
+      `monitor:${monitor.id}`,
+    );
+  });
+
+  it('refuses invalid, empty, and stale changes without writing', () => {
+    const monitor = create();
+    expect(() =>
+      service.applyMonitorChange(
+        monitor.id,
+        { timezone: 'Mars/Base' },
+        userEdit,
+      ),
+    ).toThrow(service.MonitorValidationError);
+    expect(() =>
+      service.applyMonitorChange(monitor.id, { status: 'active' }, userEdit),
+    ).toThrow(service.MonitorValidationError);
+    expect(() =>
+      service.applyMonitorChange(
+        monitor.id,
+        { prompt: 'New' },
+        { ...userEdit, expectedRevision: 7 },
+      ),
+    ).toThrow(service.MonitorConflictError);
+    expect(revisions(monitor.id)).toHaveLength(1);
+  });
+
+  it('throws not found for a missing monitor', () => {
+    expect(() =>
+      service.applyMonitorChange('missing', { prompt: 'x' }, userEdit),
+    ).toThrow(service.MonitorNotFoundError);
+  });
+});
+
+describe('revertRevision', () => {
+  it('restores the previous settings as a new undo revision', () => {
+    const monitor = create();
+    service.applyMonitorChange(monitor.id, { prompt: 'Second' }, userEdit);
+    service.applyMonitorChange(
+      monitor.id,
+      { cronExpression: '0 9 * * *' },
+      userEdit,
+    );
+
+    const reverted = service.revertRevision(monitor.id, 3);
+
+    expect(reverted).toMatchObject({
+      revision: 4,
+      prompt: 'Second',
+      cronExpression: '0 * * * *',
+    });
+    expect(revisions(monitor.id)[3]).toMatchObject({
+      source: 'undo',
+      actor: 'user',
+    });
+  });
+
+  it('refuses a superseded revision and the creation revision', () => {
+    const monitor = create();
+    expect(() => service.revertRevision(monitor.id, 1)).toThrow(
+      service.MonitorConflictError,
+    );
+    service.applyMonitorChange(monitor.id, { prompt: 'Second' }, userEdit);
+    service.applyMonitorChange(monitor.id, { prompt: 'Third' }, userEdit);
+    expect(() => service.revertRevision(monitor.id, 2)).toThrow(
+      service.MonitorConflictError,
+    );
+    expect(revisions(monitor.id)).toHaveLength(3);
+  });
+});
+
+describe('resolveProposal', () => {
+  it('applies an accepted proposal as a user change', () => {
+    const monitor = create();
+    const { id } = proposal(monitor.id, 1);
+
+    const updated = service.resolveProposal(monitor.id, id, 'accept');
+
+    expect(updated).toMatchObject({
+      revision: 2,
+      cronExpression: '*/30 * * * *',
+    });
+    expect(revisions(monitor.id)[1]).toMatchObject({
+      actor: 'user',
+      source: 'proposal_accept',
+      reason: 'Launch is imminent',
+      checkId: 'check-1',
+    });
+    expect(
+      testDb
+        .select()
+        .from(schema.monitorProposals)
+        .where(eq(schema.monitorProposals.id, id))
+        .get()?.status,
+    ).toBe('accepted');
+  });
+
+  it('marks a proposal stale when the monitor changed since', () => {
+    const monitor = create();
+    const { id } = proposal(monitor.id, 1);
+    service.applyMonitorChange(monitor.id, { prompt: 'Edited' }, userEdit);
+
+    expect(() => service.resolveProposal(monitor.id, id, 'accept')).toThrow(
+      service.MonitorConflictError,
+    );
+    const row = testDb
+      .select()
+      .from(schema.monitorProposals)
+      .where(eq(schema.monitorProposals.id, id))
+      .get();
+    expect(row?.status).toBe('stale');
+    expect(service.getMonitor(monitor.id).cronExpression).toBe('0 * * * *');
+    expect(() => service.resolveProposal(monitor.id, id, 'accept')).toThrow(
+      service.MonitorConflictError,
+    );
+  });
+
+  it('declines without changing the monitor', () => {
+    const monitor = create();
+    const { id } = proposal(monitor.id, 1);
+    expect(service.resolveProposal(monitor.id, id, 'decline').revision).toBe(1);
+    expect(revisions(monitor.id)).toHaveLength(1);
+  });
+});
+
+describe('deleteMonitor', () => {
+  const seedOwned = async (monitor: { id: string; chatId: string }) => {
+    testDb
+      .insert(schema.chats)
+      .values({
+        id: 'check-chat',
+        title: 'check',
+        createdAt: Date.now(),
+        focusMode: 'webSearch',
+        monitorId: monitor.id,
+        monitorRole: 'check',
+      })
+      .run();
+    testDb
+      .insert(schema.messages)
+      .values({
+        content: 'Run the scheduled check',
+        chatId: 'check-chat',
+        messageId: 'm1',
+        role: 'user',
+      })
+      .run();
+    testDb
+      .insert(schema.monitorChecks)
+      .values({
+        monitorId: monitor.id,
+        chatId: 'check-chat',
+        trigger: 'cron',
+        status: 'silent',
+      })
+      .run();
+    proposal(monitor.id, 1);
+    await files.createFile({
+      scope: { kind: 'chat', id: monitor.chatId },
+      name: 'state.md',
+      bytes: Buffer.from('baseline'),
+    });
+  };
+
+  const expectGone = (monitor: { id: string; chatId: string }) => {
+    expect(testDb.select().from(schema.monitors).all()).toEqual([]);
+    expect(testDb.select().from(schema.monitorRevisions).all()).toEqual([]);
+    expect(testDb.select().from(schema.monitorChecks).all()).toEqual([]);
+    expect(testDb.select().from(schema.monitorProposals).all()).toEqual([]);
+    expect(testDb.select().from(schema.chats).all()).toEqual([]);
+    expect(testDb.select().from(schema.messages).all()).toEqual([]);
+    expect(testDb.select().from(schema.workspaceFiles).all()).toEqual([]);
+    expect(
+      existsSync(paths.scopeDir({ kind: 'chat', id: monitor.chatId })),
+    ).toBe(false);
+    expect(cronJobs.unregisterCronJob).toHaveBeenCalledWith(
+      `monitor:${monitor.id}`,
+    );
+  };
+
+  it('removes the monitor, its chats, checks, proposals, and storage', async () => {
+    const monitor = create();
+    await seedOwned(monitor);
+    service.deleteMonitor(monitor.id);
+    expectGone(monitor);
+  });
+
+  it('runs when the main chat is deleted from History', async () => {
+    const monitor = create();
+    await seedOwned(monitor);
+    const { DELETE } = await import('@/app/api/chats/[id]/route');
+    const res = await DELETE(new Request('http://x'), {
+      params: Promise.resolve({ id: monitor.chatId }),
+    });
+    expect(res.status).toBe(200);
+    expectGone(monitor);
+  });
+});
+
+describe('workspace deletion', () => {
+  it('detaches and pauses the workspace monitors', async () => {
+    const workspace = testDb
+      .insert(schema.workspaces)
+      .values({ name: 'Research' })
+      .returning()
+      .get();
+    const active = create(workspace.id);
+    const paused = create(workspace.id);
+    service.applyMonitorChange(paused.id, { status: 'paused' }, userEdit);
+    const { deleteWorkspace } = await import('@/lib/workspaces/delete');
+
+    await deleteWorkspace(workspace.id);
+
+    expect(service.getMonitor(active.id)).toMatchObject({
+      workspaceId: null,
+      status: 'paused',
+      statusReason: 'workspace deleted',
+      revision: 2,
+    });
+    expect(revisions(active.id)[1]).toMatchObject({
+      actor: 'user',
+      source: 'ui',
+      reason: 'workspace deleted',
+    });
+    expect(service.getMonitor(paused.id)).toMatchObject({
+      workspaceId: null,
+      revision: 2,
+    });
+    expect(
+      testDb
+        .select()
+        .from(schema.chats)
+        .where(eq(schema.chats.id, active.chatId))
+        .get()?.workspaceId,
+    ).toBeNull();
+  });
+});
+
+describe('sweepInterruptedChecks', () => {
+  it('fails checks left running by a previous process', () => {
+    const monitor = create();
+    const insertCheck = (status: 'running' | 'silent') =>
+      testDb
+        .insert(schema.monitorChecks)
+        .values({ monitorId: monitor.id, trigger: 'cron', status })
+        .returning()
+        .get();
+    const running = insertCheck('running');
+    const done = insertCheck('silent');
+
+    scheduler.sweepInterruptedChecks();
+
+    const rows = testDb.select().from(schema.monitorChecks).all();
+    expect(rows.find((r) => r.id === running.id)).toMatchObject({
+      status: 'error',
+      error: 'interrupted by restart',
+      finishedAt: expect.any(Date),
+    });
+    expect(rows.find((r) => r.id === done.id)?.status).toBe('silent');
+    expect(service.getMonitor(monitor.id)).toMatchObject({
+      lastCheckStatus: 'error',
+      lastCheckError: 'interrupted by restart',
+    });
+  });
+});

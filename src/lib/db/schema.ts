@@ -10,6 +10,7 @@ import {
 import type { WorkspaceModelOverride } from '@/lib/workspaces/types';
 import type { ModelRef } from '@/lib/providers/resolveModels';
 import type { ReasoningEffort } from '@/lib/providers/reasoningEffort';
+import type { MonitorChanges } from '@/lib/monitors/changes';
 
 export const messages = sqliteTable(
   'messages',
@@ -133,6 +134,9 @@ export const chats = sqliteTable('chats', {
     .notNull()
     .default(sql`0`),
   workspaceId: text('workspace_id'),
+  // Set on a monitor's main chat and on each of its hidden check chats.
+  monitorId: text('monitor_id'),
+  monitorRole: text('monitor_role', { enum: ['main', 'check'] }),
   activeRunMessageId: text('active_run_message_id'),
   activeRunStartedAt: integer('active_run_started_at'),
   activeRunStatus: text('active_run_status', {
@@ -670,5 +674,155 @@ export const generatedImages = sqliteTable(
     byChat: index('generated_images_chat_idx').on(t.chatId),
     byWorkspace: index('generated_images_workspace_idx').on(t.workspaceId),
     byMessage: index('generated_images_message_idx').on(t.assistantMessageId),
+  }),
+);
+
+const MONITOR_STATUSES = ['active', 'paused', 'completed'] as const;
+const CHECK_OUTCOMES = ['silent', 'update', 'skipped', 'error'] as const;
+
+// A standing prompt + cadence that runs headless checks and reports into its
+// main chat (`chatId`). App-level cascades (src/lib/monitors/service.ts), like
+// the other tables here. `revision` bumps on every applied change and is the
+// staleness discriminator for proposals and approvals.
+export const monitors = sqliteTable(
+  'monitors',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    chatId: text('chat_id').notNull(),
+    title: text('title').notNull(),
+    prompt: text('prompt').notNull(),
+    cronExpression: text('cron_expression').notNull(),
+    timezone: text('timezone').notNull(),
+    chatModel: text('chat_model', { mode: 'json' }).$type<ModelRef>().notNull(),
+    systemModel: text('system_model', {
+      mode: 'json',
+    }).$type<ModelRef | null>(),
+    workspaceId: text('workspace_id'),
+    status: text('status', { enum: MONITOR_STATUSES })
+      .notNull()
+      .default('active'),
+    statusReason: text('status_reason'),
+    revision: integer('revision').notNull().default(1),
+    lastCheckAt: integer('last_check_at', { mode: 'timestamp' }),
+    lastCheckStatus: text('last_check_status', { enum: CHECK_OUTCOMES }),
+    lastCheckError: text('last_check_error'),
+    lastUpdateAt: integer('last_update_at', { mode: 'timestamp' }),
+    createdAt: integer('created_at', { mode: 'timestamp' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer('updated_at', { mode: 'timestamp' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => ({
+    uniqChat: uniqueIndex('monitors_chat_unique').on(t.chatId),
+    byWorkspace: index('monitors_workspace_idx').on(t.workspaceId),
+  }),
+);
+
+// One snapshot per applied change, kept for the monitor's lifetime (Undo and
+// the edit history read it).
+export const monitorRevisions = sqliteTable(
+  'monitor_revisions',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    monitorId: text('monitor_id').notNull(),
+    revision: integer('revision').notNull(),
+    prompt: text('prompt').notNull(),
+    cronExpression: text('cron_expression').notNull(),
+    timezone: text('timezone').notNull(),
+    status: text('status', { enum: MONITOR_STATUSES }).notNull(),
+    actor: text('actor', { enum: ['user', 'agent'] }).notNull(),
+    source: text('source', {
+      enum: [
+        'create',
+        'ui',
+        'chat_approval',
+        'check_auto',
+        'interactive_auto',
+        'proposal_accept',
+        'undo',
+      ],
+    }).notNull(),
+    reason: text('reason'),
+    checkId: text('check_id'),
+    createdAt: integer('created_at', { mode: 'timestamp' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => ({
+    uniqRevision: uniqueIndex('uniq_monitor_revision').on(
+      t.monitorId,
+      t.revision,
+    ),
+  }),
+);
+
+// One row per check. `chatId` is the hidden check chat (null when skipped);
+// purged together with it by retention.
+export const monitorChecks = sqliteTable(
+  'monitor_checks',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    monitorId: text('monitor_id').notNull(),
+    chatId: text('chat_id'),
+    trigger: text('trigger', { enum: ['cron', 'manual', 'create'] }).notNull(),
+    status: text('status', {
+      enum: ['running', ...CHECK_OUTCOMES],
+    }).notNull(),
+    skipReason: text('skip_reason'),
+    error: text('error'),
+    outcomeReason: text('outcome_reason'),
+    // The agent never called set_check_outcome, so the check defaulted to silent.
+    noOutcome: integer('no_outcome', { mode: 'boolean' })
+      .notNull()
+      .default(false),
+    modelStats: text('model_stats', { mode: 'json' }).$type<
+      Record<string, unknown>
+    >(),
+    filesChanged: text('files_changed', { mode: 'json' }).$type<string[]>(),
+    startedAt: integer('started_at', { mode: 'timestamp' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    finishedAt: integer('finished_at', { mode: 'timestamp' }),
+  },
+  (t) => ({
+    byMonitor: index('monitor_checks_monitor_idx').on(t.monitorId, t.startedAt),
+  }),
+);
+
+// A change a headless check wanted but may not apply itself. Stale when the
+// monitor's revision moved past `baseRevision` before the user resolved it.
+export const monitorProposals = sqliteTable(
+  'monitor_proposals',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    monitorId: text('monitor_id').notNull(),
+    checkId: text('check_id').notNull(),
+    changes: text('changes', { mode: 'json' })
+      .$type<MonitorChanges>()
+      .notNull(),
+    reason: text('reason').notNull(),
+    baseRevision: integer('base_revision').notNull(),
+    status: text('status', {
+      enum: ['pending', 'accepted', 'declined', 'stale'],
+    })
+      .notNull()
+      .default('pending'),
+    createdAt: integer('created_at', { mode: 'timestamp' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    resolvedAt: integer('resolved_at', { mode: 'timestamp' }),
+  },
+  (t) => ({
+    byMonitor: index('monitor_proposals_monitor_idx').on(t.monitorId),
   }),
 );

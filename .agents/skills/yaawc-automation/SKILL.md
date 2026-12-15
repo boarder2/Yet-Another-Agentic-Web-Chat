@@ -37,7 +37,7 @@ Scheduled execution is headless: it cannot wait for ask-user, code execution, wo
 
 `src/lib/scheduledTasks/scheduler.ts` owns in-process jobs:
 
-- `initScheduler()` clears HMR leftovers, runs the boot sweep, loads enabled schedules, and registers timezone-aware cron jobs with `waitForCompletion`. Validate cron and timezone before persisting/enabling; do not assume the underlying library enforces a five-field-only grammar.
+- `initScheduler()` clears HMR leftovers, runs the boot sweep, loads enabled schedules, and registers timezone-aware cron jobs with `waitForCompletion`; monitors (`src/lib/monitors/scheduler.ts`) start their jobs through the same registry (`cronJobs.ts`). Validate cron and timezone before persisting/enabling; do not assume the underlying library enforces a five-field-only grammar.
 - Updates/toggles unregister then register; deletion unregisters.
 - Jobs run only while the application process runs.
 - Startup preserves `awaiting_user` runs but interrupts other stale active runs and clears checkpoint/approval state.

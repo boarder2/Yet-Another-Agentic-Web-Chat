@@ -9,6 +9,7 @@ import {
 import { eq } from 'drizzle-orm';
 import { deleteScopeFiles } from './files';
 import { deleteForWorkspace as deleteHistoryForWorkspace } from '@/lib/history/service';
+import { detachWorkspaceMonitors } from '@/lib/monitors/service';
 
 export async function deleteWorkspace(workspaceId: string): Promise<void> {
   await db
@@ -31,6 +32,7 @@ export async function deleteWorkspace(workspaceId: string): Promise<void> {
     .set({ workspaceId: null })
     .where(eq(chats.workspaceId, workspaceId))
     .execute();
+  detachWorkspaceMonitors(workspaceId);
 
   // Detach memories from workspace (don't delete them)
   await db

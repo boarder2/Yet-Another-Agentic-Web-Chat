@@ -1,8 +1,13 @@
-import { CronJob, validateCronExpression } from 'cron';
+import { CronJob } from 'cron';
 import db from '@/lib/db';
 import { chats, messages as messagesSchema, schedules } from '@/lib/db/schema';
 import { eq, isNotNull } from 'drizzle-orm';
 import { runSchedule } from './runner';
+import {
+  getCronRegistry,
+  registerCronJob,
+  unregisterCronJob,
+} from './cronJobs';
 import { runRetentionCleanup } from '@/lib/retention/cleanup';
 import { gcRuns } from '@/lib/runs/runHub';
 import {
@@ -10,27 +15,10 @@ import {
   deleteCheckpoint,
 } from '@/lib/runs/checkpointer';
 import { markOpenApprovalsInterrupted } from '@/lib/runs/runHost';
-
-type Registry = {
-  jobs: Map<string, CronJob>;
-  privateCleanupJob?: CronJob;
-};
-
-declare global {
-  var __scheduledTaskRegistry: Registry | undefined;
-}
-
-function getRegistry(): Registry {
-  if (!globalThis.__scheduledTaskRegistry) {
-    globalThis.__scheduledTaskRegistry = {
-      jobs: new Map(),
-    };
-  }
-  return globalThis.__scheduledTaskRegistry;
-}
+import { initMonitorScheduler } from '@/lib/monitors/scheduler';
 
 export async function initScheduler() {
-  const reg = getRegistry();
+  const reg = getCronRegistry();
   // On HMR re-run, stop & clear any previously registered jobs.
   for (const job of reg.jobs.values()) job.stop();
   reg.jobs.clear();
@@ -49,6 +37,7 @@ export async function initScheduler() {
     .where(eq(schedules.enabled, 1));
   for (const schedule of rows) registerSchedule(schedule);
   console.log(`[scheduledTasks] registered ${rows.length} schedules`);
+  await initMonitorScheduler();
 
   reg.privateCleanupJob = CronJob.from({
     cronTime: '*/5 * * * *',
@@ -151,36 +140,17 @@ async function bootSweep(): Promise<void> {
 }
 
 export function registerSchedule(schedule: typeof schedules.$inferSelect) {
-  const reg = getRegistry();
-  if (!validateCronExpression(schedule.cronExpression).valid) {
-    console.error(
-      `[scheduledTasks] invalid cron for ${schedule.id}: ${schedule.cronExpression}`,
-    );
-    return;
-  }
-  // Replace existing job for this id.
-  reg.jobs.get(schedule.id)?.stop();
-
-  const job = CronJob.from({
-    cronTime: schedule.cronExpression,
-    onTick: async () => {
-      try {
-        await runSchedule(schedule.id);
-      } catch (err) {
-        console.error(`[scheduledTasks] run failed for ${schedule.id}:`, err);
-      }
-    },
-    start: true,
-    timeZone: schedule.timezone ?? undefined,
-    waitForCompletion: true,
-  });
-  reg.jobs.set(schedule.id, job);
+  registerCronJob(
+    schedule.id,
+    schedule.cronExpression,
+    schedule.timezone,
+    'scheduledTasks',
+    () => runSchedule(schedule.id),
+  );
 }
 
 export function unregisterSchedule(id: string) {
-  const reg = getRegistry();
-  reg.jobs.get(id)?.stop();
-  reg.jobs.delete(id);
+  unregisterCronJob(id);
 }
 
 export function rescheduleSchedule(schedule: typeof schedules.$inferSelect) {

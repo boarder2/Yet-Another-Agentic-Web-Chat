@@ -2,6 +2,7 @@ import db from '@/lib/db';
 import { chats, messages } from '@/lib/db/schema';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import { deleteChatWithOrphanCleanup } from '@/lib/retention/deleteChat';
+import { deleteMonitor } from '@/lib/monitors/service';
 
 export const PATCH = async (
   req: Request,
@@ -108,7 +109,12 @@ export const DELETE = async (
       return Response.json({ message: 'Chat not found' }, { status: 404 });
     }
 
-    deleteChatWithOrphanCleanup(id);
+    // A monitor's main chat is the monitor: deleting it deletes everything.
+    if (chatExists.monitorRole === 'main' && chatExists.monitorId) {
+      deleteMonitor(chatExists.monitorId);
+    } else {
+      deleteChatWithOrphanCleanup(id);
+    }
 
     return Response.json(
       { message: 'Chat deleted successfully' },

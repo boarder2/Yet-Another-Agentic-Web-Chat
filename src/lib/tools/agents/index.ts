@@ -28,6 +28,7 @@ import { showChartTool } from './showChartTool';
 import { readSkillTool } from './readSkillTool';
 import { editSkillTool } from './editSkillTool';
 import { manageScheduledTasksTool } from './scheduledTaskTools';
+import { manageMonitorsTool } from './monitorTools';
 import { artifactTools } from './artifactTools';
 import { yaawcDocsTool } from './yaawcDocsTool';
 
@@ -52,6 +53,7 @@ export const CHART_TOOL_NAMES = [createChartTool.name, showChartTool.name];
 export { readSkillTool };
 export { editSkillTool };
 export { manageScheduledTasksTool };
+export { manageMonitorsTool };
 export { artifactTools };
 export { yaawcDocsTool };
 
@@ -110,14 +112,16 @@ export const isCodeExecutionEnabled = (): boolean => {
 };
 
 // Present in every top-level toolset and deliberately absent from the static
-// subagent arrays. ask_user, edit_skill, and manage_scheduled_tasks check
-// interactiveSession themselves (panels and headless runs also use these
-// getters, so the guard is what keeps the task list out of them).
+// subagent arrays. ask_user, edit_skill, manage_scheduled_tasks, and
+// manage_monitors check interactiveSession themselves (panels and headless
+// runs also use these getters, so the guard is what keeps the task and
+// monitor lists out of them).
 const ALWAYS_ON_TOOLS = [
   askUserTool,
   editSkillTool,
   yaawcDocsTool,
   manageScheduledTasksTool,
+  manageMonitorsTool,
 ];
 
 // Helper to complete a top-level toolset: always-on tools plus code execution

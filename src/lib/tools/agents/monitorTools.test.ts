@@ -15,9 +15,15 @@ import {
   vi,
 } from 'vitest';
 import * as schema from '@/lib/db/schema';
-import type { AgentMonitorConfig } from '@/lib/search/agentRunConfig';
+import {
+  createAgentRunConfig,
+  encodeAgentRunConfig,
+  type AgentMonitorConfig,
+} from '@/lib/search/agentRunConfig';
+import { clockInZone } from '@/lib/clock';
 
 const interrupt = vi.fn();
+const startMonitorCheck = vi.fn();
 const sqlite = new Database(':memory:');
 const testDb = drizzle(sqlite, { schema });
 const dataDir = mkdtempSync(join(tmpdir(), 'yaawc-monitor-tools-'));
@@ -33,7 +39,10 @@ beforeAll(async () => {
     registerCronJob: vi.fn(),
     unregisterCronJob: vi.fn(),
   }));
-  vi.doMock('@/lib/monitors/runner', () => ({ runMonitorCheck: vi.fn() }));
+  vi.doMock('@/lib/monitors/runner', () => ({
+    runMonitorCheck: vi.fn(),
+    startMonitorCheck,
+  }));
   vi.doMock('@langchain/langgraph', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@langchain/langgraph')>()),
     interrupt,
@@ -57,6 +66,7 @@ afterAll(() => {
 
 beforeEach(() => {
   interrupt.mockReset();
+  startMonitorCheck.mockReset();
   for (const table of [
     schema.monitors,
     schema.monitorRevisions,
@@ -382,5 +392,208 @@ describe('change_monitor', () => {
       await invoke(tools.changeMonitorTool, { status: 'paused', reason: 'x' }),
     ).toMatch(/^Error: /);
     expect(service.getMonitor(monitor.id).revision).toBe(1);
+  });
+});
+
+describe('manage_monitors', () => {
+  const chatModel = { provider: 'test', name: 'chat-model' };
+  const systemModel = { provider: 'test', name: 'system-model' };
+
+  /** The launching chat, with the live run snapshot models are inherited from. */
+  const seedLaunchingChat = (workspaceId: string | null) =>
+    testDb
+      .insert(schema.chats)
+      .values({
+        id: 'launch-chat',
+        title: 'Launching chat',
+        createdAt: Date.now(),
+        focusMode: 'webSearch',
+        files: [],
+        workspaceId,
+        activeRunConfigSnapshot: encodeAgentRunConfig(
+          createAgentRunConfig({
+            focusMode: 'webSearch',
+            fileIds: [],
+            personaInstructions: '',
+            methodologyInstructions: '',
+            userLocation: null,
+            userProfile: null,
+            workspaceId,
+            isPrivate: false,
+            chatId: 'launch-chat',
+            messageId: 'msg-1',
+            aiMessageId: 'ai-1',
+            interactiveSession: true,
+            workspaceSuffix: '',
+            memoryEnabled: false,
+            clock: clockInZone('UTC'),
+            chatModelRef: chatModel,
+            systemModelRef: systemModel,
+            panel: null,
+          }),
+        ),
+      })
+      .run();
+
+  const invokeManage = async (
+    args: Record<string, unknown>,
+    context: Record<string, unknown> = {},
+  ) =>
+    String(
+      (
+        (await (
+          tools.manageMonitorsTool as unknown as {
+            invoke(input: unknown, config: unknown): Promise<unknown>;
+          }
+        ).invoke(
+          { type: 'tool_call', name: 'manage_monitors', id: 'call-1', args },
+          {
+            context: {
+              interactiveSession: true,
+              emitter: {},
+              isPrivate: false,
+              clock: clockInZone('America/Chicago'),
+              chatId: 'launch-chat',
+              workspaceId: null,
+              ...context,
+            },
+            toolCallId: 'call-1',
+          },
+        )) as { content: unknown }
+      ).content,
+    );
+
+  const createArgs = {
+    action: 'create',
+    title: 'Launch watch',
+    prompt: 'Report a new launch date.',
+    cron: '0 9 * * *',
+  };
+
+  it.each([
+    ['a non-interactive run', { interactiveSession: false }],
+    ['a run without an emitter', { emitter: undefined }],
+  ])('is unavailable in %s', async (_, context) => {
+    for (const action of ['list', 'create']) {
+      expect(await invokeManage({ ...createArgs, action }, context)).toMatch(
+        /requires an interactive session/,
+      );
+    }
+    expect(interrupt).not.toHaveBeenCalled();
+  });
+
+  it('is refused in a private chat', async () => {
+    for (const action of ['list', 'create']) {
+      expect(
+        await invokeManage({ ...createArgs, action }, { isPrivate: true }),
+      ).toMatch(/unavailable in private chats/);
+    }
+    expect(interrupt).not.toHaveBeenCalled();
+  });
+
+  it('lists monitors with their cadence and chat', async () => {
+    expect(await invokeManage({ action: 'list' })).toBe(
+      'No monitors exist yet.',
+    );
+    const monitor = create();
+
+    expect(JSON.parse(await invokeManage({ action: 'list' }))).toEqual([
+      {
+        id: monitor.id,
+        title: 'Launch watch',
+        prompt: 'Watch the launch',
+        cron: '0 * * * *',
+        cadence: 'hourly at :00',
+        timezone: 'UTC',
+        status: 'active',
+        workspace: null,
+        lastCheckAt: null,
+        lastCheckStatus: null,
+        lastUpdateAt: null,
+        chat: `/c/${monitor.chatId}`,
+      },
+    ]);
+  });
+
+  it('returns validation problems as results without asking', async () => {
+    seedLaunchingChat(null);
+    for (const [args, message] of [
+      [{ ...createArgs, title: ' ' }, 'title, prompt, and cron are required'],
+      [{ ...createArgs, prompt: '' }, 'title, prompt, and cron are required'],
+      [
+        { ...createArgs, cron: undefined },
+        'title, prompt, and cron are required',
+      ],
+      [{ ...createArgs, cron: 'not cron' }, 'Invalid cron expression'],
+      [{ ...createArgs, timezone: 'Mars/Base' }, 'Invalid timezone'],
+    ] as const) {
+      expect(await invokeManage(args)).toMatch(
+        new RegExp(`^Error: .*${message}`),
+      );
+    }
+    expect(await invokeManage(createArgs, { chatId: 'no-such-chat' })).toMatch(
+      /^Error: could not determine this chat's models/,
+    );
+    expect(interrupt).not.toHaveBeenCalled();
+    expect(service.listMonitors()).toEqual([]);
+  });
+
+  it("asks for approval, then creates the monitor in the chat's workspace with its models and starts the first check", async () => {
+    seedLaunchingChat('ws-1');
+    interrupt.mockReturnValue({ decision: 'accept' });
+
+    const result = await invokeManage(createArgs, { workspaceId: 'ws-1' });
+
+    expect(interrupt).toHaveBeenCalledWith({
+      kind: 'monitor_change',
+      toolCallId: 'call-1',
+      markupKey: 'Launch watch',
+      payload: {
+        op: 'create',
+        title: 'Launch watch',
+        prompt: 'Report a new launch date.',
+        cronExpression: '0 9 * * *',
+        timezone: 'America/Chicago',
+        cadence: 'daily 09:00',
+        chatModel,
+        systemModel,
+        workspaceId: 'ws-1',
+        createdAt: expect.any(Number),
+      },
+      snapshot: null,
+    });
+    const [monitor] = service.listMonitors();
+    expect(monitor).toMatchObject({
+      title: 'Launch watch',
+      prompt: 'Report a new launch date.',
+      cronExpression: '0 9 * * *',
+      timezone: 'America/Chicago',
+      chatModel,
+      systemModel,
+      workspaceId: 'ws-1',
+      revision: 1,
+    });
+    expect(service.listRevisions(monitor.id)).toEqual([
+      expect.objectContaining({ actor: 'user', source: 'create' }),
+    ]);
+    expect(startMonitorCheck).toHaveBeenCalledWith(monitor.id, 'create');
+    expect(result).toContain(`(id ${monitor.id})`);
+    expect(result).toMatch(
+      new RegExp(`\\nMonitor chat: /workspaces/ws-1/c/${monitor.chatId}$`),
+    );
+  });
+
+  it('creates nothing when the user declines', async () => {
+    seedLaunchingChat(null);
+    interrupt.mockReturnValue({
+      decision: 'reject',
+      freeformText: 'Not now',
+    });
+
+    expect(await invokeManage(createArgs)).toBe(
+      'The user declined the new monitor: Not now. Nothing was applied.',
+    );
+    expect(service.listMonitors()).toEqual([]);
+    expect(startMonitorCheck).not.toHaveBeenCalled();
   });
 });

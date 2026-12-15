@@ -250,6 +250,23 @@ class FakeChatModel extends BaseChatModel {
       return;
     }
 
+    // Scripted by the prompt: "<title>|<prompt>|<cron>". One create call
+    // that pauses at the monitor-change approval; answers with its result.
+    if (this.modelName.includes('monitor-create') && !hasToolResult) {
+      const [title, prompt, cron] = lastHumanText(messages).split('|');
+      yield lifecycleToolChunk(
+        'manage_monitors',
+        {
+          action: 'create',
+          title: (title ?? '').trim(),
+          prompt: (prompt ?? '').trim(),
+          cron: (cron ?? '').trim(),
+        },
+        'test-monitor-create-call-1',
+      );
+      return;
+    }
+
     // Scripted by the prompt: "<file>|<oldString>|<newString>".
     if (this.modelName.includes('workspace-edit') && !hasToolResult) {
       const [file, oldString, newString] = lastHumanText(messages).split('|');
@@ -626,10 +643,11 @@ class FakeChatModel extends BaseChatModel {
       answer = MONITOR_SILENT_ANSWER;
     } else if (
       this.modelName.includes('artifact-read') ||
-      this.modelName.includes('monitor-change')
+      this.modelName.includes('monitor-change') ||
+      this.modelName.includes('monitor-create')
     ) {
-      // Echo what read_artifact returned so specs can assert on the version
-      // and content it resolved, or on its error text.
+      // Echo the tool result so specs can assert on it: the version and
+      // content read_artifact resolved, a monitor tool's outcome, or an error.
       answer = lastToolResultText(messages);
     } else if (this.modelName.includes('docs-search')) {
       answer = isSuccessfulCapabilityDocsResult(messages)
@@ -1051,6 +1069,12 @@ export async function loadTestChatModels(): Promise<Record<string, ChatModel>> {
       displayName: 'Test (monitor change)',
       model: new FakeChatModel({
         modelName: 'test-monitor-change',
+      }) as unknown as BaseChatModel,
+    },
+    'test-monitor-create': {
+      displayName: 'Test (monitor create)',
+      model: new FakeChatModel({
+        modelName: 'test-monitor-create',
       }) as unknown as BaseChatModel,
     },
     'test-artifact': {

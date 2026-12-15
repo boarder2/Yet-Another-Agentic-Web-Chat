@@ -1,9 +1,12 @@
 import { test, expect, type APIRequestContext } from '../fixtures/api';
 import {
   bumpMonitorRevision,
+  NEVER_CRON,
   readMonitor,
   seedMonitor,
   seedMonitorCheckChat,
+  seedWorkspace,
+  waitForMonitorCheck,
 } from '../utils/seed';
 import {
   collectSseEvents,
@@ -12,7 +15,7 @@ import {
   streamChatUntil,
   type ChatEvent,
 } from '../utils/sse';
-import { baseURL, uid } from '../utils/helpers';
+import { baseURL, uid, uniq } from '../utils/helpers';
 
 // Valid cadences that never fire during a test run (Feb 29 only). A re-time
 // is never a reduction, so changing one into the other needs approval.
@@ -215,5 +218,134 @@ test.describe('monitor change approvals in the main chat', () => {
     expect(await res.json()).toEqual({
       error: 'A monitor check transcript cannot be continued.',
     });
+  });
+});
+
+test.describe('creating a monitor from chat', () => {
+  const CREATE_MODEL = { provider: 'test', name: 'test-monitor-create' };
+
+  /** Ask `test-monitor-create` for a monitor and read until it awaits approval. */
+  async function startAwaitingCreate(
+    title: string,
+    workspaceId: string | null,
+  ) {
+    const messageId = uid();
+    const events = await streamChatUntil(
+      baseURL(),
+      {
+        message: {
+          messageId,
+          chatId: uid(),
+          content: `${title}|Report launch date changes.|${NEVER_CRON}`,
+        },
+        focusMode: 'webSearch',
+        files: [],
+        chatModel: CREATE_MODEL,
+        systemModel: CREATE_MODEL,
+        selectedSystemPromptIds: [],
+        workspaceId,
+      },
+      (evts) => evts.some((e) => e.type === 'monitor_change_pending'),
+    );
+    const [pending] = eventsOfType(events, 'monitor_change_pending');
+    if (!pending) throw new Error('monitor_change_pending never arrived');
+    return {
+      messageId,
+      approvalId: (pending.data as { approvalId: string }).approvalId,
+      pending: pending.data as Record<string, unknown>,
+    };
+  }
+
+  const monitorTitled = async (request: APIRequestContext, title: string) => {
+    const { monitors } = (await (
+      await request.get('/api/monitors')
+    ).json()) as {
+      monitors: Array<Record<string, unknown> & { id: string; title: string }>;
+    };
+    return monitors.find((m) => m.title === title);
+  };
+
+  test("an accepted create makes the monitor in the chat's workspace and starts its first check", async ({
+    request,
+  }) => {
+    const workspaceId = await seedWorkspace(request);
+    const title = uniq('chat-monitor');
+
+    const { messageId, approvalId, pending } = await startAwaitingCreate(
+      title,
+      workspaceId,
+    );
+    expect(pending).toMatchObject({
+      op: 'create',
+      title,
+      prompt: 'Report launch date changes.',
+      cronExpression: NEVER_CRON,
+      cadence: expect.any(String),
+      timezone: expect.stringMatching(/.+/),
+      chatModel: CREATE_MODEL,
+      workspaceId,
+    });
+    // Nothing exists while the approval waits.
+    expect(await monitorTitled(request, title)).toBeUndefined();
+
+    const events = await resume(request, approvalId, messageId, {
+      decision: 'accept',
+    });
+    expect(eventsOfType(events, 'monitor_change_answered')).toHaveLength(1);
+
+    const monitor = await monitorTitled(request, title);
+    expect(monitor).toMatchObject({
+      prompt: 'Report launch date changes.',
+      cronExpression: NEVER_CRON,
+      timezone: pending.timezone,
+      status: 'active',
+      revision: 1,
+      chatModel: CREATE_MODEL,
+      systemModel: CREATE_MODEL,
+      workspaceId,
+    });
+    const mainChatId = monitor!.chatId as string;
+    expect(joinResponseText(events)).toContain(
+      `Monitor chat: /workspaces/${workspaceId}/c/${mainChatId}`,
+    );
+    const { chat } = await (
+      await request.get(`/api/chats/${mainChatId}`)
+    ).json();
+    expect(chat).toMatchObject({
+      workspaceId,
+      monitorId: monitor!.id,
+      monitorRole: 'main',
+    });
+    expect(readMonitor(monitor!.id).revisions).toEqual([
+      expect.objectContaining({ actor: 'user', source: 'create' }),
+    ]);
+
+    const { checks } = await (
+      await request.get(`/api/monitors/${monitor!.id}/checks`)
+    ).json();
+    expect(checks).toEqual([expect.objectContaining({ trigger: 'create' })]);
+    // The check cannot manage monitors headlessly and sets no outcome.
+    expect(
+      await waitForMonitorCheck(request, monitor!.id, checks[0].id),
+    ).toMatchObject({ status: 'silent' });
+
+    expect(
+      (await request.delete(`/api/monitors/${monitor!.id}`)).status(),
+    ).toBe(200);
+  });
+
+  test('a declined create makes nothing', async ({ request }) => {
+    const title = uniq('chat-monitor');
+    const { messageId, approvalId } = await startAwaitingCreate(title, null);
+
+    const events = await resume(request, approvalId, messageId, {
+      decision: 'reject',
+      freeformText: 'Not now',
+    });
+
+    expect(joinResponseText(events)).toContain(
+      'The user declined the new monitor: Not now. Nothing was applied.',
+    );
+    expect(await monitorTitled(request, title)).toBeUndefined();
   });
 });

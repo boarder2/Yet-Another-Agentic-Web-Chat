@@ -12,10 +12,15 @@ import {
 import { describeCronExpression } from '@/lib/scheduledTasks/presets';
 import {
   applyMonitorChange,
+  createMonitor,
   createProposal,
   getMonitor,
+  listMonitors,
   type Monitor,
 } from '@/lib/monitors/service';
+import { startMonitorCheck } from '@/lib/monitors/runner';
+import { monitorChatHref } from '@/lib/monitors/display';
+import { resolveChatModelRefs } from '@/lib/chat/chatModelRefs';
 import { recordCheckOutcome } from '@/lib/monitors/outcome';
 import type { AgentMonitorConfig } from '@/lib/search/agentRunConfig';
 import {
@@ -60,36 +65,23 @@ const pick = (monitor: Monitor, keys: string[]): MonitorChanges =>
   );
 
 /**
- * Pause the turn for the user to approve `diff`, then apply it as theirs.
- * The run host answers `__stale` when the monitor's revision moved meanwhile.
+ * Pause the turn for the user's decision on `payload`. Returns null once they
+ * accept, otherwise the tool result to give. The run host answers `__stale`
+ * when the snapshotted monitor moved meanwhile.
  */
-function applyWithApproval(
-  current: Monitor,
-  diff: MonitorChanges,
-  reason: string,
+function awaitApproval(
+  payload: MonitorChangeApprovalPayload,
+  // Correlation key the stream driver pushed at tool start.
+  markupKey: string,
+  snapshot: { revision: number } | null,
   toolCallId: string,
-): string {
-  const payload: MonitorChangeApprovalPayload = {
-    op: 'change',
-    monitorId: current.id,
-    title: current.title,
-    reason,
-    change: { from: pick(current, Object.keys(diff)), to: diff },
-    ...(diff.cronExpression && {
-      cadence: {
-        from: describeCronExpression(current.cronExpression),
-        to: describeCronExpression(diff.cronExpression),
-      },
-    }),
-    createdAt: Date.now(),
-  };
+): string | null {
   const response = interrupt({
     kind: 'monitor_change',
     toolCallId,
-    // Correlation key the stream driver pushed at tool start.
-    markupKey: reason,
+    markupKey,
     payload,
-    snapshot: { revision: current.revision },
+    snapshot,
   }) as {
     decision?: string;
     freeformText?: string;
@@ -102,8 +94,38 @@ function applyWithApproval(
   }
   if (response?.decision !== 'accept') {
     const why = response?.freeformText ? `: ${response.freeformText}` : '';
-    return `The user declined the change${why}. Nothing was applied.`;
+    return `The user declined the ${payload.op === 'create' ? 'new monitor' : 'change'}${why}. Nothing was applied.`;
   }
+  return null;
+}
+
+/** Ask the user to approve `diff`, then apply it as theirs. */
+function applyWithApproval(
+  current: Monitor,
+  diff: MonitorChanges,
+  reason: string,
+  toolCallId: string,
+): string {
+  const refused = awaitApproval(
+    {
+      op: 'change',
+      monitorId: current.id,
+      title: current.title,
+      reason,
+      change: { from: pick(current, Object.keys(diff)), to: diff },
+      ...(diff.cronExpression && {
+        cadence: {
+          from: describeCronExpression(current.cronExpression),
+          to: describeCronExpression(diff.cronExpression),
+        },
+      }),
+      createdAt: Date.now(),
+    },
+    reason,
+    { revision: current.revision },
+    toolCallId,
+  );
+  if (refused) return refused;
   try {
     applyMonitorChange(current.id, diff, {
       actor: 'user',
@@ -205,6 +227,130 @@ export const changeMonitorTool = defineTool(
           '"paused" stops checks for now, "completed" when the monitor has served its purpose, "active" resumes.',
         ),
       reason: z.string().describe('Why, in one sentence; shown to the user.'),
+    }),
+  },
+);
+
+export const manageMonitorsTool = defineTool(
+  async (input, runtime): Promise<string> => {
+    const {
+      interactiveSession,
+      emitter,
+      isPrivate,
+      clock,
+      chatId,
+      workspaceId = null,
+    } = runtime.context;
+    // The toolset getters also serve panels and headless runs (checks,
+    // scheduled runs), which must neither read nor create monitors.
+    if (!interactiveSession || !emitter) {
+      return 'Managing monitors requires an interactive session. It is unavailable in subagents, panels, scheduled runs, and monitor checks.';
+    }
+    if (isPrivate) {
+      return 'Monitors are unavailable in private chats, which keep nothing on disk.';
+    }
+
+    if (input.action === 'list') {
+      const monitors = listMonitors().map((m) => ({
+        id: m.id,
+        title: m.title,
+        prompt: m.prompt,
+        cron: m.cronExpression,
+        cadence: m.cadence,
+        timezone: m.timezone,
+        status: m.status,
+        workspace: m.workspace?.name ?? null,
+        lastCheckAt: m.lastCheckAt?.toISOString() ?? null,
+        lastCheckStatus: m.lastCheckStatus,
+        lastUpdateAt: m.lastUpdateAt?.toISOString() ?? null,
+        chat: monitorChatHref(m.chatId, m.workspaceId),
+      }));
+      return monitors.length === 0
+        ? 'No monitors exist yet.'
+        : JSON.stringify(monitors, null, 2);
+    }
+
+    // Validation errors are tool results, so the model can fix and retry.
+    const title = input.title?.trim() ?? '';
+    const prompt = input.prompt ?? '';
+    const cronExpression = input.cron?.trim() ?? '';
+    const timezone = input.timezone?.trim() || clock.timeZone;
+    if (!title || !prompt.trim() || !cronExpression) {
+      return 'Error: title, prompt, and cron are required for create.';
+    }
+    const invalid = monitorChangeError({ prompt, cronExpression, timezone });
+    if (invalid) return `Error: ${invalid}`;
+    const models = await resolveChatModelRefs(chatId);
+    if (!models) {
+      return "Error: could not determine this chat's models to run the monitor with. Ask the user to create it from the Monitors page instead.";
+    }
+
+    const settings = {
+      title,
+      prompt,
+      cronExpression,
+      timezone,
+      ...models,
+      workspaceId,
+    };
+    const refused = awaitApproval(
+      {
+        op: 'create',
+        ...settings,
+        cadence: describeCronExpression(cronExpression),
+        createdAt: Date.now(),
+      },
+      input.title!,
+      null,
+      runtime.toolCallId,
+    );
+    if (refused) return refused;
+
+    let monitor: Monitor;
+    try {
+      monitor = createMonitor(settings);
+    } catch (err) {
+      return `Error: ${err instanceof Error ? err.message : String(err)}`;
+    }
+    startMonitorCheck(monitor.id, 'create');
+    return `Monitor "${title}" created with the user's approval (id ${monitor.id}); its first check is running now. Link the user to its chat, where updates will appear.\nMonitor chat: ${monitorChatHref(monitor.chatId, monitor.workspaceId)}`;
+  },
+  {
+    name: 'manage_monitors',
+    description:
+      'Create or list monitors: standing prompts that research a topic headlessly on a cron cadence and post to their own chat only when something new and significant turns up. ' +
+      'Use when the user wants to keep an eye on, watch, or track something over time. ' +
+      'Actions: "list" (read-only; call it first to avoid duplicates) and "create" (applies only after the user approves). ' +
+      'For "create", write a self-contained prompt saying what to watch and what is worth reporting, and the five-field cron expression yourself ' +
+      '(e.g. "0 9 * * *" for daily at 09:00); the timezone defaults to the user\'s current one. ' +
+      "The monitor inherits this chat's models and workspace and runs its first check right away. " +
+      "In a monitor's own chat, change that monitor with change_monitor instead.",
+    schema: z.object({
+      action: z
+        .enum(['list', 'create'])
+        .describe('"list" existing monitors, or "create" one.'),
+      title: z
+        .string()
+        .optional()
+        .describe('Short monitor name. Required for "create".'),
+      prompt: z
+        .string()
+        .optional()
+        .describe(
+          'What each check researches and when it is worth an update. Required for "create".',
+        ),
+      cron: z
+        .string()
+        .optional()
+        .describe(
+          'Five-field cron cadence, e.g. "0 */6 * * *". Required for "create".',
+        ),
+      timezone: z
+        .string()
+        .optional()
+        .describe(
+          'IANA timezone for the cadence, e.g. "Europe/Berlin". Defaults to the user\'s current timezone.',
+        ),
     }),
   },
 );

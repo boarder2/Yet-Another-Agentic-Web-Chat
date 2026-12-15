@@ -100,7 +100,7 @@ export interface SearchAndAnswerCommand {
 export interface ResumeCommand {
   resumeArg: unknown;
   pinnedMcpDescriptors?: import('@/lib/mcp/types').McpToolDescriptor[];
-  mcpMarkupIds?: Record<string, string>;
+  markupIds?: Record<string, string>;
   existingDocuments?: Document[];
 }
 
@@ -777,7 +777,7 @@ export class SimplifiedAgent {
     const {
       resumeArg,
       pinnedMcpDescriptors = [],
-      mcpMarkupIds = {},
+      markupIds = {},
       existingDocuments = [],
     } = command;
     const { focusMode, fileIds } = this.runConfig;
@@ -838,7 +838,7 @@ export class SimplifiedAgent {
       const config = driver.buildConfig();
       const resumePolicy = await driver.prepareResumePolicy(
         agent,
-        mcpMarkupIds,
+        markupIds,
         existingDocuments,
       );
       const { Command } = await import('@langchain/langgraph');

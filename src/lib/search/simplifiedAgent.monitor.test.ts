@@ -80,8 +80,10 @@ describe('SimplifiedAgent monitor turns', () => {
     expect(names(agentFor({ mode: 'interactive' }))).not.toContain(
       'set_check_outcome',
     );
-    expect(names(plain).filter((n) => /monitor|check_outcome/.test(n))).toEqual(
-      [],
-    );
+    expect(
+      names(plain).filter((n) =>
+        /^monitor_|check_outcome|change_monitor/.test(n),
+      ),
+    ).toEqual([]);
   });
 });

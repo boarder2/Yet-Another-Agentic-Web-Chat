@@ -262,6 +262,19 @@ const MONITOR_CHANGE_OUTCOMES: [string, string][] = [
   ['Nothing changed', 'unchanged'],
 ];
 
+/** A scheduling tool's cron and timezone args, as widget attrs. */
+function cadenceAttrs(input: Record<string, unknown>): Record<string, string> {
+  const attrs: Record<string, string> = {};
+  if (typeof input.cron === 'string' && input.cron) {
+    attrs.cron = input.cron.slice(0, TOOL_ARG_MAX_LENGTH);
+    attrs.scheduleSummary = describeCronExpression(input.cron);
+  }
+  if (typeof input.timezone === 'string' && input.timezone) {
+    attrs.timezone = input.timezone.slice(0, TOOL_ARG_MAX_LENGTH);
+  }
+  return attrs;
+}
+
 function extractToolExtra(
   toolName: string,
   output: unknown,
@@ -300,6 +313,12 @@ function extractToolExtra(
       toolResultText(output) ?? '',
     );
     if (runChat) extra = { runChatId: runChat[1] };
+  }
+
+  if (toolName === 'manage_monitors') {
+    // create replies "…\nMonitor chat: <href>" — link the widget to it.
+    const href = /^Monitor chat: (\/\S+)$/m.exec(toolResultText(output) ?? '');
+    if (href) extra = { monitorHref: href[1] };
   }
 
   if (toolName === 'change_monitor') {
@@ -997,13 +1016,7 @@ export class AgentStreamDriver {
       if (typeof target === 'string') {
         attrs.query = target.slice(0, TOOL_ARG_MAX_LENGTH);
       }
-      if (typeof input.cron === 'string' && input.cron) {
-        attrs.cron = input.cron.slice(0, TOOL_ARG_MAX_LENGTH);
-        attrs.scheduleSummary = describeCronExpression(input.cron);
-      }
-      if (typeof input.timezone === 'string' && input.timezone) {
-        attrs.timezone = input.timezone.slice(0, TOOL_ARG_MAX_LENGTH);
-      }
+      Object.assign(attrs, cadenceAttrs(input));
       // Correlate a later schedule_change interrupt with this widget, keyed
       // like the tool's interrupt markupKey (schedule id, else task name).
       const markupKey =
@@ -1013,6 +1026,15 @@ export class AgentStreamDriver {
       if (typeof markupKey === 'string' && markupKey) {
         pushQuestionCallbackRunId(markupKey, runId);
       }
+    }
+    if (toolName === 'manage_monitors') {
+      if (typeof input.action === 'string') attrs.action = input.action;
+      if (typeof input.title === 'string' && input.title) {
+        attrs.query = input.title.slice(0, TOOL_ARG_MAX_LENGTH);
+        // Keyed like manage_monitors' interrupt markupKey (the raw title).
+        pushQuestionCallbackRunId(input.title, runId);
+      }
+      Object.assign(attrs, cadenceAttrs(input));
     }
     if (toolName === 'ask_user' && typeof input.question === 'string') {
       attrs.query = input.question.slice(0, 200);
@@ -1052,13 +1074,7 @@ export class AgentStreamDriver {
         // Keyed like change_monitor's interrupt markupKey (its reason).
         pushQuestionCallbackRunId(input.reason, runId);
       }
-      if (typeof input.cron === 'string' && input.cron) {
-        attrs.cron = input.cron.slice(0, TOOL_ARG_MAX_LENGTH);
-        attrs.scheduleSummary = describeCronExpression(input.cron);
-      }
-      if (typeof input.timezone === 'string' && input.timezone) {
-        attrs.timezone = input.timezone.slice(0, TOOL_ARG_MAX_LENGTH);
-      }
+      Object.assign(attrs, cadenceAttrs(input));
       // `status` is the widget's own lifecycle field.
       if (typeof input.status === 'string') attrs.monitorStatus = input.status;
       if (typeof input.prompt === 'string') attrs.promptChanged = true;

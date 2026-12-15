@@ -11,6 +11,7 @@ import {
 } from './index';
 import { yaawcDocsTool } from './yaawcDocsTool';
 import { manageScheduledTasksTool } from './scheduledTaskTools';
+import { manageMonitorsTool } from './monitorTools';
 import { allTools } from '@/lib/tools';
 
 const names = (tools: readonly { name: string }[]) =>
@@ -42,25 +43,28 @@ describe('YAAWC capability tool registration', () => {
     }
   });
 
-  it('exposes scheduled-task management in every top-level toolset but no subagent array', () => {
-    for (const tools of [
-      getAllAgentTools(),
-      getWebSearchTools(),
-      getCoreTools(),
-      getLocalResearchTools(),
-    ]) {
-      expect(
-        names(tools).filter((name) => name === manageScheduledTasksTool.name),
-      ).toEqual([manageScheduledTasksTool.name]);
-    }
-    for (const tools of [
-      allAgentTools,
-      webSearchTools,
-      fileSearchTools,
-      coreTools,
-      allTools,
-    ]) {
-      expect(names(tools)).not.toContain(manageScheduledTasksTool.name);
-    }
-  });
+  it.each([manageScheduledTasksTool, manageMonitorsTool])(
+    'exposes $name in every top-level toolset but no subagent array',
+    (tool) => {
+      for (const tools of [
+        getAllAgentTools(),
+        getWebSearchTools(),
+        getCoreTools(),
+        getLocalResearchTools(),
+      ]) {
+        expect(names(tools).filter((name) => name === tool.name)).toEqual([
+          tool.name,
+        ]);
+      }
+      for (const tools of [
+        allAgentTools,
+        webSearchTools,
+        fileSearchTools,
+        coreTools,
+        allTools,
+      ]) {
+        expect(names(tools)).not.toContain(tool.name);
+      }
+    },
+  );
 });

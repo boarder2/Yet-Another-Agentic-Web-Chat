@@ -2,7 +2,10 @@ import { DiffTable, computeDiff } from '@/components/ui/DiffTable';
 import { changeRows } from '@/lib/monitors/display';
 import type { MonitorSettingsPatch } from '@/lib/widgets/envelope';
 
-/** A monitor change as before → after rows, with the prompt as a line diff. */
+/**
+ * A monitor change as before → after rows, with the prompt as a line diff.
+ * Settings without a `from` (a new monitor) show just their value.
+ */
 export default function MonitorChangeDiff({
   change,
   cadence,
@@ -21,7 +24,12 @@ export default function MonitorChangeDiff({
                 {row.label}
               </dt>
               <dd className="text-fg">
-                <span className="text-fg-muted">{row.from}</span> → {row.to}
+                {row.from !== undefined && (
+                  <>
+                    <span className="text-fg-muted">{row.from}</span> →{' '}
+                  </>
+                )}
+                {row.to}
               </dd>
             </div>
           ))}
@@ -31,9 +39,15 @@ export default function MonitorChangeDiff({
       {change.to.prompt !== undefined && (
         <div className="border-b border-surface-2">
           <p className="text-xs text-fg-subtle px-5 pt-2">Prompt</p>
-          <DiffTable
-            lines={computeDiff(change.from.prompt ?? '', change.to.prompt)}
-          />
+          {change.from.prompt === undefined ? (
+            <p className="px-5 py-2 text-sm text-fg whitespace-pre-wrap break-words">
+              {change.to.prompt}
+            </p>
+          ) : (
+            <DiffTable
+              lines={computeDiff(change.from.prompt, change.to.prompt)}
+            />
+          )}
         </div>
       )}
     </>

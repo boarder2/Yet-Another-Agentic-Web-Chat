@@ -772,6 +772,59 @@ describe('AgentStreamDriver', () => {
     ]);
   });
 
+  it('enriches the manage_monitors widget and links it to the new monitor chat', async () => {
+    const { driver, events } = makeHarness();
+    const callbacks = toolCallbacks(driver, { kind: 'start' });
+
+    callbacks.handleToolStart(
+      { name: 'manage_monitors' },
+      {
+        action: 'create',
+        title: 'Launch watch',
+        prompt: 'Report a new launch date.',
+        cron: '0 9 * * *',
+        timezone: 'UTC',
+      },
+      'monitor-create-run',
+    );
+    const { popCallbackRunId: popQuestion } =
+      await import('@/lib/userQuestion/questionCorrelation');
+    expect(popQuestion('Launch watch')).toBe('monitor-create-run');
+    callbacks.handleToolEnd(
+      {
+        content:
+          'Monitor "Launch watch" created with the user\'s approval (id m-1); its first check is running now.\nMonitor chat: /workspaces/ws-1/c/chat-1',
+      },
+      'monitor-create-run',
+    );
+
+    expect(events).toEqual([
+      {
+        type: 'tool_call_started',
+        data: {
+          toolCallId: 'monitor-create-run',
+          toolType: 'manage_monitors',
+          status: 'running',
+          attrs: {
+            action: 'create',
+            query: 'Launch watch',
+            cron: '0 9 * * *',
+            scheduleSummary: 'daily 09:00',
+            timezone: 'UTC',
+          },
+        },
+      },
+      {
+        type: 'tool_call_success',
+        data: {
+          toolCallId: 'monitor-create-run',
+          status: 'success',
+          extra: { monitorHref: '/workspaces/ws-1/c/chat-1' },
+        },
+      },
+    ]);
+  });
+
   it('links the manage_scheduled_tasks widget to the run chat on run_now', () => {
     const { driver, events } = makeHarness();
     const callbacks = toolCallbacks(driver, { kind: 'start' });

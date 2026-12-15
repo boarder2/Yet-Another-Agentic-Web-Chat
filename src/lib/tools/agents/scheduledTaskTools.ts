@@ -4,7 +4,7 @@ import { Command, interrupt } from '@langchain/langgraph';
 import { createHash } from 'crypto';
 import { eq } from 'drizzle-orm';
 import db from '@/lib/db';
-import { chats, schedules, workflows } from '@/lib/db/schema';
+import { schedules, workflows } from '@/lib/db/schema';
 import { defineTool } from '@/lib/tools/defineTool';
 import { describeCronExpression } from '@/lib/scheduledTasks/presets';
 import {
@@ -20,7 +20,7 @@ import {
   updateScheduleRow,
 } from '@/lib/scheduledTasks/service';
 import { startScheduleRun } from '@/lib/scheduledTasks/runner';
-import { decodeAgentRunConfig } from '@/lib/search/agentRunConfig';
+import { resolveChatModelRefs } from '@/lib/chat/chatModelRefs';
 import type { ModelRef } from '@/lib/providers/resolveModels';
 
 type ScheduleRow = typeof schedules.$inferSelect;
@@ -91,26 +91,6 @@ export function stateFingerprint(
       }),
     )
     .digest('hex');
-}
-
-/** The launching chat's persisted model refs — what new workflows inherit. */
-async function resolveChatModelRefs(
-  chatId: string | undefined,
-): Promise<{ chatModel: ModelRef; systemModel: ModelRef | null } | null> {
-  if (!chatId) return null;
-  const chat = await db.query.chats.findFirst({
-    where: eq(chats.id, chatId),
-  });
-  if (!chat?.activeRunConfigSnapshot) return null;
-  try {
-    const config = decodeAgentRunConfig(chat.activeRunConfigSnapshot);
-    return {
-      chatModel: config.chatModelRef,
-      systemModel: config.systemModelRef,
-    };
-  } catch {
-    return null;
-  }
 }
 
 export const manageScheduledTasksTool = defineTool(

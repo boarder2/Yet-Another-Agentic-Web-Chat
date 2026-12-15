@@ -896,17 +896,17 @@ async function performResume(items: ResumeItem[]): Promise<void> {
         (s): s is import('@/lib/mcp/types').McpToolDescriptor => s != null,
       );
 
-    // Map each resumed MCP approval's LLM toolCallId → the widget's markup
-    // toolCallId, so doResume can attach the tool's response to the correct
-    // <ToolCall> widget (the widget is keyed by the original run's id, not the
-    // resume callback's runId). Keyed by LLM toolCallId for collision-safety
-    // when the same MCP tool is called multiple times in one message.
-    const mcpMarkupIds: Record<string, string> = {};
+    // Map each resumed approval's LLM toolCallId → the widget's markup
+    // toolCallId, so doResume can attach the re-run tool's result to the
+    // correct widget (keyed by the original run's id, not the resume
+    // callback's runId). Keyed by LLM toolCallId for collision-safety when the
+    // same tool is called multiple times in one message.
+    const markupIds: Record<string, string> = {};
     for (const { approvalId } of effectiveItems) {
       const a = approvals.get(approvalId)!;
-      if (a.toolKind !== 'mcp_tool' || !a.toolCallId) continue;
+      if (!a.toolCallId) continue;
       const markupId = findMarkupToolCallId(run, a);
-      if (markupId) mcpMarkupIds[a.toolCallId] = markupId;
+      if (markupId) markupIds[a.toolCallId] = markupId;
     }
 
     const existingDocuments = sourcesFromEventLog(run.eventLog);
@@ -915,7 +915,7 @@ async function performResume(items: ResumeItem[]): Promise<void> {
       .doResume({
         resumeArg,
         pinnedMcpDescriptors,
-        mcpMarkupIds,
+        markupIds,
         existingDocuments,
       })
       .catch((err: unknown) => {

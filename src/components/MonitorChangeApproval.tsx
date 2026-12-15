@@ -21,7 +21,7 @@ export function MonitorChangeApproval({
   onDismiss?: () => void;
 }) {
   const [submitted, setSubmitted] = useState(false);
-  const { approvalId, title, reason, change, cadence } = approval;
+  const { approvalId, title } = approval;
 
   const handleDecide = useCallback(
     (decision: 'accept' | 'reject', text?: string) => {
@@ -38,7 +38,7 @@ export function MonitorChangeApproval({
   return (
     <ApprovalPanel
       icon={Radar}
-      title="Change monitor"
+      title={approval.op === 'create' ? 'Create monitor' : 'Change monitor'}
       chips={<ApprovalChip>{title}</ApprovalChip>}
       onDismiss={() => handleDecide('reject')}
       rejection={{ onSubmit: (text) => handleDecide('reject', text) }}
@@ -54,10 +54,28 @@ export function MonitorChangeApproval({
       }
     >
       <p className="px-5 py-3 text-sm text-fg-muted border-b border-surface-2">
-        {reason}
+        {approval.op === 'create'
+          ? `Checks run with ${approval.chatModel.name}; the first one starts once you accept.`
+          : approval.reason}
       </p>
 
-      <MonitorChangeDiff change={change} cadence={cadence} />
+      {approval.op === 'create' ? (
+        <MonitorChangeDiff
+          change={{
+            from: {},
+            to: {
+              cronExpression: approval.cronExpression,
+              timezone: approval.timezone,
+              prompt: approval.prompt,
+            },
+          }}
+        />
+      ) : (
+        <MonitorChangeDiff
+          change={approval.change}
+          cadence={approval.cadence}
+        />
+      )}
     </ApprovalPanel>
   );
 }

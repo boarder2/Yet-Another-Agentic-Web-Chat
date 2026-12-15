@@ -211,6 +211,7 @@ export const ToolCall = ({
   timezone,
   decision,
   runChatId,
+  monitorHref,
   enabled,
   monitorStatus,
   promptChanged,
@@ -247,6 +248,7 @@ export const ToolCall = ({
   timezone?: string;
   decision?: string;
   runChatId?: string;
+  monitorHref?: string;
   enabled?: string | boolean;
   monitorStatus?: string;
   promptChanged?: boolean;
@@ -350,6 +352,7 @@ export const ToolCall = ({
         return <FileCode size={16} className="text-accent" />;
       case 'manage_scheduled_tasks':
         return <CalendarClock size={16} className="text-accent" />;
+      case 'manage_monitors':
       case 'change_monitor':
       case 'set_check_outcome':
         return <Radar size={16} className="text-accent" />;
@@ -715,6 +718,42 @@ export const ToolCall = ({
           {status === 'success' && runChatId && (
             <ArgChip href={`/c/${runChatId}`} mono={false}>
               View run ↗
+            </ArgChip>
+          )}
+        </>
+      );
+    }
+
+    if (type === 'manage_monitors') {
+      return (
+        <>
+          <span className="mr-2">{getIcon(type)}</span>
+          <span>
+            {action === 'create' ? 'Creating monitor' : 'Listing monitors'}
+            {query ? ':' : ''}
+          </span>
+          {query && (
+            <ArgChip wide mono={false}>
+              {decodeHtmlEntities(query)}
+            </ArgChip>
+          )}
+          {scheduleSummary && (
+            <ArgChip bordered>{decodeHtmlEntities(scheduleSummary)}</ArgChip>
+          )}
+          {timezone && <ArgChip bordered>{timezone}</ArgChip>}
+          {decision === 'rejected' && (
+            <Badge tone="danger" className="ml-2">
+              Declined
+            </Badge>
+          )}
+          {freeformText && (
+            <ArgChip wide mono={false}>
+              {decodeHtmlEntities(freeformText)}
+            </ArgChip>
+          )}
+          {monitorHref && (
+            <ArgChip href={monitorHref} mono={false}>
+              Open monitor ↗
             </ArgChip>
           )}
         </>

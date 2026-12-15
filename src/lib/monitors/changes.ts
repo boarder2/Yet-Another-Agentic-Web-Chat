@@ -1,4 +1,5 @@
 import type { monitors } from '@/lib/db/schema';
+import type { ModelRef } from '@/lib/providers/resolveModels';
 import {
   isCronExpressionValid,
   isTimezoneValid,
@@ -18,16 +19,30 @@ export interface MonitorSettings {
 export type MonitorChanges = Partial<MonitorSettings>;
 
 /** What a `monitor_change` approval asks the user to accept, by `op`. */
-export type MonitorChangeApprovalPayload = {
-  op: 'change';
-  monitorId: string;
-  title: string;
-  reason: string;
-  change: { from: MonitorChanges; to: MonitorChanges };
-  /** Readable cadences, when the cron changes. */
-  cadence?: { from: string; to: string };
-  createdAt: number;
-};
+export type MonitorChangeApprovalPayload =
+  | {
+      op: 'change';
+      monitorId: string;
+      title: string;
+      reason: string;
+      change: { from: MonitorChanges; to: MonitorChanges };
+      /** Readable cadences, when the cron changes. */
+      cadence?: { from: string; to: string };
+      createdAt: number;
+    }
+  | {
+      op: 'create';
+      title: string;
+      prompt: string;
+      cronExpression: string;
+      timezone: string;
+      /** Readable cadence. */
+      cadence: string;
+      chatModel: ModelRef;
+      systemModel: ModelRef | null;
+      workspaceId: string | null;
+      createdAt: number;
+    };
 
 /** First validation problem in `changes`, or null. */
 export function monitorChangeError(changes: MonitorChanges): string | null {

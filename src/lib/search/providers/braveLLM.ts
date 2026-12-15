@@ -1,5 +1,6 @@
 import { getBraveLLMApiKey } from '@/lib/config';
 import { getSearchLocale } from '@/lib/settings/server';
+import { BRAVE_FRESHNESS } from './braveSearch';
 import { SearchProvider, SearchResult, WebSearchOpts } from './types';
 
 const BRAVE_LLM_ENDPOINT = 'https://api.search.brave.com/res/v1/llm/context';
@@ -18,6 +19,7 @@ export const braveLLMProvider: SearchProvider = {
     images: false,
     videos: false,
     autocomplete: false,
+    timeRange: true,
   },
   async webSearch(query: string, opts?: WebSearchOpts, signal?: AbortSignal) {
     const apiKey = getBraveLLMApiKey();
@@ -32,6 +34,9 @@ export const braveLLMProvider: SearchProvider = {
     if (language)
       url.searchParams.append('search_lang', language.toLowerCase());
     if (region) url.searchParams.append('country', region.toUpperCase());
+    if (opts?.timeRange) {
+      url.searchParams.append('freshness', BRAVE_FRESHNESS[opts.timeRange]);
+    }
 
     const doFetch = () =>
       fetch(url.toString(), {

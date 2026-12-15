@@ -4,11 +4,19 @@ import {
   ImageSearchOpts,
   SearchProvider,
   SearchResult,
+  TimeRange,
   VideoSearchOpts,
   WebSearchOpts,
 } from './types';
 
 const BRAVE_BASE = 'https://api.search.brave.com/res/v1';
+
+export const BRAVE_FRESHNESS: Record<TimeRange, string> = {
+  day: 'pd',
+  week: 'pw',
+  month: 'pm',
+  year: 'py',
+};
 
 const braveFetch = async (
   path: string,
@@ -80,6 +88,7 @@ export const braveSearchProvider: SearchProvider = {
     images: true,
     videos: true,
     autocomplete: true,
+    timeRange: true,
   },
   async webSearch(query: string, opts?: WebSearchOpts, signal?: AbortSignal) {
     const loc = resolveLocale(opts);
@@ -93,6 +102,7 @@ export const braveSearchProvider: SearchProvider = {
           opts?.pageno && opts.pageno > 1
             ? String((opts.pageno - 1) * 20)
             : undefined,
+        freshness: opts?.timeRange && BRAVE_FRESHNESS[opts.timeRange],
       },
       signal,
     );

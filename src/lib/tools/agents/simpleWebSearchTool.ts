@@ -1,4 +1,4 @@
-import { getWebSearchProvider } from '@/lib/search/providers';
+import { getWebSearchProvider, TIME_RANGES } from '@/lib/search/providers';
 import { SimplifiedAgentStateType } from '@/lib/state/chatAgentState';
 import { ToolMessage } from '@langchain/core/messages';
 import { Command, getCurrentTaskInput } from '@langchain/langgraph';
@@ -10,6 +10,12 @@ const MAX_RESULTS = 20;
 
 const SimpleWebSearchToolSchema = z.object({
   query: z.string().describe('Supports "site:example.com" to scope.'),
+  timeRange: z
+    .enum(TIME_RANGES)
+    .optional()
+    .describe(
+      'Only return pages from the past day/week/month/year. Omit for no limit. Ignored by search providers without recency support.',
+    ),
 });
 
 /**
@@ -21,7 +27,7 @@ const SimpleWebSearchToolSchema = z.object({
 export const simpleWebSearchTool = defineTool(
   async (input: z.infer<typeof SimpleWebSearchToolSchema>, runtime) => {
     try {
-      const { query } = input;
+      const { query, timeRange } = input;
       const currentState = getCurrentTaskInput() as SimplifiedAgentStateType;
       let currentDocCount = currentState.relevantDocuments?.length ?? 0;
 
@@ -34,7 +40,7 @@ export const simpleWebSearchTool = defineTool(
       const provider = getWebSearchProvider({ isPrivate });
       const searchResults = await provider.webSearch(
         query,
-        {},
+        { timeRange },
         retrievalSignal,
       );
 
@@ -78,13 +84,13 @@ export const simpleWebSearchTool = defineTool(
 
       await runtime.persist({
         kind: 'web_search',
-        body: `[web_search query="${query}" provider=${provider.id}]\n${documents
+        body: `[web_search query="${query}" provider=${provider.id}${timeRange ? ` timeRange=${timeRange}` : ''}]\n${documents
           .map(
             (d, i) =>
               `[${i + 1}] ${d.metadata.title} — ${d.metadata.url}\n${d.pageContent}`,
           )
           .join('\n\n')}`,
-        metadataExtras: { query, engine: provider.id },
+        metadataExtras: { query, engine: provider.id, timeRange },
       });
 
       return new Command({

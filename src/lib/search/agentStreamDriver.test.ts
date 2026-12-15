@@ -592,6 +592,29 @@ describe('AgentStreamDriver', () => {
     ]);
   });
 
+  it('records the web_search time range in the widget attrs', () => {
+    const { driver, events } = makeHarness();
+    const callbacks = toolCallbacks(driver, { kind: 'start' });
+
+    callbacks.handleToolStart(
+      { name: 'web_search' },
+      { query: 'eu ai act', timeRange: 'week' },
+      'search-run',
+    );
+
+    expect(events).toEqual([
+      {
+        type: 'tool_call_started',
+        data: {
+          toolCallId: 'search-run',
+          toolType: 'web_search',
+          status: 'running',
+          attrs: { query: 'eu ai act', timeRange: 'week' },
+        },
+      },
+    ]);
+  });
+
   it('extracts manage_scheduled_tasks widget attrs from the tool input', async () => {
     const { driver, events } = makeHarness();
     const callbacks = toolCallbacks(driver, { kind: 'start' });

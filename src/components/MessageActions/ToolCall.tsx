@@ -116,6 +116,7 @@ const ToolCallSection = ({
 export const ToolCall = ({
   type,
   query,
+  timeRange,
   urls: _urls,
   url,
   videoId,
@@ -147,6 +148,7 @@ export const ToolCall = ({
 }: {
   type?: string;
   query?: string;
+  timeRange?: string;
   urls?: string;
   url?: string;
   videoId?: string;
@@ -291,6 +293,7 @@ export const ToolCall = ({
           <span className="mr-2">{getIcon(type)}</span>
           <span>Web search:</span>
           <ArgChip>{decodeHtmlEntities(query || (children as string))}</ArgChip>
+          {timeRange && <ArgChip bordered>past {timeRange}</ArgChip>}
         </>
       );
     }

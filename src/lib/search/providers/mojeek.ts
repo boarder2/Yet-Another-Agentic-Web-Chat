@@ -1,9 +1,29 @@
 import { getMojeekApiKey } from '@/lib/config';
 import { getSearchLocale } from '@/lib/settings/server';
-import { SearchProvider, SearchResult, WebSearchOpts } from './types';
+import {
+  SearchProvider,
+  SearchResult,
+  TimeRange,
+  WebSearchOpts,
+} from './types';
 
 const MOJEEK_ENDPOINT = 'https://api.mojeek.com/search';
 const MOJEEK_MIN_INTERVAL_MS = 1000;
+
+// Mojeek's `since` keywords are calendar-anchored and lack `week`, so send an
+// explicit trailing-window date (YYYYMMDD) matching Brave's freshness windows.
+const TIME_RANGE_DAYS: Record<TimeRange, number> = {
+  day: 1,
+  week: 7,
+  month: 31,
+  year: 365,
+};
+
+const mojeekSince = (timeRange: TimeRange): string =>
+  new Date(Date.now() - TIME_RANGE_DAYS[timeRange] * 86_400_000)
+    .toISOString()
+    .slice(0, 10)
+    .replaceAll('-', '');
 
 let mojeekQueueTail: Promise<void> = Promise.resolve();
 let mojeekLastRequestAt = 0;
@@ -43,6 +63,7 @@ export const mojeekProvider: SearchProvider = {
     images: false,
     videos: false,
     autocomplete: false,
+    timeRange: true,
   },
   async webSearch(query: string, opts?: WebSearchOpts, signal?: AbortSignal) {
     const apiKey = getMojeekApiKey();
@@ -60,6 +81,9 @@ export const mojeekProvider: SearchProvider = {
     if (region) url.searchParams.append('rb', region.toUpperCase());
     if (opts?.pageno && opts.pageno > 1) {
       url.searchParams.append('s', String((opts.pageno - 1) * 10 + 1));
+    }
+    if (opts?.timeRange) {
+      url.searchParams.append('since', mojeekSince(opts.timeRange));
     }
 
     await scheduleMojeekRequest(signal);

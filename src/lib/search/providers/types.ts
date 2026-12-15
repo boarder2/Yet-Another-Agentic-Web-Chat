@@ -8,7 +8,11 @@ export interface SearchCapabilities {
   images: boolean;
   videos: boolean;
   autocomplete: boolean;
+  timeRange: boolean;
 }
+
+export const TIME_RANGES = ['day', 'week', 'month', 'year'] as const;
+export type TimeRange = (typeof TIME_RANGES)[number];
 
 export interface SearchResult {
   title: string;
@@ -31,6 +35,7 @@ export interface WebSearchOpts {
   language?: string;
   region?: string;
   pageno?: number;
+  timeRange?: TimeRange;
 }
 
 export interface ImageSearchOpts {

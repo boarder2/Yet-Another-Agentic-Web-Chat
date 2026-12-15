@@ -37,6 +37,8 @@ Responses stream into the conversation while the agent works. The answer can sho
 - Images and Videos panels when the resolved search capabilities support them.
 - Related suggestions after completion when automatic suggestions are enabled, or after selecting **Load suggestions**.
 
+Web search can be limited to pages from the past day, week, month, or year; the agent chooses this per search, and the tool-call card shows the range. Every built-in search provider supports it: SearXNG applies it only through its engines that support time filtering, Brave uses the page's reported date, and Mojeek its last-modified date.
+
 A citation is usable only when the corresponding tool returned a source document. Search snippets may be followed by URL retrieval, PDF text extraction, or a YouTube transcript before the final answer is written. A provider error, blocked page, missing transcript, or empty result can leave a tool without a source.
 
 ## Mathematical notation

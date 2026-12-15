@@ -25,6 +25,7 @@ interface RawSearxngOpts {
   engines?: string[];
   language?: string;
   pageno?: number;
+  time_range?: string;
 }
 
 const callSearxng = async (
@@ -67,6 +68,9 @@ const callSearxng = async (
   if (opts.language) {
     searchUrl.searchParams.append('language', opts.language);
   }
+  if (opts.time_range) {
+    searchUrl.searchParams.append('time_range', opts.time_range);
+  }
 
   return { results, suggestions, searchUrl: searchUrl.toString() };
 };
@@ -79,11 +83,16 @@ export const searxngProvider: SearchProvider = {
     images: true,
     videos: true,
     autocomplete: true,
+    timeRange: true,
   },
   async webSearch(query: string, opts?: WebSearchOpts, signal?: AbortSignal) {
     return callSearxng(
       query,
-      { language: resolveSearxngLanguage(opts), pageno: opts?.pageno },
+      {
+        language: resolveSearxngLanguage(opts),
+        pageno: opts?.pageno,
+        time_range: opts?.timeRange,
+      },
       signal,
     );
   },

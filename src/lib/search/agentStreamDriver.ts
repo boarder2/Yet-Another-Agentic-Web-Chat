@@ -942,6 +942,9 @@ export class AgentStreamDriver {
     if (typeof input.query === 'string') {
       attrs.query = input.query.slice(0, TOOL_ARG_MAX_LENGTH);
     }
+    if (toolName === 'web_search' && typeof input.timeRange === 'string') {
+      attrs.timeRange = input.timeRange;
+    }
     if (toolName === 'read_skill' && typeof input.name === 'string') {
       attrs.query = input.name.slice(0, TOOL_ARG_MAX_LENGTH);
     }

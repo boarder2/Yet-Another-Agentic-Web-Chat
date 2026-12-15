@@ -85,5 +85,6 @@ export const getResolvedSearchCapabilities = (
     images: !!resolveFor('images', isPrivate),
     videos: !!resolveFor('videos', isPrivate),
     autocomplete: !!resolveFor('autocomplete', false),
+    timeRange: getWebSearchProvider({ isPrivate }).capabilities.timeRange,
   };
 };

@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { getPrivateSessionDurationMinutes } from './settings/server';
 import { getRunByChatId } from './runs/runHub';
 import { deleteForChat as deleteHistoryForChat } from './history/service';
+import { deleteChatFiles } from './workspaces/files';
 
 export async function cleanupExpiredPrivateSessions(): Promise<number> {
   const durationMs = getPrivateSessionDurationMinutes() * 60 * 1000;
@@ -28,6 +29,7 @@ export async function cleanupExpiredPrivateSessions(): Promise<number> {
     // Artifact tools are excluded in private chats, but history rows can still
     // exist when a chat was made private after the fact.
     deleteHistoryForChat(chat.id);
+    deleteChatFiles(chat.id);
   }
 
   return expired.length;

@@ -735,10 +735,8 @@ const ChatWindow = ({
       case 'invalidateActiveRuns':
         queryClient.invalidateQueries({ queryKey: qk.activeRuns });
         break;
-      case 'invalidateWorkspace':
-        queryClient.invalidateQueries({
-          queryKey: ['workspaces', effect.workspaceId],
-        });
+      case 'invalidateFiles':
+        queryClient.invalidateQueries({ queryKey: qk.files(effect.scope) });
         break;
       case 'refreshSkills':
         queryClient.invalidateQueries({ queryKey: qk.skillsRoot });

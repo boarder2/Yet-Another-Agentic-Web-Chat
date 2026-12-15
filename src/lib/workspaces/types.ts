@@ -157,3 +157,7 @@ export interface WorkspaceCreate {
 }
 
 export type WorkspaceUpdate = Partial<WorkspaceCreate>;
+
+/** Who owns a file: a workspace, or a chat (a monitor's storage). */
+export type FileScope =
+  { kind: 'workspace'; id: string } | { kind: 'chat'; id: string };

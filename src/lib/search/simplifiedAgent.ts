@@ -765,25 +765,10 @@ export class SimplifiedAgent {
       // surface as the original interactive run.
       const resumeExtraTools: unknown[] = [];
       if (this.workspaceId) {
-        const [
-          { workspaceLsTool },
-          { workspaceGrepTool },
-          { workspaceReadTool },
-          { workspaceEditTool },
-          { workspaceCreateFileTool },
-        ] = await Promise.all([
-          import('@/lib/tools/workspace/ls'),
-          import('@/lib/tools/workspace/grep'),
-          import('@/lib/tools/workspace/read'),
-          import('@/lib/tools/workspace/edit'),
-          import('@/lib/tools/workspace/create'),
-        ]);
+        const { fileTools, workspaceFamily } =
+          await import('@/lib/tools/workspace');
         resumeExtraTools.push(
-          workspaceLsTool(),
-          workspaceGrepTool(),
-          workspaceReadTool({ visionCapable: false }),
-          workspaceEditTool(),
-          workspaceCreateFileTool(),
+          ...fileTools(workspaceFamily, { visionCapable: false }),
         );
       }
 

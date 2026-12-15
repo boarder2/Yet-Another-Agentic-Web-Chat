@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { FileText, Upload, Plus, Trash2, FilePen, Edit3 } from 'lucide-react';
 import {
-  useWorkspaceFiles,
-  useUploadWorkspaceFile,
-  useDeleteWorkspaceFile,
-  usePatchWorkspaceFile,
+  useFiles,
+  useUploadFile,
+  useDeleteFile,
+  usePatchFile,
   type FileMeta,
-} from '@/lib/hooks/api/useWorkspaceFiles';
+} from '@/lib/hooks/api/useFiles';
+import type { FileScope } from '@/lib/workspaces/types';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import ConfirmModal from '@/components/ui/ConfirmModal';
@@ -47,15 +48,15 @@ const AUTO_ACCEPT_SEGMENTS: {
 ];
 
 function AutoAcceptPill({
-  workspaceId,
+  scope,
   fileId,
   value,
 }: {
-  workspaceId: string;
+  scope: FileScope;
   fileId: string;
   value: number | null | undefined;
 }) {
-  const patch = usePatchWorkspaceFile(workspaceId);
+  const patch = usePatchFile(scope);
   const current = value === undefined ? null : value;
 
   function select(next: number | null) {
@@ -93,19 +94,23 @@ function AutoAcceptPill({
 }
 
 export default function FilesTab({
-  workspaceId,
+  scope,
   onOpenFile,
   onCountChange,
   compact = false,
 }: {
-  workspaceId: string;
+  scope: FileScope;
+  /** Required outside workspaces: only workspace files have their own page. */
   onOpenFile?: (fileId: string, edit?: boolean) => void;
   onCountChange?: (n: number) => void;
   compact?: boolean;
 }) {
-  const { data: files = [], isLoading } = useWorkspaceFiles(workspaceId);
-  const upload = useUploadWorkspaceFile(workspaceId);
-  const del = useDeleteWorkspaceFile(workspaceId);
+  const { data: files = [], isLoading } = useFiles(scope);
+  const upload = useUploadFile(scope);
+  const del = useDeleteFile(scope);
+  // Chat-owned files are always auto-accepted, so only workspace files carry a policy.
+  const showPolicy = (f: FileMeta) =>
+    scope.kind === 'workspace' && isEditableFile(f);
 
   const [creatingNote, setCreatingNote] = useState(false);
   const [noteName, setNoteName] = useState('note.md');
@@ -239,7 +244,7 @@ export default function FilesTab({
                 />
               ) : (
                 <IconButton
-                  href={`/workspaces/${workspaceId}/files/${f.id}?edit=1`}
+                  href={`/workspaces/${scope.id}/files/${f.id}?edit=1`}
                   icon={Edit3}
                   label="Edit"
                   className="shrink-0"
@@ -262,7 +267,7 @@ export default function FilesTab({
                       </button>
                     ) : (
                       <Link
-                        href={`/workspaces/${workspaceId}/files/${f.id}`}
+                        href={`/workspaces/${scope.id}/files/${f.id}`}
                         className="text-sm hover:underline flex items-center gap-2 min-w-0 flex-1 border border-transparent focus-border-neutral"
                       >
                         {inner}
@@ -278,9 +283,9 @@ export default function FilesTab({
                     />
                   </div>
                   <div className="flex items-center justify-between gap-2 text-xs text-fg-subtle">
-                    {isEditableFile(f) && (
+                    {showPolicy(f) && (
                       <AutoAcceptPill
-                        workspaceId={workspaceId}
+                        scope={scope}
                         fileId={f.id}
                         value={f.autoAcceptEdits}
                       />
@@ -305,16 +310,16 @@ export default function FilesTab({
                   </button>
                 ) : (
                   <Link
-                    href={`/workspaces/${workspaceId}/files/${f.id}`}
+                    href={`/workspaces/${scope.id}/files/${f.id}`}
                     className="text-sm hover:underline flex items-center gap-2 min-w-0 flex-1 mr-4 border border-transparent focus-border-neutral"
                   >
                     {inner}
                   </Link>
                 )}
                 <span className="flex items-center gap-3 text-xs text-fg-subtle shrink-0">
-                  {isEditableFile(f) && (
+                  {showPolicy(f) && (
                     <AutoAcceptPill
-                      workspaceId={workspaceId}
+                      scope={scope}
                       fileId={f.id}
                       value={f.autoAcceptEdits}
                     />

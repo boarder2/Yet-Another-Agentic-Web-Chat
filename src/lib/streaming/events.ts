@@ -23,6 +23,7 @@ import type { Document } from '@langchain/core/documents';
 import type { SubagentExecution } from '@/lib/state/chatAgentState';
 import type { ChartSpec } from '@/lib/chart/chartSpec';
 import type { AgentModelConfigAudit } from '@/lib/search/agentRunConfig';
+import type { FileScope } from '@/lib/workspaces/types';
 
 // ── Shared payload types (single source of truth) ────────────────────────────
 
@@ -166,9 +167,9 @@ export type CodeExecutionResultData = {
   denyReason?: string;
 };
 export type WorkspaceFileChangedData = {
-  workspaceId: string;
+  scope: FileScope;
   file: string;
-  action: 'create' | 'edit';
+  action: 'create' | 'edit' | 'delete';
 };
 export type WidgetProposalData = {
   revision: number;
@@ -478,6 +479,19 @@ export function normalizeStreamEvent(
   const canonical = LEGACY_TYPE_ALIASES[ev.type];
   if (canonical) {
     return { ...ev, type: canonical } as StreamEvent;
+  }
+  // Rows written before file scopes named only the workspace.
+  const data = ev.data as { workspaceId?: string; scope?: FileScope } | null;
+  if (
+    ev.type === 'workspace_file_changed' &&
+    data?.workspaceId &&
+    !data.scope
+  ) {
+    const { workspaceId, ...rest } = data;
+    return {
+      ...ev,
+      data: { ...rest, scope: { kind: 'workspace', id: workspaceId } },
+    } as StreamEvent;
   }
   return ev as StreamEvent;
 }

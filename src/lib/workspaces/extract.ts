@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { blobPath, hasNulByte } from './paths';
+import { blobPath, hasNulByte, rowScope } from './paths';
 
 const cache = new Map<string, string>(); // sha256 -> text
 const MAX_ENTRIES = 64;
@@ -29,7 +29,8 @@ export function isExtractableBinary(mime?: string | null): boolean {
 
 /** Cached by sha: the extracted text is a function of the content alone. */
 export async function getText(row: {
-  workspaceId: string;
+  workspaceId: string | null;
+  chatId: string | null;
   id: string;
   sha256: string;
   mime?: string | null;
@@ -39,7 +40,7 @@ export async function getText(row: {
     lruTouch(row.sha256, hit);
     return hit;
   }
-  const buf = await fs.readFile(blobPath(row.workspaceId, row.id, row.sha256));
+  const buf = await fs.readFile(blobPath(rowScope(row), row.id, row.sha256));
   let text: string | null = null;
   if (isExtractableBinary(row.mime)) {
     const { extractText } = await import('@/lib/workspaces/extractAdapter');

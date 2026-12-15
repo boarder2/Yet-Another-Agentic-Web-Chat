@@ -80,7 +80,9 @@ const WorkspaceDetailPage = () => {
         </div>
         <div className="max-w-screen-lg mx-auto px-4 sm:px-8 py-6 w-full flex-1 overflow-auto">
           {activeTab === 'chats' && <ChatsTab workspaceId={id} />}
-          {activeTab === 'files' && <FilesTab workspaceId={id} />}
+          {activeTab === 'files' && (
+            <FilesTab scope={{ kind: 'workspace', id }} />
+          )}
           {activeTab === 'instructions' && <InstructionsTab workspaceId={id} />}
           {activeTab === 'memory' && <WorkspaceMemoryTab workspaceId={id} />}
           {activeTab === 'settings' && <SettingsTab workspace={workspace} />}

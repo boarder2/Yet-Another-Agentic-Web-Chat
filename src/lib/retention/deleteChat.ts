@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { evictByChatId, getRunByChatId } from '@/lib/runs/runHub';
 import { deleteCheckpoint } from '@/lib/runs/checkpointer';
 import { deleteForChat as deleteHistoryForChat } from '@/lib/history/service';
+import { deleteChatFiles } from '@/lib/workspaces/files';
 
 /**
  * Delete a chat and clean up references atomically.
@@ -12,6 +13,7 @@ import { deleteForChat as deleteHistoryForChat } from '@/lib/history/service';
  * - NULLs schedules.lastRunChatId pointing at it.
  * - Deletes the chat row.
  * - Deletes chat-scoped history and detaches workspace-owned history.
+ * - Deletes the chat's own files (monitor storage).
  */
 export function deleteChatWithOrphanCleanup(chatId: string): void {
   // If a run is in flight, cancel it before deleting so subscribers see the cancel event
@@ -48,6 +50,7 @@ export function deleteChatWithOrphanCleanup(chatId: string): void {
   });
 
   deleteHistoryForChat(chatId);
+  deleteChatFiles(chatId);
 
   if (threadId) {
     deleteCheckpoint(threadId).catch((e: unknown) =>

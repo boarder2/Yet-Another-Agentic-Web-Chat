@@ -1,5 +1,6 @@
 import type { ChatsFilter } from '@/lib/hooks/api/useChats';
 import type { HistoryType } from '@/lib/history/service';
+import type { FileScope } from '@/lib/workspaces/types';
 
 type ChatsSearchFilter = Omit<ChatsFilter, 'pinned' | 'scheduled'>;
 
@@ -9,6 +10,14 @@ const SKILLS_NS = ['skills'] as const;
 const MEMORIES_NS = ['memories'] as const;
 const ARTIFACTS_NS = ['artifacts'] as const;
 const MESSAGES_NS = ['messages'] as const;
+
+// Under the owner's key, so invalidating a workspace refreshes its files too.
+const filesKey = (scope: FileScope) =>
+  [
+    scope.kind === 'workspace' ? 'workspaces' : 'chats',
+    scope.id,
+    'files',
+  ] as const;
 
 export const qk = {
   config: ['config'] as const,
@@ -21,7 +30,9 @@ export const qk = {
   voices: ['tts', 'voices'] as const,
   workspaces: (archived?: boolean) => ['workspaces', { archived }] as const,
   workspace: (id: string) => ['workspaces', id] as const,
-  workspaceFiles: (id: string) => ['workspaces', id, 'files'] as const,
+  files: filesKey,
+  fileContent: (scope: FileScope, fileId: string) =>
+    [...filesKey(scope), fileId, 'content'] as const,
   workspaceMemory: (id: string) => ['workspaces', id, 'memory'] as const,
   workspaceSysPrompts: (id: string) =>
     ['workspaces', id, 'system-prompts'] as const,

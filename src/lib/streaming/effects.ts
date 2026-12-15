@@ -1,3 +1,5 @@
+import type { FileScope } from '@/lib/workspaces/types';
+
 /**
  * Effects the stream reducer emits as data. The reducer stays pure; ChatWindow's
  * interpreter performs the actual side effects (toasts, query invalidation,
@@ -8,7 +10,7 @@ export type StreamEffect =
   | { kind: 'setLoading'; value: boolean }
   | { kind: 'bumpScroll' }
   | { kind: 'invalidateActiveRuns' }
-  | { kind: 'invalidateWorkspace'; workspaceId: string }
+  | { kind: 'invalidateFiles'; scope: FileScope }
   | { kind: 'fetchSuggestions'; messageId: string }
   | { kind: 'refreshSkills' }
   | { kind: 'setChatTitle'; chatId: string; title: string }

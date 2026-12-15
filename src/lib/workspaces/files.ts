@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { rmSync } from 'node:fs';
 import crypto from 'node:crypto';
 import db from '@/lib/db';
 import { workspaceFiles } from '@/lib/db/schema';
@@ -7,9 +8,13 @@ import {
   WORKSPACE_FILES_ROOT,
   blobPath,
   fileDir,
+  scopeDir,
+  rowScope,
+  isChatFileScopeId,
   validateFilename,
   hasNulByte,
 } from './paths';
+import type { FileScope } from './types';
 
 export type FileRow = typeof workspaceFiles.$inferSelect;
 
@@ -21,19 +26,25 @@ export class ConflictError extends Error {
   }
 }
 
+function inScope(scope: FileScope) {
+  return scope.kind === 'workspace'
+    ? eq(workspaceFiles.workspaceId, scope.id)
+    : eq(workspaceFiles.chatId, scope.id);
+}
+
 /**
  * Write bytes into the file's own directory and return their sha. The blob is
  * staged only — nothing references it until the row UPDATE commits, so a crash
  * here leaks an orphan rather than dangling a row.
  */
 async function stageBlob(
-  workspaceId: string,
+  scope: FileScope,
   fileId: string,
   buf: Buffer,
 ): Promise<string> {
   const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
-  const target = blobPath(workspaceId, fileId, sha256);
-  await fs.mkdir(fileDir(workspaceId, fileId), { recursive: true });
+  const target = blobPath(scope, fileId, sha256);
+  await fs.mkdir(fileDir(scope, fileId), { recursive: true });
   const tmp = `${target}.${crypto.randomUUID()}.tmp`;
   await fs.writeFile(tmp, buf);
   await fs.rename(tmp, target);
@@ -50,10 +61,7 @@ async function sniffIsBinary(row: FileRow): Promise<boolean> {
   if (hit !== undefined) return hit;
   let isBinary = false;
   try {
-    const fh = await fs.open(
-      blobPath(row.workspaceId, row.id, row.sha256),
-      'r',
-    );
+    const fh = await fs.open(blobPath(rowScope(row), row.id, row.sha256), 'r');
     try {
       const buf = Buffer.alloc(SNIFF_BYTES);
       const { bytesRead } = await fh.read(buf, 0, SNIFF_BYTES, 0);
@@ -73,70 +81,58 @@ async function sniffIsBinary(row: FileRow): Promise<boolean> {
   return isBinary;
 }
 
-export async function listFiles(workspaceId: string) {
-  const rows = await db
-    .select()
-    .from(workspaceFiles)
-    .where(eq(workspaceFiles.workspaceId, workspaceId));
+export async function listFiles(scope: FileScope) {
+  const rows = await db.select().from(workspaceFiles).where(inScope(scope));
   return Promise.all(
     rows.map(async (r) => ({ ...r, isBinary: await sniffIsBinary(r) })),
   );
 }
 
-export async function getFile(workspaceId: string, fileId: string) {
+export async function getFile(scope: FileScope, fileId: string) {
   const [row] = await db
     .select()
     .from(workspaceFiles)
-    .where(
-      and(
-        eq(workspaceFiles.workspaceId, workspaceId),
-        eq(workspaceFiles.id, fileId),
-      ),
-    );
+    .where(and(inScope(scope), eq(workspaceFiles.id, fileId)));
   return row ?? null;
 }
 
-export async function getFileByName(workspaceId: string, name: string) {
+export async function getFileByName(scope: FileScope, name: string) {
   validateFilename(name);
   const [row] = await db
     .select()
     .from(workspaceFiles)
-    .where(
-      and(
-        eq(workspaceFiles.workspaceId, workspaceId),
-        eq(workspaceFiles.name, name),
-      ),
-    );
+    .where(and(inScope(scope), eq(workspaceFiles.name, name)));
   return row ?? null;
 }
 
 export async function readFileBytes(
-  workspaceId: string,
+  scope: FileScope,
   fileId: string,
 ): Promise<{ row: FileRow; bytes: Buffer } | null> {
-  const row = await getFile(workspaceId, fileId);
+  const row = await getFile(scope, fileId);
   if (!row) return null;
-  const bytes = await fs.readFile(
-    blobPath(row.workspaceId, row.id, row.sha256),
-  );
+  const bytes = await fs.readFile(blobPath(scope, row.id, row.sha256));
   return { row, bytes };
 }
 
 export async function createFile(opts: {
-  workspaceId: string;
+  scope: FileScope;
   name: string;
   mime?: string | null;
   bytes: Buffer;
 }) {
   validateFilename(opts.name);
+  const { scope } = opts;
   // The blob path is keyed by file id, so the id must exist before the bytes do.
   const id = crypto.randomUUID();
-  const sha256 = await stageBlob(opts.workspaceId, id, opts.bytes);
+  const sha256 = await stageBlob(scope, id, opts.bytes);
   const [row] = await db
     .insert(workspaceFiles)
     .values({
       id,
-      workspaceId: opts.workspaceId,
+      // Exactly one owner, by construction.
+      workspaceId: scope.kind === 'workspace' ? scope.id : null,
+      chatId: scope.kind === 'chat' ? scope.id : null,
       name: opts.name,
       mime: opts.mime ?? null,
       size: opts.bytes.length,
@@ -153,16 +149,17 @@ export async function createFile(opts: {
  * the old one is dropped after it.
  */
 export async function replaceFile(opts: {
-  workspaceId: string;
+  scope: FileScope;
   fileId: string;
   bytes: Buffer;
   expectedSha: string;
   mime?: string | null;
 }) {
-  const existing = await getFile(opts.workspaceId, opts.fileId);
+  const { scope } = opts;
+  const existing = await getFile(scope, opts.fileId);
   if (!existing) return null;
 
-  const sha256 = await stageBlob(opts.workspaceId, opts.fileId, opts.bytes);
+  const sha256 = await stageBlob(scope, opts.fileId, opts.bytes);
   const [row] = await db
     .update(workspaceFiles)
     .set({
@@ -174,7 +171,7 @@ export async function replaceFile(opts: {
     .where(
       and(
         eq(workspaceFiles.id, opts.fileId),
-        eq(workspaceFiles.workspaceId, opts.workspaceId),
+        inScope(scope),
         eq(workspaceFiles.sha256, opts.expectedSha),
       ),
     )
@@ -183,31 +180,65 @@ export async function replaceFile(opts: {
   if (!row) {
     // Lost the swap. The staged blob is only reachable from the sha we failed to
     // publish, so drop it — unless the winner published the same bytes.
-    const current = await getFile(opts.workspaceId, opts.fileId);
+    const current = await getFile(scope, opts.fileId);
     if (current && current.sha256 !== sha256) {
-      await unlinkBlob(opts.workspaceId, opts.fileId, sha256);
+      await unlinkBlob(scope, opts.fileId, sha256);
     }
     throw new ConflictError(current?.sha256 ?? opts.expectedSha);
   }
 
   if (sha256 !== opts.expectedSha) {
-    await unlinkBlob(opts.workspaceId, opts.fileId, opts.expectedSha);
+    await unlinkBlob(scope, opts.fileId, opts.expectedSha);
   }
   return row;
 }
 
-export async function deleteFile(workspaceId: string, fileId: string) {
-  const existing = await getFile(workspaceId, fileId);
-  if (!existing) return false;
-  await db.delete(workspaceFiles).where(eq(workspaceFiles.id, fileId));
-  await fs.rm(fileDir(workspaceId, fileId), { recursive: true, force: true });
+/** With `expectedSha`, a compare-and-swap delete: a changed file throws `ConflictError`. */
+export async function deleteFile(
+  scope: FileScope,
+  fileId: string,
+  expectedSha?: string,
+) {
+  const [deleted] = await db
+    .delete(workspaceFiles)
+    .where(
+      and(
+        eq(workspaceFiles.id, fileId),
+        inScope(scope),
+        expectedSha === undefined
+          ? undefined
+          : eq(workspaceFiles.sha256, expectedSha),
+      ),
+    )
+    .returning({ id: workspaceFiles.id });
+  if (!deleted) {
+    const current =
+      expectedSha === undefined ? null : await getFile(scope, fileId);
+    if (current) throw new ConflictError(current.sha256);
+    return false;
+  }
+  await fs.rm(fileDir(scope, fileId), { recursive: true, force: true });
   return true;
 }
 
+/**
+ * Drop every file a scope owns: the rows and the whole tree, including any
+ * orphans a crash mid-write left behind. No blob is shared across scopes.
+ */
+export function deleteScopeFiles(scope: FileScope): void {
+  db.delete(workspaceFiles).where(inScope(scope)).run();
+  rmSync(scopeDir(scope), { recursive: true, force: true });
+}
+
+/** A chat whose id is not a safe path component never owned files. */
+export function deleteChatFiles(chatId: string): void {
+  if (isChatFileScopeId(chatId)) deleteScopeFiles({ kind: 'chat', id: chatId });
+}
+
 /** Names one blob rather than sweeping the dir, so a concurrent stage survives. */
-async function unlinkBlob(workspaceId: string, fileId: string, sha256: string) {
+async function unlinkBlob(scope: FileScope, fileId: string, sha256: string) {
   try {
-    await fs.unlink(blobPath(workspaceId, fileId, sha256));
+    await fs.unlink(blobPath(scope, fileId, sha256));
   } catch {
     /* already gone */
   }

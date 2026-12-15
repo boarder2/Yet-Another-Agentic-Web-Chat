@@ -15,8 +15,9 @@ import { eq } from 'drizzle-orm';
 import fs from 'node:fs/promises';
 import { emitStreamEvent } from '@/lib/streaming/events';
 import { defineTool } from '@/lib/tools/defineTool';
+import type { FileToolFamily } from './family';
 
-const WorkspaceEditSchema = z.object({
+const EditSchema = z.object({
   file: z.string().describe('Filename to edit (must exist in the workspace).'),
   oldString: z
     .string()
@@ -44,11 +45,28 @@ function diffLineCount(
   return removed + added;
 }
 
-export function workspaceEditTool() {
+const DESCRIPTION: Record<FileToolFamily['prefix'], string> = {
+  workspace:
+    'Edit a text file in the workspace by replacing an exact string. ' +
+    'The `oldString` must be an exact substring of the current file content. ' +
+    'If you are unsure of the current content, use `workspace_read` first. ' +
+    'Requires user approval unless auto-accept is enabled.',
+  monitor:
+    "Edit a text file in this monitor's storage by replacing an exact string. " +
+    'The `oldString` must be an exact substring of the current file content. ' +
+    'If you are unsure of the current content, use `monitor_read` first.',
+};
+
+export function editTool(family: FileToolFamily) {
+  const { prefix } = family;
   return defineTool(
-    async (input: z.infer<typeof WorkspaceEditSchema>, runtime) => {
+    async (input: z.infer<typeof EditSchema>, runtime) => {
       const toolCallId = runtime.toolCallId;
-      const { workspaceId, emitter, interactiveSession } = runtime.context;
+      const { emitter, interactiveSession } = runtime.context;
+      const scope = family.scope(runtime.context);
+      // Workspace files pass the workspace's approval policy; chat-owned files
+      // are always auto-accepted, so they also run headlessly.
+      const gated = scope?.kind === 'workspace';
 
       const err = (code: string, hint: string) =>
         new Command({
@@ -65,10 +83,10 @@ export function workspaceEditTool() {
       const stale = (reason?: string) =>
         err(
           'stale_state',
-          `${reason ?? 'The file changed since this edit was proposed.'} Re-read it with \`workspace_read\` and propose the edit again.`,
+          `${reason ?? 'The file changed since this edit was proposed.'} Re-read it with \`${prefix}_read\` and propose the edit again.`,
         );
 
-      if (!interactiveSession || !emitter || !workspaceId) {
+      if (!scope || !emitter || (gated && !interactiveSession)) {
         return err(
           'interactive_only',
           'Editing requires an interactive session.',
@@ -76,19 +94,17 @@ export function workspaceEditTool() {
       }
 
       // 1. Resolve file
-      const fileRow = await getFileByName(workspaceId, input.file).catch(
-        () => null,
-      );
+      const fileRow = await getFileByName(scope, input.file).catch(() => null);
       if (!fileRow) {
-        return err('file_not_found', 'List files with `workspace_ls`.');
+        return err('file_not_found', `List files with \`${prefix}_ls\`.`);
       }
 
       // 2. NUL-byte sniff on blob
       const blobBytes = await fs
-        .readFile(blobPath(workspaceId, fileRow.id, fileRow.sha256))
+        .readFile(blobPath(scope, fileRow.id, fileRow.sha256))
         .catch(() => null);
       if (!blobBytes) {
-        return err('file_not_found', 'List files with `workspace_ls`.');
+        return err('file_not_found', `List files with \`${prefix}_ls\`.`);
       }
       if (hasNulByte(blobBytes)) {
         return err('not_editable', 'This file type is not editable.');
@@ -112,7 +128,7 @@ export function workspaceEditTool() {
       if (occurrences === 0) {
         return err(
           'no_match',
-          "Read the file with `workspace_read`; the snippet doesn't match the current contents.",
+          `Read the file with \`${prefix}_read\`; the snippet doesn't match the current contents.`,
         );
       }
       if (!replaceAll && occurrences > 1) {
@@ -140,11 +156,12 @@ export function workspaceEditTool() {
       }
 
       // 5. Approval gate
-      const ws = await getWorkspace(workspaceId);
+      const ws = gated ? await getWorkspace(scope.id) : null;
       const workspaceAutoAccept = ws?.autoAcceptFileEdits === 1;
       const fileAutoAccept = fileRow.autoAcceptEdits; // null | 0 | 1
       const shouldPrompt =
-        fileAutoAccept !== null ? fileAutoAccept === 0 : !workspaceAutoAccept;
+        gated &&
+        (fileAutoAccept !== null ? fileAutoAccept === 0 : !workspaceAutoAccept);
 
       if (shouldPrompt) {
         // Capture stale-state snapshot for resume validation
@@ -160,7 +177,7 @@ export function workspaceEditTool() {
           markupKey: input.file,
           payload: {
             action: 'edit',
-            workspaceId: workspaceId,
+            workspaceId: scope.id,
             fileId: fileRow.id,
             file: fileRow.name,
             oldString,
@@ -249,7 +266,7 @@ export function workspaceEditTool() {
       let updated;
       try {
         updated = await replaceFile({
-          workspaceId: workspaceId,
+          scope,
           fileId: fileRow.id,
           bytes: Buffer.from(newText, 'utf8'),
           expectedSha: fileRow.sha256,
@@ -259,16 +276,12 @@ export function workspaceEditTool() {
         throw e;
       }
       if (!updated) {
-        return err('file_not_found', 'List files with `workspace_ls`.');
+        return err('file_not_found', `List files with \`${prefix}_ls\`.`);
       }
 
       emitStreamEvent(emitter, {
         type: 'workspace_file_changed',
-        data: {
-          workspaceId: workspaceId,
-          file: input.file,
-          action: 'edit',
-        },
+        data: { scope, file: input.file, action: 'edit' },
       });
 
       return new Command({
@@ -288,13 +301,18 @@ export function workspaceEditTool() {
       });
     },
     {
-      name: 'workspace_edit',
-      description:
-        'Edit a text file in the workspace by replacing an exact string. ' +
-        'The `oldString` must be an exact substring of the current file content. ' +
-        'If you are unsure of the current content, use `workspace_read` first. ' +
-        'Requires user approval unless auto-accept is enabled.',
-      schema: WorkspaceEditSchema,
+      name: `${prefix}_edit`,
+      description: DESCRIPTION[prefix],
+      schema:
+        prefix === 'workspace'
+          ? EditSchema
+          : EditSchema.extend({
+              file: z
+                .string()
+                .describe(
+                  "Filename to edit (must exist in this monitor's storage).",
+                ),
+            }),
     },
   );
 }

@@ -39,6 +39,8 @@ export interface HeadlessAnswer {
   modelStats?: Record<string, unknown>;
   /** Specs of the charts placed in `content`, keyed by private chart id. */
   chartSpecs: Record<string, ChartSpec>;
+  /** Names of the chat-owned files (monitor storage) the run changed. */
+  filesChanged: string[];
 }
 
 /** Assistant-row metadata for a folded answer, as a live run would persist. */
@@ -105,6 +107,7 @@ export async function runHeadlessTurn({
   let modelStats: Record<string, unknown> | undefined;
   const chartSpecs: Record<string, ChartSpec> = {};
   const shownChartIds = new Set<string>();
+  const filesChanged = new Set<string>();
   const startTime = Date.now();
 
   await new Promise<void>((resolve, reject) => {
@@ -149,6 +152,8 @@ export async function runHeadlessTurn({
           shownChartIds.add(payload.chartId);
           content = appendChartWidget(content, payload);
         }
+      } else if (event.type === 'workspace_file_changed') {
+        if (event.data.scope.kind === 'chat') filesChanged.add(event.data.file);
       } else if (event.type === 'model_stats') {
         modelStats = event.data as unknown as Record<string, unknown>;
       } else if (event.type === 'agent_end') {
@@ -173,6 +178,7 @@ export async function runHeadlessTurn({
     chartSpecs: Object.fromEntries(
       [...shownChartIds].map((id) => [id, chartSpecs[id]]),
     ),
+    filesChanged: [...filesChanged],
   };
   await updateAssistantRow(aiMessageId, {
     content,

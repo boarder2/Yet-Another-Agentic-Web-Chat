@@ -4,20 +4,32 @@ import { Command } from '@langchain/langgraph';
 import { getFileByName, readFileBytes } from '@/lib/workspaces/files';
 import { getText, isImageMime } from '@/lib/workspaces/extract';
 import { defineTool } from '@/lib/tools/defineTool';
+import type { FileToolFamily } from './family';
 
-export function workspaceReadTool(opts: { visionCapable: boolean }) {
+const DESCRIPTION: Record<FileToolFamily['prefix'], string> = {
+  workspace:
+    'Read a workspace file by name. Range required for files >500 lines. Images return a vision content block; non-vision models will get a structured error.',
+  monitor:
+    "Read a file from this monitor's storage by name. Range required for files >500 lines. Images return a vision content block; non-vision models will get a structured error.",
+};
+
+export function readTool(
+  family: FileToolFamily,
+  opts: { visionCapable: boolean },
+) {
+  const name = `${family.prefix}_read` as const;
   return defineTool(
     async ({ file, startLine, endLine }, runtime) => {
       const toolCallId = runtime.toolCallId;
-      const { workspaceId } = runtime.context;
+      const scope = family.scope(runtime.context);
 
-      const row = await getFileByName(workspaceId ?? '', file);
-      if (!row) return JSON.stringify({ error: 'file_not_found' });
+      const row = scope ? await getFileByName(scope, file) : null;
+      if (!scope || !row) return JSON.stringify({ error: 'file_not_found' });
 
       if (isImageMime(row.mime)) {
         if (!opts.visionCapable)
           return JSON.stringify({ error: 'image_requires_vision_model' });
-        const r = await readFileBytes(workspaceId ?? '', row.id);
+        const r = await readFileBytes(scope, row.id);
         if (!r) return JSON.stringify({ error: 'file_not_found' });
         const dataUrl = `data:${row.mime};base64,${r.bytes.toString('base64')}`;
         // OpenAI (and compatible providers) only support image_url in user-role
@@ -67,8 +79,8 @@ export function workspaceReadTool(opts: { visionCapable: boolean }) {
       const sliced = lines.slice(a - 1, b).join('\n');
 
       await runtime.persist({
-        kind: 'workspace_read',
-        body: `[workspace_read ${row.name}:${a}-${b}/${lines.length}]\n${sliced}`,
+        kind: name,
+        body: `[${name} ${row.name}:${a}-${b}/${lines.length}]\n${sliced}`,
         metadataExtras: { path: row.name, startLine: a, endLine: b },
       });
 
@@ -81,9 +93,8 @@ export function workspaceReadTool(opts: { visionCapable: boolean }) {
       });
     },
     {
-      name: 'workspace_read',
-      description:
-        'Read a workspace file by name. Range required for files >500 lines. Images return a vision content block; non-vision models will get a structured error.',
+      name,
+      description: DESCRIPTION[family.prefix],
       schema: z.object({
         file: z.string(),
         startLine: z.number().int().positive().optional(),

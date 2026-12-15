@@ -4,6 +4,7 @@ import { eq, isNull, isNotNull, desc } from 'drizzle-orm';
 import {
   parseWorkspaceModelOverride,
   WorkspaceInputValidationError,
+  type FileScope,
   type WorkspaceCreate,
   type WorkspaceUpdate,
 } from './types';
@@ -39,6 +40,12 @@ export async function createWorkspace(input: WorkspaceCreate) {
 export async function getWorkspace(id: string) {
   const [row] = await db.select().from(workspaces).where(eq(workspaces.id, id));
   return row ?? null;
+}
+
+export async function workspaceFileScope(
+  id: string,
+): Promise<FileScope | null> {
+  return (await getWorkspace(id)) ? { kind: 'workspace', id } : null;
 }
 
 export async function listWorkspaces({

@@ -902,10 +902,7 @@ function reduceStreamAction(
     }
 
     case 'workspace_file_changed':
-      effects.push({
-        kind: 'invalidateWorkspace',
-        workspaceId: action.data.workspaceId,
-      });
+      effects.push({ kind: 'invalidateFiles', scope: action.data.scope });
       return { state, effects };
 
     case 'artifact_saved': {

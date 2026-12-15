@@ -32,11 +32,7 @@ import {
   parseWorkspaceModelOverride,
   workspaceModelOverrideRefs,
 } from '@/lib/workspaces/types';
-import { workspaceLsTool } from '@/lib/tools/workspace/ls';
-import { workspaceGrepTool } from '@/lib/tools/workspace/grep';
-import { workspaceReadTool } from '@/lib/tools/workspace/read';
-import { workspaceEditTool } from '@/lib/tools/workspace/edit';
-import { workspaceCreateFileTool } from '@/lib/tools/workspace/create';
+import { fileTools, workspaceFamily } from '@/lib/tools/workspace';
 import { resolveSkillsForChat } from '@/lib/skills/resolve';
 import {
   findInvokedSkillNames,
@@ -550,13 +546,8 @@ export async function startChatTurn(
         workspaceId: resolvedWorkspaceId,
       });
 
-      const visionCapable = !!body.imageCapable;
       workspaceExtraTools.push(
-        workspaceLsTool(),
-        workspaceGrepTool(),
-        workspaceReadTool({ visionCapable }),
-        workspaceEditTool(),
-        workspaceCreateFileTool(),
+        ...fileTools(workspaceFamily, { visionCapable: !!body.imageCapable }),
       );
     } catch (err) {
       console.warn('Failed to build workspace context:', err);

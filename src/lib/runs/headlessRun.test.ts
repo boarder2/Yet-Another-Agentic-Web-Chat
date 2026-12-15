@@ -194,6 +194,35 @@ describe('runHeadlessTurn', () => {
     ).toEqual(answer.chartSpecs);
   });
 
+  it('records the chat-owned files the run changed, once each', async () => {
+    const chat = { kind: 'chat', id: 'main-chat' } as const;
+    script(
+      {
+        type: 'workspace_file_changed',
+        data: { scope: chat, file: 'state.md', action: 'create' },
+      },
+      {
+        type: 'workspace_file_changed',
+        data: { scope: chat, file: 'state.md', action: 'edit' },
+      },
+      {
+        type: 'workspace_file_changed',
+        data: {
+          scope: { kind: 'workspace', id: 'ws-1' },
+          file: 'notes.md',
+          action: 'edit',
+        },
+      },
+      {
+        type: 'workspace_file_changed',
+        data: { scope: chat, file: 'seen.json', action: 'delete' },
+      },
+      { type: 'agent_end' },
+    );
+
+    expect((await execute()).filesChanged).toEqual(['state.md', 'seen.json']);
+  });
+
   it('rejects on agent_error without persisting the answer', async () => {
     script(
       { type: 'response', data: 'partial' },

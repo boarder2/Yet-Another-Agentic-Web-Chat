@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import db from '@/lib/db';
 import { workspaceFiles } from '@/lib/db/schema';
-import { WORKSPACE_FILES_ROOT, blobPath, fileDir } from './paths';
+import { WORKSPACE_FILES_ROOT, blobPath, fileDir, rowScope } from './paths';
 
 /** Legacy layout: `<root>/<first 2 chars of sha>/<sha>`, shared across files. */
 const SHARD_RE = /^[0-9a-f]{2}$/;
@@ -35,6 +35,7 @@ export function migrateWorkspaceBlobs(): void {
     .select({
       id: workspaceFiles.id,
       workspaceId: workspaceFiles.workspaceId,
+      chatId: workspaceFiles.chatId,
       sha256: workspaceFiles.sha256,
     })
     .from(workspaceFiles)
@@ -47,8 +48,10 @@ export function migrateWorkspaceBlobs(): void {
 
   for (const row of rows) {
     let dest: string;
+    let dir: string;
     try {
-      dest = blobPath(row.workspaceId, row.id, row.sha256);
+      dest = blobPath(rowScope(row), row.id, row.sha256);
+      dir = fileDir(rowScope(row), row.id);
     } catch {
       failed++; // unparseable ids/sha — leave the legacy blob alone
       continue;
@@ -71,7 +74,7 @@ export function migrateWorkspaceBlobs(): void {
     }
 
     try {
-      fs.mkdirSync(fileDir(row.workspaceId, row.id), { recursive: true });
+      fs.mkdirSync(dir, { recursive: true });
       try {
         fs.linkSync(src, dest);
       } catch {

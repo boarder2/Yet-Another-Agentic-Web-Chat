@@ -319,7 +319,9 @@ export const workspaceFiles = sqliteTable(
     id: text('id')
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
-    workspaceId: text('workspace_id').notNull(),
+    // Exactly one is set (enforced in `files.ts`): a workspace or a chat owns the file.
+    workspaceId: text('workspace_id'),
+    chatId: text('chat_id'),
     name: text('name').notNull(),
     mime: text('mime'),
     size: integer('size').notNull(),
@@ -337,6 +339,7 @@ export const workspaceFiles = sqliteTable(
       t.workspaceId,
       t.name,
     ),
+    uniqChatName: uniqueIndex('uniq_chat_file_name').on(t.chatId, t.name),
   }),
 );
 

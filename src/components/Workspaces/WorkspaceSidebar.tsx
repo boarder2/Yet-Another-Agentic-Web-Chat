@@ -25,7 +25,7 @@ import Modal from '@/components/ui/Modal';
 import { Card } from '@/components/ui/Card';
 import { ListLoading } from '@/components/ui/List';
 import { useWorkspace } from '@/lib/hooks/api/useWorkspaces';
-import { useWorkspaceFiles } from '@/lib/hooks/api/useWorkspaceFiles';
+import { useFiles } from '@/lib/hooks/api/useFiles';
 import { useWorkspaceArtifacts } from '@/lib/hooks/api/useArtifacts';
 import { useWorkspaceMemory } from '@/lib/hooks/api/useWorkspaceMemory';
 import { useWorkspaceSystemPrompts } from '@/lib/hooks/api/useWorkspaceSystemPrompts';
@@ -84,7 +84,8 @@ export default function WorkspaceSidebar({
   onToggleCollapse?: () => void;
 }) {
   const { data: workspace } = useWorkspace(workspaceId);
-  const { data: files } = useWorkspaceFiles(workspaceId);
+  const filesScope = { kind: 'workspace', id: workspaceId } as const;
+  const { data: files } = useFiles(filesScope);
   const { data: artifacts } = useWorkspaceArtifacts(workspaceId);
   const { data: memories } = useWorkspaceMemory(workspaceId);
   const { data: linkedPromptIds } = useWorkspaceSystemPrompts(workspaceId);
@@ -222,7 +223,7 @@ export default function WorkspaceSidebar({
               onToggle={() => toggle('files')}
             >
               <FilesTab
-                workspaceId={workspaceId}
+                scope={filesScope}
                 compact
                 onOpenFile={(id, edit) => setOpenFile({ id, edit: !!edit })}
               />
@@ -268,7 +269,7 @@ export default function WorkspaceSidebar({
             {openFile && (
               <FileViewer
                 key={openFile.id}
-                workspaceId={workspaceId}
+                scope={filesScope}
                 fileId={openFile.id}
                 startEditing={openFile.edit}
               />

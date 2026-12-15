@@ -1,26 +1,21 @@
 import db from '@/lib/db';
 import {
   workspaces,
-  workspaceFiles,
   workspaceSystemPrompts,
   mcpServerWorkspaces,
   chats,
   memories,
 } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
-import { workspaceDir } from './paths';
+import { deleteScopeFiles } from './files';
 import { deleteForWorkspace as deleteHistoryForWorkspace } from '@/lib/history/service';
-import fs from 'node:fs/promises';
 
 export async function deleteWorkspace(workspaceId: string): Promise<void> {
   await db
     .delete(workspaceSystemPrompts)
     .where(eq(workspaceSystemPrompts.workspaceId, workspaceId))
     .execute();
-  await db
-    .delete(workspaceFiles)
-    .where(eq(workspaceFiles.workspaceId, workspaceId))
-    .execute();
+  deleteScopeFiles({ kind: 'workspace', id: workspaceId });
   await db
     .delete(mcpServerWorkspaces)
     .where(eq(mcpServerWorkspaces.workspaceId, workspaceId))
@@ -45,8 +40,4 @@ export async function deleteWorkspace(workspaceId: string): Promise<void> {
     .execute();
 
   await db.delete(workspaces).where(eq(workspaces.id, workspaceId)).execute();
-
-  // No blob is shared across workspaces, so the whole tree goes — including any
-  // orphans left behind by a crash mid-write.
-  await fs.rm(workspaceDir(workspaceId), { recursive: true, force: true });
 }

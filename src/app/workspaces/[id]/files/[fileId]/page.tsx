@@ -11,15 +11,12 @@ export default async function FilePage({
 }) {
   const { id, fileId } = await params;
   const { edit } = await searchParams;
-  const file = await getFile(id, fileId);
+  const scope = { kind: 'workspace', id } as const;
+  const file = await getFile(scope, fileId);
   if (!file) notFound();
   return (
     <div className="max-w-5xl mx-auto p-6">
-      <FileViewer
-        workspaceId={id}
-        fileId={fileId}
-        startEditing={edit === '1'}
-      />
+      <FileViewer scope={scope} fileId={fileId} startEditing={edit === '1'} />
     </div>
   );
 }

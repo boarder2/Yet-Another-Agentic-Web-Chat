@@ -18,9 +18,11 @@ const CodeEditor = dynamic(() => import('@/components/dashboard/CodeEditor'), {
 });
 import { ApiError } from '@/lib/api/client';
 import {
-  useWorkspaceFileContent,
-  useSaveWorkspaceFileContent,
-} from '@/lib/hooks/api/useWorkspaceFiles';
+  filesApiBase,
+  useFileContent,
+  useSaveFileContent,
+} from '@/lib/hooks/api/useFiles';
+import type { FileScope } from '@/lib/workspaces/types';
 
 function langFromName(name: string): string {
   const ext = name.split('.').pop()?.toLowerCase() ?? '';
@@ -53,19 +55,16 @@ function isMarkdownFile(name: string): boolean {
 }
 
 export default function FileViewer({
-  workspaceId,
+  scope,
   fileId,
   startEditing = false,
 }: {
-  workspaceId: string;
+  scope: FileScope;
   fileId: string;
   startEditing?: boolean;
 }) {
-  const { data, isLoading, refetch } = useWorkspaceFileContent(
-    workspaceId,
-    fileId,
-  );
-  const saveContent = useSaveWorkspaceFileContent(workspaceId, fileId);
+  const { data, isLoading, refetch } = useFileContent(scope, fileId);
+  const saveContent = useSaveFileContent(scope, fileId);
   const theme = useActiveTheme();
   const syntax = prismStyleFor(theme.syntax, theme.mode);
 
@@ -83,7 +82,7 @@ export default function FileViewer({
     setConflict(false);
   }, []);
 
-  // The agent writes to workspace files too, and any file it touches invalidates
+  // The agent writes to these files too, and any file it touches invalidates
   // this query. Follow the remote version only while the draft is disposable —
   // an unsaved edit is never overwritten, it raises a conflict instead.
   /* eslint-disable react-hooks/set-state-in-effect */
@@ -188,7 +187,7 @@ export default function FileViewer({
           <Card radius="floating" className="p-4 flex justify-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={`/api/workspaces/${workspaceId}/files/${fileId}?raw=true`}
+              src={`${filesApiBase(scope)}/${fileId}?raw=true`}
               alt={meta.name}
               className="max-w-full max-h-[70vh] rounded-surface object-contain"
             />

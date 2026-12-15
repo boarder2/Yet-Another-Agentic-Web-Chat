@@ -239,6 +239,20 @@
       "when": 1795883575992,
       "tag": "0033_natural_jack_power",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1797318989547,
+      "tag": "0034_tranquil_sally_floyd",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1797319056201,
+      "tag": "0035_slow_vector",
+      "breakpoints": true
     }
   ]
 }

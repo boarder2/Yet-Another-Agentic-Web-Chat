@@ -31,6 +31,9 @@ export type ContextRowKind =
   | 'workspace_read'
   | 'workspace_grep'
   | 'workspace_ls'
+  | 'monitor_read'
+  | 'monitor_grep'
+  | 'monitor_ls'
   | 'code_execution';
 
 export interface PersistToolContextRowArgs {

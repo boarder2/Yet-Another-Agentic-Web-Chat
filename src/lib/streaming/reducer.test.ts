@@ -5,7 +5,11 @@ import {
   type ChatStreamState,
   type StreamAction,
 } from './reducer';
-import type { StreamEvent, ModelStatsV1 } from './events';
+import {
+  normalizeStreamEvent,
+  type StreamEvent,
+  type ModelStatsV1,
+} from './events';
 import type { Message } from './chatState';
 import { normalizeChartInput } from '@/lib/chart/chartInput';
 import {
@@ -637,17 +641,35 @@ describe('replay idempotency', () => {
 });
 
 describe('workspace_file_changed', () => {
-  it('emits an invalidateWorkspace effect', () => {
+  it.each([
+    { kind: 'workspace', id: 'w1' },
+    { kind: 'chat', id: 'c1' },
+  ] as const)('invalidates the $kind scope files', (scope) => {
     const { effects } = reduceStreamEvent(
       liveStart(),
       ev({
         type: 'workspace_file_changed',
-        data: { workspaceId: 'w1', file: 'a.txt', action: 'edit' },
+        data: { scope, file: 'a.txt', action: 'edit' },
       }),
     );
-    expect(effects).toContainEqual({
-      kind: 'invalidateWorkspace',
-      workspaceId: 'w1',
+    expect(effects).toContainEqual({ kind: 'invalidateFiles', scope });
+  });
+
+  it('reads a persisted pre-scope event as a workspace change', () => {
+    expect(
+      normalizeStreamEvent({
+        type: 'workspace_file_changed',
+        data: { workspaceId: 'w1', file: 'a.txt', action: 'create' },
+        messageId: AI,
+      }),
+    ).toEqual({
+      type: 'workspace_file_changed',
+      data: {
+        scope: { kind: 'workspace', id: 'w1' },
+        file: 'a.txt',
+        action: 'create',
+      },
+      messageId: AI,
     });
   });
 });

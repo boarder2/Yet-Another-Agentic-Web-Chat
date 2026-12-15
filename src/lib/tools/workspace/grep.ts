@@ -3,14 +3,23 @@ import { listFiles } from '@/lib/workspaces/files';
 import { getText, isImageMime } from '@/lib/workspaces/extract';
 import { grepText } from '@/lib/workspaces/grep';
 import { defineTool } from '@/lib/tools/defineTool';
+import type { FileToolFamily } from './family';
 
 const RESULT_BYTES_CAP = 64 * 1024;
 
-export function workspaceGrepTool() {
+const DESCRIPTION: Record<FileToolFamily['prefix'], string> = {
+  workspace:
+    "Search the workspace's text files for a pattern. Literal by default; pass regex:true for regex. Returns file/line/snippet rows.",
+  monitor:
+    "Search the text files in this monitor's storage for a pattern. Literal by default; pass regex:true for regex. Returns file/line/snippet rows.",
+};
+
+export function grepTool(family: FileToolFamily) {
+  const name = `${family.prefix}_grep` as const;
   return defineTool(
     async ({ pattern, regex = false, maxMatches = 50 }, runtime) => {
-      const { workspaceId } = runtime.context;
-      const files = await listFiles(workspaceId ?? '');
+      const scope = family.scope(runtime.context);
+      const files = scope ? await listFiles(scope) : [];
       const out: { file: string; line: number; snippet: string }[] = [];
       let bytes = 0;
       for (const f of files) {
@@ -45,16 +54,15 @@ export function workspaceGrepTool() {
       if (out.length === 0) return JSON.stringify({ error: 'no_match' });
       const result = JSON.stringify({ matches: out });
       await runtime.persist({
-        kind: 'workspace_grep',
-        body: `[workspace_grep pattern="${pattern}" regex=${regex}]\n${result}`,
+        kind: name,
+        body: `[${name} pattern="${pattern}" regex=${regex}]\n${result}`,
         metadataExtras: { pattern, regex },
       });
       return result;
     },
     {
-      name: 'workspace_grep',
-      description:
-        "Search the workspace's text files for a pattern. Literal by default; pass regex:true for regex. Returns file/line/snippet rows.",
+      name,
+      description: DESCRIPTION[family.prefix],
       schema: z.object({
         pattern: z.string(),
         regex: z.boolean().optional(),

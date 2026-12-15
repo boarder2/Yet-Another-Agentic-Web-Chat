@@ -460,7 +460,10 @@ async function assertSnapshotFresh(
     const workspaceId = payload.workspaceId as string | undefined;
     const file = payload.file as string | undefined;
     if (!workspaceId || !file) return;
-    const current = await getFileByName(workspaceId, file).catch(() => null);
+    const current = await getFileByName(
+      { kind: 'workspace', id: workspaceId },
+      file,
+    ).catch(() => null);
     if (approval.toolKind === 'workspace_create') {
       if (current) {
         throw new StaleSnapshotError(

@@ -1,0 +1,1 @@
+ALTER TABLE `workspace_files` ADD `chat_id` text;

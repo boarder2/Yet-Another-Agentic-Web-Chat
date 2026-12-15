@@ -67,6 +67,8 @@ export const MIGRATED_SETTING_KEYS = [
   'retentionChatsValue',
   'retentionScheduledRunsMode',
   'retentionScheduledRunsValue',
+  // Days to keep monitor check transcripts (instance-wide).
+  'retentionMonitorChecksDays',
   // Private-session auto-delete duration (instance-wide). Seeded once from
   // legacy config.toml `GENERAL.PRIVATE_SESSION_DURATION_MINUTES`.
   'privateSessionDurationMinutes',

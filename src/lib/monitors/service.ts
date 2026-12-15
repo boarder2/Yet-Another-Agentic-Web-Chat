@@ -32,6 +32,11 @@ export type Monitor = typeof monitors.$inferSelect;
 type Revision = typeof monitorRevisions.$inferSelect;
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+// Read-then-write transactions take the write lock up front: once a deferred
+// one has read, SQLite fails its upgrade at once with SQLITE_BUSY, without
+// waiting out the busy timeout, while another connection writes.
+const IMMEDIATE = { behavior: 'immediate' } as const;
+
 export class MonitorNotFoundError extends Error {
   constructor(message = 'Monitor not found') {
     super(message);
@@ -183,8 +188,9 @@ export function applyMonitorChange(
   changes: MonitorChanges,
   ctx: ChangeContext,
 ): Monitor {
-  const updated = db.transaction((tx) =>
-    writeChange(tx, monitorId, changes, ctx),
+  const updated = db.transaction(
+    (tx) => writeChange(tx, monitorId, changes, ctx),
+    IMMEDIATE,
   );
   registerMonitor(updated);
   return updated;
@@ -248,7 +254,7 @@ export function editMonitor(
       }
     }
     return row;
-  });
+  }, IMMEDIATE);
   registerMonitor(updated);
   return updated;
 }
@@ -345,7 +351,7 @@ export function resolveProposal(
         checkId: proposal.checkId,
       }),
     };
-  });
+  }, IMMEDIATE);
   // The stale mark must commit, so the conflict is raised after the transaction.
   if ('stale' in result) {
     throw new MonitorConflictError(

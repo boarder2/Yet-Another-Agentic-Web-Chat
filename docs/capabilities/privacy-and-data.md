@@ -39,11 +39,13 @@ Private data is still stored locally while the session exists so the active conv
 
 **Settings → Retention** controls regular chats and scheduled-run chats independently. Each policy can keep data for a number of days, keep a number of most-recent chats, or be disabled. Pinned chats are excluded from regular retention deletion. Scheduled tasks can override the global scheduled-run policy.
 
+Monitor check transcripts have their own setting: a check and its transcript are deleted once it is older than the configured number of days (default 7, minimum 1), whatever its outcome; a check still running is kept. A monitor's own chat, including the updates posted to it, is never deleted by retention.
+
 Deleting a single message truncates the conversation from that message onward — the same truncation an edit performs — removing it and every later turn along with their persisted run events, cached narration, approval requests and responses, and chat-scoped artifacts and generated images. Only your own messages are deletable, not a conversation's opening message, and not while a run is live or paused. The confirmation dialog previews what the delete will remove before it runs.
 
 Deleting a chat removes its messages and chat-scoped artifacts and generated images. Workspace-owned artifacts and generated images survive deletion of their originating chat because the workspace owns them. Deleting a workspace removes its files and workspace-owned artifacts/images, but detaches its chats and memories into the unscoped area instead of deleting those records.
 
-Retention cleanup also removes expired private sessions and eligible scheduled or regular chats. Keep backups of the deployment data directory if you need recovery; YAAWC does not provide a separate cloud backup.
+Retention cleanup also removes expired private sessions, eligible scheduled or regular chats, and expired monitor check transcripts. Keep backups of the deployment data directory if you need recovery; YAAWC does not provide a separate cloud backup.
 
 ## Sandboxed output
 

@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -16,9 +18,11 @@ import {
 } from 'vitest';
 import * as schema from '@/lib/db/schema';
 
-const sqlite = new Database(':memory:');
-const testDb = drizzle(sqlite, { schema });
 const dataDir = mkdtempSync(join(tmpdir(), 'yaawc-monitors-'));
+// A file, so another process can contend for its write lock.
+const dbPath = join(dataDir, 'db.sqlite');
+const sqlite = new Database(dbPath);
+const testDb = drizzle(sqlite, { schema });
 const cronJobs = {
   registerCronJob: vi.fn(),
   unregisterCronJob: vi.fn(),
@@ -219,6 +223,29 @@ describe('applyMonitorChange', () => {
     expect(() =>
       service.applyMonitorChange('missing', { prompt: 'x' }, userEdit),
     ).toThrow(service.MonitorNotFoundError);
+  });
+
+  it('waits out another connection holding the write lock', async () => {
+    const monitor = create();
+    const writer = spawn(
+      process.execPath,
+      [
+        '-e',
+        `const db = new (require('better-sqlite3'))(process.argv[1]);
+         db.exec('BEGIN IMMEDIATE');
+         console.log('locked');
+         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+         db.exec('COMMIT');`,
+        dbPath,
+      ],
+      { stdio: ['ignore', 'pipe', 'inherit'] },
+    );
+    await once(writer.stdout, 'data');
+
+    expect(
+      service.applyMonitorChange(monitor.id, { prompt: 'New' }, userEdit),
+    ).toMatchObject({ revision: 2, prompt: 'New' });
+    await once(writer, 'exit');
   });
 });
 

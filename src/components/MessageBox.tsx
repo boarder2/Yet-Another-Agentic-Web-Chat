@@ -269,7 +269,7 @@ const MessageBox = ({
 
       {message.role === 'assistant' && (
         <MessageTabs
-          query={prompt?.content}
+          query={readOnly ? undefined : prompt?.content}
           chatHistory={history.slice(
             0,
             prompt ? messageIndex - 1 : messageIndex,

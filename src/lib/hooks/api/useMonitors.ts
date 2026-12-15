@@ -1,8 +1,14 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryKey,
+} from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api/client';
 import { qk } from '@/lib/api/keys';
+import { monitorActivityKey } from '@/lib/monitors/display';
 import type { ModelRef } from '@/lib/providers/resolveModels';
 
 export type MonitorStatus = 'active' | 'paused' | 'completed';
@@ -134,10 +140,30 @@ const json = (method: string, body?: unknown): RequestInit => ({
 // Poll faster while a check runs, so its outcome shows up promptly.
 const pollWhile = (running: boolean) => (running ? 3000 : 30000);
 
+/**
+ * Fetch monitors, refreshing the nav's unread count when one's activity moved
+ * on: a finished check or an applied change may have posted to its main chat.
+ */
+function useFetchMonitors<T>(key: QueryKey, pick: (data: T) => Monitor[]) {
+  const qc = useQueryClient();
+  const activity = (data: T) => pick(data).map(monitorActivityKey).join();
+  return async (url: string) => {
+    const before = qc.getQueryData<T>(key);
+    const data = await apiFetch<T>(url);
+    if (before && activity(before) !== activity(data))
+      qc.invalidateQueries({ queryKey: qk.activeRuns });
+    return data;
+  };
+}
+
 export function useMonitors() {
+  const fetchMonitors = useFetchMonitors<{ monitors: Monitor[] }>(
+    qk.monitors,
+    (d) => d.monitors,
+  );
   return useQuery({
     queryKey: qk.monitors,
-    queryFn: () => apiFetch<{ monitors: Monitor[] }>('/api/monitors'),
+    queryFn: () => fetchMonitors('/api/monitors'),
     select: (d) => d.monitors,
     refetchInterval: (q) =>
       pollWhile((q.state.data?.monitors ?? []).some((m) => m.running)),
@@ -146,9 +172,13 @@ export function useMonitors() {
 }
 
 export function useMonitor(id: string | undefined) {
+  const fetchMonitor = useFetchMonitors<{ monitor: Monitor }>(
+    qk.monitor(id ?? ''),
+    (d) => [d.monitor],
+  );
   return useQuery({
     queryKey: qk.monitor(id ?? ''),
-    queryFn: () => apiFetch<{ monitor: Monitor }>(`/api/monitors/${id}`),
+    queryFn: () => fetchMonitor(`/api/monitors/${id}`),
     select: (d) => d.monitor,
     enabled: !!id,
     refetchInterval: (q) => pollWhile(!!q.state.data?.monitor.running),

@@ -127,6 +127,15 @@ export function getCodeExecutionAutoRun(): boolean {
   }
 }
 
+/** Days to keep monitor check transcripts: a whole number of at least 1, default 7. */
+export function getMonitorCheckRetentionDays(): number {
+  const raw = getSettings(['retentionMonitorChecksDays'])[
+    'retentionMonitorChecksDays'
+  ];
+  const value = Number(raw);
+  return Number.isInteger(value) && value >= 1 ? value : 7;
+}
+
 // ---------------------------------------------------------------------------
 // Instance-wide settings migrated out of config.toml into `app_settings`.
 // These were once read from config.toml via `@/lib/config`; the values are now

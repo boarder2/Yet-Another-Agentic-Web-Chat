@@ -84,6 +84,10 @@ export default function RetentionSection() {
     'retentionScheduledRunsValue',
     '10',
   );
+  const [monitorCheckDays, setMonitorCheckDays] = useLocalStorageString(
+    'retentionMonitorChecksDays',
+    '7',
+  );
   const [privateDurationRaw, setPrivateDurationRaw] = useLocalStorageString(
     'privateSessionDurationMinutes',
     '1440',
@@ -100,8 +104,8 @@ export default function RetentionSection() {
   return (
     <SettingsSection title="Retention">
       <p className="text-xs text-fg-muted">
-        Automatically purge old chats and scheduled task runs. Pinned chats are
-        never purged.
+        Automatically purge old chats, scheduled task runs, and monitor check
+        transcripts. Pinned chats and monitors&apos; own chats are never purged.
       </p>
       <RetentionPanel
         label="Regular Chats"
@@ -119,6 +123,20 @@ export default function RetentionSection() {
         value={schedValue}
         setValue={setSchedValue}
       />
+      <Field
+        label="Monitor Check Transcripts (days)"
+        hint="Each check's transcript is deleted after this many days. A monitor's own chat and the updates posted there are kept."
+      >
+        <InputComponent
+          type="number"
+          min={1}
+          value={monitorCheckDays}
+          onChange={(e) => setMonitorCheckDays(e.target.value)}
+          onSave={(next) =>
+            setMonitorCheckDays(String(Math.max(1, parseInt(next) || 7)))
+          }
+        />
+      </Field>
       <Field
         grouped
         label="Private Session Duration"

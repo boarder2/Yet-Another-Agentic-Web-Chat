@@ -1,10 +1,21 @@
 import db, { sqlite } from '@/lib/db';
-import { chats, schedules } from '@/lib/db/schema';
+import { chats, monitorChecks, schedules } from '@/lib/db/schema';
 import { deleteCheckpoint } from '@/lib/runs/checkpointer';
-import { and, eq, isNull, isNotNull, desc, sql, inArray } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  isNull,
+  isNotNull,
+  desc,
+  sql,
+  inArray,
+  lt,
+  ne,
+} from 'drizzle-orm';
 import type { RetentionPolicy } from '@/lib/config';
 import {
   getChatRetentionPolicy,
+  getMonitorCheckRetentionDays,
   getScheduledRunRetentionPolicy,
 } from '@/lib/settings/server';
 import { cleanupExpiredPrivateSessions } from '@/lib/privateSessionCleanup';
@@ -15,6 +26,7 @@ export type RetentionSummary = {
   privateSessions: number;
   scheduledRunsDeleted: number;
   regularChatsDeleted: number;
+  monitorChecksDeleted: number;
   pinnedSkipped: number;
 };
 
@@ -31,6 +43,8 @@ async function idsOlderThan(params: {
     .where(
       and(
         eq(chats.pinned, 0),
+        // Monitor chats are kept, or purged by the monitor-check pass.
+        isNull(chats.monitorId),
         sql`${chats.createdAt} < ${cutoffMs}`,
         scheduleIdFilter === undefined
           ? undefined
@@ -53,6 +67,7 @@ async function idsBeyondCount(params: {
     .where(
       and(
         eq(chats.pinned, 0),
+        isNull(chats.monitorId),
         scheduleIdFilter === null
           ? isNull(chats.scheduleId)
           : eq(chats.scheduleId, scheduleIdFilter),
@@ -85,11 +100,34 @@ async function purgeByPolicy(
   return { deleted: ids.length };
 }
 
+/**
+ * Delete finished checks started before the cutoff, with their check chats.
+ * Skipped checks have no chat; a running check is never selected.
+ */
+function purgeMonitorChecks(cutoffMs: number): number {
+  const expired = db
+    .select({ id: monitorChecks.id, chatId: monitorChecks.chatId })
+    .from(monitorChecks)
+    .where(
+      and(
+        ne(monitorChecks.status, 'running'),
+        lt(monitorChecks.startedAt, new Date(cutoffMs)),
+      ),
+    )
+    .all();
+  for (const { id, chatId } of expired) {
+    if (chatId) deleteChatWithOrphanCleanup(chatId);
+    db.delete(monitorChecks).where(eq(monitorChecks.id, id)).run();
+  }
+  return expired.length;
+}
+
 export async function runRetentionCleanup(): Promise<RetentionSummary> {
   const summary: RetentionSummary = {
     privateSessions: 0,
     scheduledRunsDeleted: 0,
     regularChatsDeleted: 0,
+    monitorChecksDeleted: 0,
     pinnedSkipped: 0,
   };
 
@@ -116,7 +154,7 @@ export async function runRetentionCleanup(): Promise<RetentionSummary> {
   const orphanCandidates = await db
     .select({ id: chats.id, scheduleId: chats.scheduleId })
     .from(chats)
-    .where(isNotNull(chats.scheduleId));
+    .where(and(isNotNull(chats.scheduleId), isNull(chats.monitorId)));
   const orphanIds = orphanCandidates
     .filter((c) => c.scheduleId && !existingScheduleIds.has(c.scheduleId))
     .map((c) => c.id);
@@ -159,6 +197,14 @@ export async function runRetentionCleanup(): Promise<RetentionSummary> {
   const { deleted: regular } = await purgeByPolicy(globalChatPolicy, null);
   summary.regularChatsDeleted = regular;
   console.log(`[retention] regular-chats: deleted ${regular}`);
+
+  // Phase 3b: monitor check transcripts (main chats are never purged)
+  summary.monitorChecksDeleted = purgeMonitorChecks(
+    Date.now() - getMonitorCheckRetentionDays() * MS_PER_DAY,
+  );
+  console.log(
+    `[retention] monitor-checks: deleted ${summary.monitorChecksDeleted}`,
+  );
 
   // Phase 4: run_events + LangGraph checkpoint GC.
   // - Orphaned run_events: a message regenerate deletes message rows but not

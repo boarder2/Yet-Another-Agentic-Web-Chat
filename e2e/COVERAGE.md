@@ -76,6 +76,7 @@ Isolated behavior is covered by vitest unit tests (`src/**/*.test.ts`, `npm run 
 ## Known gaps (not out-of-scope, just not yet written)
 
 - `GET /api/messages/[messageId]` has no spec.
+- Monitor checks are never fired by cron in e2e: specs create monitors on the never-firing `NEVER_CRON` and use Check now or the first check. The cron path (`runMonitorCheck(…, 'cron')`), its no-op cases, and the restart sweep are unit-tested (`src/lib/monitors/runner.test.ts`, `service.test.ts`).
 - `mcp/servers/[id]/tools` (list live tools) has no spec.
 - The remaining Automations UI (workflow builder save flow, schedule editor save flow, and workflow launch/fill-form submission) has no dedicated UI spec — those flows are covered at the API layer (`api/workflows.spec.ts`, `api/schedules.spec.ts`); `tests/workflows.spec.ts` covers the builder/schedule-editor field semantics plus the Workflows browse list and launch modal.
 - Nested subagent tool calls (`deep_research`'s `yaawc:subagent` widget with a nested `yaawc:tool_call` array, including the subagent-error case) have no e2e spec — the subagent's allowed tools (`web_search`, `url_fetch`, `image_search`, `image_analysis`, `pdf_loader`) are all SearXNG/network-backed and not mocked (see the SearXNG row above); the codec's parse-shape unit tests (`src/lib/widgets/envelope.test.ts`) are the regression net for the nesting bug this format fixes.

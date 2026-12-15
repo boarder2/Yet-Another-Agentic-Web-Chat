@@ -67,4 +67,4 @@ Use `src/lib/hooks/api/`, `apiFetch`, and `qk` for UI server state. Route change
 
 Update `docs/capabilities/automation.md` whenever behavior, prerequisites, limits, availability, or failures change.
 
-Related skills: `yaawc-agent-runtime` for run/checkpoint behavior; `yaawc-streaming-events` for event folding; `yaawc-database` for persistence; `yaawc-testing` for test placement.
+Related skills: `yaawc-monitors` for monitors, which reuse the cron registry, headless runner, and chat-managed tool pattern; `yaawc-agent-runtime` for run/checkpoint behavior; `yaawc-streaming-events` for event folding; `yaawc-database` for persistence; `yaawc-testing` for test placement.

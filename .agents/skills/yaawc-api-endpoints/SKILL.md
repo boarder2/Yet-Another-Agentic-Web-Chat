@@ -94,7 +94,7 @@ If `systemModel` is omitted it falls back to the complete Chat reference, includ
 Domain skills own their route contracts and failure semantics:
 
 - `/api/workspaces/*`, `/api/chats/[id]/files*` — `yaawc-workspace-files`
-- `/api/monitors/*` — monitor CRUD, check now, check log, revisions/revert, proposals; errors map not found/validation/conflict to 404/400/409 (`src/lib/monitors/http.ts`)
+- `/api/monitors/*` — `yaawc-monitors`
 - `/api/artifacts/*` — `yaawc-artifacts`
 - `/api/workflows/*`, `/api/schedules/*` — `yaawc-automation`
 - `/api/skills/*` — `yaawc-runtime-skills`

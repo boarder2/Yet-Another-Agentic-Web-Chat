@@ -39,3 +39,39 @@ _Avoid_: configurable, config.configurable
 **Steer**:
 A user message sent to a running agent. It is queued on the run and delivered as a user turn before the agent's next model call, once in-flight tool calls finish; steers still queued when the agent has no model call left start the follow-up turn.
 _Avoid_: interrupt, injection, mid-run message
+
+**Monitor**:
+A standing natural-language prompt plus a cron cadence, with its own main chat, monitor storage, and check log.
+_Avoid_: watcher, alert, tracker
+
+**Main chat**:
+A monitor's user-facing chat (`monitorRole='main'`). It receives updates, notices, and proposals, and hosts interactive turns with the monitor.
+_Avoid_: monitor feed, inbox chat
+
+**Check**:
+One headless execution of a monitor — scheduled, "Check now", or the first check after creation. Its outcome is `silent`, `update`, `skipped`, or `error`.
+_Avoid_: poll, run (ambiguous with agent runs)
+
+**Check chat**:
+The hidden chat (`monitorRole='check'`) holding one check's full transcript; read-only and purged by monitor-check retention.
+_Avoid_: check run, background chat
+
+**Check log**:
+A monitor's list of checks with their outcomes, linking to their check chats.
+_Avoid_: audit log
+
+**Update**:
+A check's answer copied into the main chat because the check set its outcome to `update`.
+_Avoid_: alert, notification
+
+**Notice**:
+A writer-authored main-chat entry recording a change applied without the user (an agent's slow/pause/complete, or a workspace deletion pausing the monitor), with Undo.
+_Avoid_: alert, change log entry
+
+**Proposal**:
+A pending change a check wanted but may not apply headlessly; the user accepts or declines it in the main chat. Distinct from an approval, which pauses a live interactive run.
+_Avoid_: suggestion
+
+**Monitor storage**:
+A monitor's chat-owned files (scoped to its main chat), which checks and main-chat turns read and write without approval.
+_Avoid_: monitor memory, workspace files (those belong to a workspace)

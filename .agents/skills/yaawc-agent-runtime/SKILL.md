@@ -66,4 +66,4 @@ A failed `searchAndAnswer` streams an apology and emits `agent_error` (the run f
 
 Prefer focused unit tests for `agentRunConfig`, `agentStreamDriver`, `TokenTracker`, milestone filtering, and tool registration. Add boundary tests for changed hub replay/TTL, host reconstruction, approval races, cancellation/resume races, or idempotency.
 
-Related skills: `yaawc-api-endpoints`, `yaawc-streaming-events`, `yaawc-prompt-system`, `yaawc-agent-panel`, `yaawc-deep-research-subagents`, `yaawc-runtime-skills`, `yaawc-code-execution`, and `yaawc-testing`.
+Related skills: `yaawc-api-endpoints`, `yaawc-streaming-events`, `yaawc-monitors`, `yaawc-prompt-system`, `yaawc-agent-panel`, `yaawc-deep-research-subagents`, `yaawc-runtime-skills`, `yaawc-code-execution`, and `yaawc-testing`.

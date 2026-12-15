@@ -43,12 +43,13 @@ Every file replacement uses the version the editor read. If another write wins f
 - A workspace-pinned model is enforced by the server. If either pinned model is unavailable, the composer reports that the workspace model is unavailable until the pin is changed or the provider is restored. A saved effort is resolved against current capabilities when the chat starts; stale values show their effective runtime level without rewriting the workspace definition.
 - Workspace tools are scoped to the active workspace. A workspace file or memory is not exposed to another workspace through normal agent lookup.
 - Workflows and scheduled tasks use their saved configuration rather than the current workspace. See [Automation](./automation.md).
+- A monitor's storage is separate from workspace files, even for a monitor created in a workspace. Its checks can read the workspace's files but not change them. See [Monitors](./monitors.md).
 
 ## Privacy and storage
 
 Chat attachments, workspace files, extracted text, and embeddings are stored in the YAAWC data directory used by the deployment. Sending a file to a model or retrieval provider sends the content needed for that operation to the configured endpoint. Workspace instructions and memories are also model context when their features are enabled.
 
-Deleting a workspace removes its files, workspace-owned artifacts, and workspace-owned generated images. Its chats and memories are detached from the workspace rather than deleted. Archiving only hides a workspace from the active list. See [Privacy and data](./privacy-and-data.md) for deletion and retention controls.
+Deleting a workspace removes its files, workspace-owned artifacts, and workspace-owned generated images. Its chats, memories, and monitors are detached from the workspace rather than deleted; active monitors are paused. Archiving only hides a workspace from the active list. See [Privacy and data](./privacy-and-data.md) for deletion and retention controls.
 
 ## If file research does not work
 

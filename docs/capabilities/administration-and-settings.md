@@ -11,7 +11,7 @@ Settings are opened from the desktop sidebar or the mobile chat settings control
 - **Persona Prompts:** create, edit, and delete reusable instructions for tone, formatting, and citation style. Built-in Web, Local, Chat, and Scholarly templates can be copied as a starting point.
 - **Personalization:** save location and About Me context and control whether each is sent for a message.
 - **Research Methodologies:** create one-at-a-time research playbooks for Web Search and Local Research. Built-in Comparative Analysis, Deep Dive/Literature Review, and Fact-Check/Verification templates can be copied.
-- **Retention:** configure regular-chat, scheduled-run, monitor check transcript, and private-session deletion controls. See [Privacy and data](./privacy-and-data.md).
+- **Retention:** configure regular-chat, scheduled-run, monitor check transcript, and private-session deletion controls. See [Privacy and data](./privacy-and-data.md) and [Monitors](./monitors.md).
 - **Skills:** create global or workspace-scoped instruction sets, enable or disable them, and mark them slash-only so the model cannot invoke them automatically.
 - **Voice:** choose local Neural Kokoro speech or the device's System voice, a voice, playback speed, Read or Narrate mode, and an optional narration model. Auto-read is controlled from the composer.
 
@@ -63,7 +63,7 @@ The audio route accepts bounded message content. If neural synthesis or playback
 
 ## Approvals, runs, and recovery
 
-Interactive runs can pause for user questions, code, workspace edits, skill edits, or MCP calls. History and the sidebar show running, awaiting-input, unread, errored, cancelled, and interrupted states. Reopening a chat restores pending approvals when the run is still resumable. A server restart can leave a run marked interrupted; submit a new turn after reviewing the message.
+Interactive runs can pause for user questions, code, workspace edits, skill edits, scheduled-task or monitor changes, or MCP calls. History and the sidebar show running, awaiting-input, unread, errored, cancelled, and interrupted states. Reopening a chat restores pending approvals when the run is still resumable. A server restart can leave a run marked interrupted; submit a new turn after reviewing the message.
 
 A workspace file or skill may change while an approval is open. YAAWC rejects the stale proposal and asks the agent or user to read the current content again. This protects newer edits but can require a second attempt.
 

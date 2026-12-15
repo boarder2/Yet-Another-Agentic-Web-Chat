@@ -9,7 +9,7 @@ Durable files are metadata rows (`workspace_files`) plus bytes under `WORKSPACE_
 
 ## Scopes
 
-Every façade call takes a `FileScope` (`src/lib/workspaces/types.ts`): `{ kind: 'workspace', id }` or `{ kind: 'chat', id }`. Chat-owned files are a monitor's storage, owned by its main chat. A row has exactly one of `workspaceId`/`chatId`; `createFile` writes it from the scope and `rowScope()` rejects anything else (SQLite has no CHECK constraint here — drizzle-kit push cannot diff one cleanly). Names are unique per owner. Every read and write filters by scope, so no call crosses scopes.
+Every façade call takes a `FileScope` (`src/lib/workspaces/types.ts`): `{ kind: 'workspace', id }` or `{ kind: 'chat', id }`. Chat-owned files are a monitor's storage, owned by its main chat (`yaawc-monitors`). A row has exactly one of `workspaceId`/`chatId`; `createFile` writes it from the scope and `rowScope()` rejects anything else (SQLite has no CHECK constraint here — drizzle-kit push cannot diff one cleanly). Names are unique per owner. Every read and write filters by scope, so no call crosses scopes.
 
 ## Storage and path invariants
 

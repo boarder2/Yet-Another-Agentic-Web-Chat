@@ -13,7 +13,7 @@ Composer-local `ComposerActionButton` owns compact-square/content-width utility-
 
 ```
 app/layout.tsx
-└── Sidebar — icon-rail navigation shell wrapping all pages
+└── Sidebar — icon-rail navigation shell wrapping all pages (the mobile bottom bar omits `railOnly` items, e.g. Monitors)
     └── Page content
         ├── NewChatWindow (home / new chat — wraps ChatWindow with reset-key logic)
         └── ChatWindow (src/components/ChatWindow.tsx — the orchestrator)
@@ -25,13 +25,14 @@ app/layout.tsx
                 │       ArtifactCard / ChartEnvelope / MonitorEnvelope / ThinkBox /
                 │       ChartWidget / CodeBlock
                 ├── TodoWidget · CodeExecution · UserQuestionPrompt · WorkspaceEditApproval ·
-                │   SkillEditApproval · McpToolApproval (transient, above input)
+                │   SkillEditApproval · ScheduleChangeApproval · MonitorChangeApproval ·
+                │   McpToolApproval (transient, above input)
                 └── MessageInput (composer: focus mode, attach, ModelConfigurator,
                     SystemPromptSelector, MethodologySelector, PersonalizationPicker)
                     — a monitor's check chat is read-only: `readOnlyNotice` replaces it
 ```
 
-A monitor's main chat reloads its messages when `useMonitor`'s activity key (revision, last check, last update) moves while no run is in flight, since checks post to it headlessly.
+A monitor's main chat reloads its messages when `useMonitor`'s activity key (revision, last check, last update) moves while no run is in flight, since checks post to it headlessly. Monitor UI lives in `src/components/Monitors/` and `src/app/monitors/` (`yaawc-monitors`).
 
 There is **no Navbar**; `Layout.tsx` is a thin content-width wrapper. Its `<main>` reserves the docked artifact panel's width from the `--artifact-inset` `:root` var, so viewport-fixed chat chrome (ChatActions cluster, composer bar) must shift off the same var. `WorkspaceShell` measures what's left and folds its sidebar to the collapsed rail while a panel is docked (presentation only — stored preference untouched).
 
@@ -52,7 +53,7 @@ Non-secret settings are DB-backed with a localStorage cache — the sync layer, 
 
 `MarkdownRenderer.tsx` uses the shared `FormulaMarkdown` wrapper around `markdown-to-jsx` with overrides. The formula layer resolves safe KaTeX only from visible Markdown text, while the renderer's widget, citation, legacy-tag, chart, think-block, and dangerous-tag overrides remain caller-owned. `CapabilityMarkdown` intentionally bypasses this shared formula layer and does not render formulas.
 
-- **Widget fences** — the `code` override dispatches known `yaawc:<kind>` fences (parsed by `src/lib/widgets/envelope.ts`) to typed components: `ToolCall`, `SubagentExecution`, `PanelColumns`, `ArtifactCard`, and writer-owned `ChartEnvelope`. Unknown/invalid `yaawc:*` fences fall back to `CodeBlock`.
+- **Widget fences** — the `code` override dispatches known `yaawc:<kind>` fences (parsed by `src/lib/widgets/envelope.ts`) to typed components: `ToolCall`, `SubagentExecution`, `PanelColumns`, `ArtifactCard`, `SteerMessage`, `MonitorEnvelope`, and writer-owned `ChartEnvelope`. Unknown/invalid `yaawc:*` fences fall back to `CodeBlock`.
 - **Legacy path (frozen, read-only)** — pre-migration `<ToolCall>`/`<SubagentExecution>`/`<PanelColumns>` tag markup still renders (base64-decoded attrs); historical chat and dashboard `<Chart>` placeholders still resolve through `ChartElement`. New chat model tags are stripped in streaming and nothing new writes legacy chat tags; agents use `show_chart`.
 - **`ArtifactMention`** — a user's `@[Title](artifact:<id>)` is ordinary markdown; the `a` override renders it as a chip (dimmed, inert if deleted). The workspace sidebar reaches the panel/composer via `ArtifactBridgeContext`.
 - **`ChartEnvelope`** — exact private canonical chart-id lookup from a writer-authored `yaawc:chart` placement; an unregistered or guessed id renders nothing. `ChartElement` is only the legacy historical-chat/dashboard `<Chart>` resolver.

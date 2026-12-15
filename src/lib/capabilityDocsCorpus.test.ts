@@ -44,6 +44,7 @@ const expectedGithubLinks: Record<string, readonly string[]> = {
   'configuration.md': [],
   'files-and-workspaces.md': [],
   'models-and-providers.md': [],
+  'monitors.md': [],
   'personalization-and-memory.md': [],
   'privacy-and-data.md': [],
   'updating.md': [],
@@ -273,6 +274,7 @@ describe('authoritative capability corpus', () => {
         /embedding/i,
         /search provider/i,
       ],
+      'monitors.md': [/check log/i, /proposal/i, /Retention/i],
       'personalization-and-memory.md': [
         /Personalization/i,
         /memory/i,

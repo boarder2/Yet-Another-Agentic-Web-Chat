@@ -13,6 +13,7 @@ The user-facing capability corpus is the source of truth for current behavior, p
 | Agent tools, deep research, skills, approvals, charts, and code           | [Agent capabilities](docs/capabilities/agent-capabilities.md)                   |
 | Artifacts, generated images, dashboards, and home widgets                 | [Artifacts and dashboards](docs/capabilities/artifacts-and-dashboards.md)       |
 | Workflows and scheduled tasks                                             | [Automation](docs/capabilities/automation.md)                                   |
+| Monitors that check a topic on a schedule and post what changes           | [Monitors](docs/capabilities/monitors.md)                                       |
 | Personalization and long-term memory                                      | [Personalization and memory](docs/capabilities/personalization-and-memory.md)   |
 | Chat, System, embedding, image, and search providers                      | [Models and providers](docs/capabilities/models-and-providers.md)               |
 | Storage, private sessions, retention, and external data sharing           | [Privacy and data](docs/capabilities/privacy-and-data.md)                       |

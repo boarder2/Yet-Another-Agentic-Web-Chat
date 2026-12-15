@@ -1,6 +1,6 @@
 # Automation
 
-Automations turn a reusable prompt into a manual workflow or a cron-based scheduled task. They are managed under `/automations` and from chat.
+Automations turn a reusable prompt into a manual workflow or a cron-based scheduled task. They are managed under `/automations` and from chat. To watch a topic over time and hear only about what changes, use a monitor instead: see [Monitors](./monitors.md).
 
 ## Build a workflow
 

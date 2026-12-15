@@ -40,6 +40,14 @@ export const CAPABILITY_DOCS_BROAD_ANSWER =
 export const CAPABILITY_DOCS_NO_MATCH_ANSWER =
   'I cannot verify that YAAWC capability from the current documentation.';
 
+/** Fixed answers of the monitor-check model variants. */
+export const MONITOR_UPDATE_ANSWER =
+  'Deterministic monitor update: something new happened.';
+export const MONITOR_SILENT_ANSWER = 'Nothing new since the last check.';
+/** The storage file `test-monitor-silent` creates, then edits on later checks. */
+export const MONITOR_STATE_FILE = 'state.md';
+const MONITOR_STATE_HEADING = '# Monitor state\n';
+
 /** Streamed by `test-steer` while its first step is held open. */
 export const STEER_WAIT_TEXT = 'Checking the documents. ';
 
@@ -268,6 +276,69 @@ class FakeChatModel extends BaseChatModel {
           },
         }),
       });
+      return;
+    }
+
+    // Monitor checks. `silent` lists storage, creates its state file (or
+    // edits it on a later check), then sets a silent outcome; `update` sets an
+    // update outcome; `change` calls change_monitor with the args scripted by a
+    // `SCRIPT:<cron>|<timezone>|<status>|<prompt>` line in the monitor prompt
+    // (empty fields omitted). Each answers after its last call.
+    if (this.modelName.includes('monitor-silent') && toolResultCount < 3) {
+      const stateExists = lastToolResultText(messages).includes(
+        `"name":"${MONITOR_STATE_FILE}"`,
+      );
+      yield toolResultCount === 0
+        ? lifecycleToolChunk('monitor_ls', {}, 'test-monitor-ls-1')
+        : toolResultCount === 1
+          ? stateExists
+            ? lifecycleToolChunk(
+                'monitor_edit',
+                {
+                  file: MONITOR_STATE_FILE,
+                  oldString: MONITOR_STATE_HEADING,
+                  newString: `${MONITOR_STATE_HEADING}checked\n`,
+                },
+                'test-monitor-edit-1',
+              )
+            : lifecycleToolChunk(
+                'monitor_create_file',
+                { file: MONITOR_STATE_FILE, content: MONITOR_STATE_HEADING },
+                'test-monitor-create-file-1',
+              )
+          : lifecycleToolChunk(
+              'set_check_outcome',
+              { outcome: 'silent', reason: 'Nothing new.' },
+              'test-monitor-outcome-1',
+            );
+      return;
+    }
+    if (this.modelName.includes('monitor-update') && !hasToolResult) {
+      yield lifecycleToolChunk(
+        'set_check_outcome',
+        { outcome: 'update', reason: 'Something new happened.' },
+        'test-monitor-outcome-1',
+      );
+      return;
+    }
+    const monitorScript = /SCRIPT:([^\n]*)/.exec(systemText(messages))?.[1];
+    if (
+      this.modelName.includes('monitor-change') &&
+      monitorScript !== undefined &&
+      !hasToolResult
+    ) {
+      const [cron, timezone, status, prompt] = monitorScript.split('|');
+      yield lifecycleToolChunk(
+        'change_monitor',
+        {
+          ...(cron?.trim() && { cron: cron.trim() }),
+          ...(timezone?.trim() && { timezone: timezone.trim() }),
+          ...(status?.trim() && { status: status.trim() }),
+          ...(prompt?.trim() && { prompt: prompt.trim() }),
+          reason: 'Scripted change.',
+        },
+        'test-monitor-change-1',
+      );
       return;
     }
 
@@ -549,7 +620,14 @@ class FakeChatModel extends BaseChatModel {
       answer = `${CHART_ANSWER_PREFIX} [1].\n\nDone.`;
     } else if (this.modelName.includes('image')) {
       answer = 'The deterministic image is ready.';
-    } else if (this.modelName.includes('artifact-read')) {
+    } else if (this.modelName.includes('monitor-update')) {
+      answer = MONITOR_UPDATE_ANSWER;
+    } else if (this.modelName.includes('monitor-silent')) {
+      answer = MONITOR_SILENT_ANSWER;
+    } else if (
+      this.modelName.includes('artifact-read') ||
+      this.modelName.includes('monitor-change')
+    ) {
       // Echo what read_artifact returned so specs can assert on the version
       // and content it resolved, or on its error text.
       answer = lastToolResultText(messages);
@@ -955,6 +1033,24 @@ export async function loadTestChatModels(): Promise<Record<string, ChatModel>> {
       displayName: 'Test (schedule create)',
       model: new FakeChatModel({
         modelName: 'test-schedule-create',
+      }) as unknown as BaseChatModel,
+    },
+    'test-monitor-silent': {
+      displayName: 'Test (monitor silent)',
+      model: new FakeChatModel({
+        modelName: 'test-monitor-silent',
+      }) as unknown as BaseChatModel,
+    },
+    'test-monitor-update': {
+      displayName: 'Test (monitor update)',
+      model: new FakeChatModel({
+        modelName: 'test-monitor-update',
+      }) as unknown as BaseChatModel,
+    },
+    'test-monitor-change': {
+      displayName: 'Test (monitor change)',
+      model: new FakeChatModel({
+        modelName: 'test-monitor-change',
       }) as unknown as BaseChatModel,
     },
     'test-artifact': {

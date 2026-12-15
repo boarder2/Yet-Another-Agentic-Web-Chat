@@ -88,6 +88,17 @@ interface ChatModelProvider {
 const SEND_LOCATION_KEY = 'personalization.sendLocationEnabled';
 const SEND_PROFILE_KEY = 'personalization.sendProfileEnabled';
 
+/**
+ * The assistant row a run writes: the first after its user message. Rows a
+ * writer inserts mid-run (a monitor's updates and notices) can follow it.
+ */
+function runAssistantIndex(messages: Message[], userMessageId: string) {
+  const userIdx = messages.findIndex((m) => m.messageId === userMessageId);
+  if (userIdx === -1)
+    return messages.findLastIndex((m) => m.role === 'assistant');
+  return messages.findIndex((m, i) => i > userIdx && m.role === 'assistant');
+}
+
 const checkConfig = async (
   setChatModelProvider: (provider: ChatModelProvider) => void,
   setIsConfigReady: (ready: boolean) => void,
@@ -247,12 +258,9 @@ const loadMessages = async (
     data.chat.activeRunMessageId &&
     data.chat.activeRunStatus !== 'awaiting_user'
   ) {
-    for (let i = finalMessages.length - 1; i >= 0; i--) {
-      if (finalMessages[i].role === 'assistant') {
-        finalMessages[i] = { ...finalMessages[i], runStatus: 'running' };
-        break;
-      }
-    }
+    const i = runAssistantIndex(finalMessages, data.chat.activeRunMessageId);
+    if (i !== -1)
+      finalMessages[i] = { ...finalMessages[i], runStatus: 'running' };
   }
   setMessages(finalMessages);
 
@@ -860,16 +868,10 @@ const ChatWindow = ({
   const reattachToActiveRun = () => {
     const runMsgId = activeRunMessageIdRef.current;
     if (!runMsgId) return;
-    let lastAssistantIdx = -1;
-    for (let i = streamStateRef.current.messages.length - 1; i >= 0; i--) {
-      if (streamStateRef.current.messages[i].role === 'assistant') {
-        lastAssistantIdx = i;
-        break;
-      }
-    }
-    if (lastAssistantIdx === -1) return;
+    const runIdx = runAssistantIndex(streamStateRef.current.messages, runMsgId);
+    if (runIdx === -1) return;
     const msgs = streamStateRef.current.messages.map((m, i) =>
-      i === lastAssistantIdx ? { ...m, runStatus: 'running' as const } : m,
+      i === runIdx ? { ...m, runStatus: 'running' as const } : m,
     );
     setMessages(msgs);
     attachToRun(runMsgId, msgs);

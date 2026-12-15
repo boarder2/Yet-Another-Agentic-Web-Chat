@@ -22,7 +22,7 @@ Tables: `mcpServers`, `mcpServerWorkspaces`, `mcpOauth`, `mcpOauthFlows`; `appro
 - `manager.ts` — module-scoped connection cache; `getToolDescriptorsForEnabledServers()` (stale-while-revalidate, parallel, 3s/server timeout, 100-tool cap); `getEnabledServerToolConfigs()` + `getServerWorkspaceScopes()` (fresh per turn); `callMcpTool()`, `testMcpServerConnection()`, `invalidateServer()`
 - `oauth.ts` — DB-backed provider classes; discovery/token fetch/401 re-fetch all handled by the SDK's `auth()`, no manual token plumbing
 - `workspaceScopes.ts` — `listScopedWorkspaceIds`/`setScopedWorkspaceIds` (transactional full-replace, so an invalid workspace id fails the whole update)
-- `toolFactory.ts` — `buildMcpLangchainTools({ workspaceId, … })`: applies `toolConfig` (skips disabled; auto-run skips `interrupt()`) and scope filtering; MCP JSON Schema passes straight to LangChain `tool()` (no Zod conversion); `buildToolForDescriptor(…)` reconstructs an already-approved tool on resume regardless of current scope (`_descriptorSnapshot` in the payload)
+- `toolFactory.ts` — `buildMcpLangchainTools({ workspaceId, autoRunOnly? })`: applies `toolConfig` (skips disabled; auto-run skips `interrupt()`) and scope filtering; `autoRunOnly` (monitor checks) injects only auto-run tools, and in any non-interactive session an approval-gated tool returns an unavailable result instead of interrupting; MCP JSON Schema passes straight to LangChain `tool()` (no Zod conversion); `buildToolForDescriptor(…)` reconstructs an already-approved tool on resume regardless of current scope (`_descriptorSnapshot` in the payload)
 
 Tool naming: `mcp__{serverSlug}__{toolName}` — the `mcp__` prefix is the correlation key in `handleToolStart`.
 

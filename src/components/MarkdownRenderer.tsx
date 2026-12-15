@@ -14,6 +14,7 @@ import { SubagentExecution } from './MessageActions/SubagentExecution';
 import { PanelColumns } from './MessageActions/PanelColumns';
 import ArtifactCard from './Artifacts/ArtifactCard';
 import SteerMessage from './SteerMessage';
+import MonitorEnvelope from './MonitorEnvelope';
 import ArtifactMention from './Artifacts/ArtifactMention';
 import { parseArtifactHref } from '@/lib/artifacts/mention';
 import ChartElement, { spaceChartTags } from './ChartElement';
@@ -249,7 +250,9 @@ const WidgetOrCodeBlock = ({
       return <ChartEnvelope chartId={parsed.payload.chartId} />;
     if (parsed.kind === 'steer')
       return <SteerMessage content={parsed.payload.content} />;
-    return <PanelColumns columns={parsed.payload.columns} />;
+    if (parsed.kind === 'panel')
+      return <PanelColumns columns={parsed.payload.columns} />;
+    return <MonitorEnvelope widget={parsed} />;
   }
   if (className) {
     // Fenced code block with language specifier

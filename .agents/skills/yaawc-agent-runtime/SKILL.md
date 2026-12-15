@@ -22,6 +22,8 @@ The durable boundary is the strict versioned `AgentRunConfig`. Its v2 snapshot c
 
 Dynamic top-level getters in `src/lib/tools/agents/index.ts` add interactive/system tools; do not build runtime lists from static subagent arrays. Preserve the invariant that capability docs appear exactly once in top-level getters.
 
+A run config with `monitor` (`{ id, mainChatId, mode: 'check' | 'interactive', checkId? }`) makes the turn a monitor's: `getToolsForFocusMode` appends `monitorTools(mode)` (monitor storage, `change_monitor`, and in checks `set_check_outcome`) and the prompt gains the monitor section; both rebuild from the snapshot on resume. Headless turns (schedules, monitor checks) share `src/lib/runs/headlessRun.ts`: `openHeadlessChat`/`closeHeadlessChat` set and clear the same active-run markers as live runs, `runHeadlessTurn` folds events, `persistHeadlessFailure` writes the failure answer.
+
 Focus gating lives in `SimplifiedAgent`: Chat uses core tools; Web Search selects web/all plus file search when applicable; Local Research uses local/file tools; unknown focus falls back to Web Search. Append enabled memory/extra tools at the documented boundary. Focus-selected private runs remove artifact tools, but custom/extra tool assembly occurs separately; apply private exclusions to the final list when changing this path. Firefox page-selection and explicit custom tool lists are special restricted paths.
 
 `AgentStreamDriver.buildConfig()` creates one Zod-validated `ToolContext` carrying models, IDs, signals, tracker/recorders, emitter, chart registry, and capability facts. LangGraph-specific values remain under `configurable`.

@@ -13,18 +13,8 @@
 
 import crypto from 'crypto';
 import db from '@/lib/db';
-import {
-  chats,
-  messages as messagesSchema,
-  schedules,
-  workflows,
-} from '@/lib/db/schema';
+import { schedules, workflows } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
-import { computeSanitizedContent } from '@/lib/db/sanitizedContent';
-import {
-  insertPartialAssistantRow,
-  updateAssistantRow,
-} from '@/lib/db/queries';
 import { resolveChatAndEmbedding } from '@/lib/providers/resolveModels';
 import {
   getPersonaInstructionsOnly,
@@ -33,7 +23,13 @@ import {
 import { resolveWorkflowRun } from '@/lib/workflows/resolveWorkflowRun';
 import { clockInZone } from '@/lib/clock';
 import { createAgentRunConfig } from '@/lib/search/agentRunConfig';
-import { runHeadlessTurn } from '@/lib/runs/headlessRun';
+import {
+  closeHeadlessChat,
+  openHeadlessChat,
+  persistHeadlessFailure,
+  runHeadlessTurn,
+  titleTimestamp,
+} from '@/lib/runs/headlessRun';
 
 type ScheduleRow = typeof schedules.$inferSelect;
 type WorkflowRow = typeof workflows.$inferSelect;
@@ -122,41 +118,18 @@ async function executeScheduleRun(
 
     const composedQuery = run.composedQuery;
 
-    // Insert chat row. Mark it in-progress with the same activeRunMessageId/
-    // activeRunStartedAt markers interactive runs use so the list can show
-    // "running" and the unread badge stays suppressed until the run finishes.
-    await db
-      .insert(chats)
-      .values({
+    await openHeadlessChat({
+      chat: {
         id: chatId,
-        title: `${schedule.label} — ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`,
-        createdAt: Date.now(),
+        title: `${schedule.label} — ${titleTimestamp()}`,
         focusMode: run.focusMode,
-        files: [],
         isPrivate: 0,
         scheduleId: schedule.id,
         lastRunViewed: 0,
-        activeRunMessageId: userMessageId,
-        activeRunStartedAt: Date.now(),
-      })
-      .execute();
-
-    await db
-      .insert(messagesSchema)
-      .values({
-        content: composedQuery,
-        sanitizedContent: computeSanitizedContent(composedQuery),
-        chatId,
-        messageId: userMessageId,
-        role: 'user',
-        metadata: JSON.stringify({ createdAt: new Date() }),
-      })
-      .execute();
-
-    // Image generation validates the durable assistant provenance before saving.
-    await insertPartialAssistantRow(aiMessageId, chatId, {
-      createdAt: new Date(),
-      runStatus: 'running',
+      },
+      query: composedQuery,
+      userMessageId,
+      aiMessageId,
     });
     assistantRowReady = true;
 
@@ -188,16 +161,10 @@ async function executeScheduleRun(
 
     // Mirror runHost's terminate: stamp the chat-level run state so the run
     // shows up as an ordinary unread run in History (headless, so never viewed).
-    await db
-      .update(chats)
-      .set({
-        activeRunMessageId: null,
-        activeRunStartedAt: null,
-        lastRunStatus: 'completed',
-        lastRunViewed: 0,
-      })
-      .where(eq(chats.id, chatId))
-      .execute();
+    await closeHeadlessChat(chatId, {
+      lastRunStatus: 'completed',
+      lastRunViewed: 0,
+    });
 
     await db
       .update(schedules)
@@ -217,40 +184,21 @@ async function executeScheduleRun(
       err instanceof Error ? err.message : 'Unknown error during scheduled run';
 
     try {
-      const failureContent = `**Scheduled run failed:** ${errorMsg}`;
-      if (assistantRowReady) {
-        await updateAssistantRow(aiMessageId, {
-          content: failureContent,
-          metadata: { createdAt: new Date() },
-        });
-      } else {
-        await db
-          .insert(messagesSchema)
-          .values({
-            content: failureContent,
-            sanitizedContent: computeSanitizedContent(failureContent),
-            chatId,
-            messageId: aiMessageId,
-            role: 'assistant',
-            metadata: JSON.stringify({ createdAt: new Date() }),
-          })
-          .execute();
-      }
+      await persistHeadlessFailure({
+        chatId,
+        aiMessageId,
+        assistantRowReady,
+        content: `**Scheduled run failed:** ${errorMsg}`,
+      });
     } catch {
       // Best-effort
     }
 
     try {
-      await db
-        .update(chats)
-        .set({
-          activeRunMessageId: null,
-          activeRunStartedAt: null,
-          lastRunStatus: 'errored',
-          lastRunViewed: 0,
-        })
-        .where(eq(chats.id, chatId))
-        .execute();
+      await closeHeadlessChat(chatId, {
+        lastRunStatus: 'errored',
+        lastRunViewed: 0,
+      });
     } catch {
       // Best-effort
     }

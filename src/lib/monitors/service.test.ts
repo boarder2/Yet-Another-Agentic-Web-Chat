@@ -33,6 +33,7 @@ beforeAll(async () => {
   vi.stubEnv('DATA_DIR', dataDir);
   vi.doMock('@/lib/db', () => ({ default: testDb, sqlite }));
   vi.doMock('@/lib/scheduledTasks/cronJobs', () => cronJobs);
+  vi.doMock('@/lib/monitors/runner', () => ({ runMonitorCheck: vi.fn() }));
   vi.doMock('@/lib/runs/runHub', () => ({
     getRunByChatId: () => undefined,
     evictByChatId: () => {},
@@ -57,6 +58,7 @@ afterAll(() => {
   rmSync(dataDir, { recursive: true, force: true });
   vi.doUnmock('@/lib/db');
   vi.doUnmock('@/lib/scheduledTasks/cronJobs');
+  vi.doUnmock('@/lib/monitors/runner');
   vi.doUnmock('@/lib/runs/runHub');
   vi.doUnmock('@/lib/runs/checkpointer');
   vi.doUnmock('@/lib/history/service');
@@ -414,13 +416,30 @@ describe('workspace deletion', () => {
       workspaceId: null,
       revision: 2,
     });
-    expect(
+    const activeChat = testDb
+      .select()
+      .from(schema.chats)
+      .where(eq(schema.chats.id, active.chatId))
+      .get();
+    expect(activeChat).toMatchObject({
+      workspaceId: null,
+      lastRunViewed: 0,
+    });
+    const notices = (chatId: string) =>
       testDb
         .select()
-        .from(schema.chats)
-        .where(eq(schema.chats.id, active.chatId))
-        .get()?.workspaceId,
-    ).toBeNull();
+        .from(schema.messages)
+        .where(eq(schema.messages.chatId, chatId))
+        .all();
+    expect(notices(active.chatId)).toEqual([
+      expect.objectContaining({
+        role: 'assistant',
+        content: expect.stringContaining(
+          `"change":{"from":{"status":"active"},"to":{"status":"paused"}},"reason":"workspace deleted"`,
+        ),
+      }),
+    ]);
+    expect(notices(paused.chatId)).toEqual([]);
   });
 });
 

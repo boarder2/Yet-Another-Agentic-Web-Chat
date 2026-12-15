@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { clockInZone } from '@/lib/clock';
+import { buildMonitorSection, type MonitorPromptState } from './monitor';
+
+const clock = clockInZone('America/New_York', new Date('2026-03-02T15:00:00Z'));
+const state: MonitorPromptState = {
+  title: 'Launch watch',
+  prompt: 'Watch the launch',
+  cronExpression: '0 9 * * *',
+  timezone: 'UTC',
+  lastCheckAt: new Date('2026-03-01T09:00:00Z'),
+  lastUpdateAt: null,
+  files: [
+    {
+      name: 'state.md',
+      size: 42,
+      updatedAt: new Date('2026-03-01T09:01:00Z'),
+    },
+  ],
+};
+
+describe('buildMonitorSection', () => {
+  it('renders the prompt, cadence, times in the run zone, and storage index', () => {
+    const section = buildMonitorSection(state, 'check', clock);
+
+    expect(section).toContain(
+      '<monitor_prompt>\nWatch the launch\n</monitor_prompt>',
+    );
+    expect(section).toContain('- Cadence: `0 9 * * *` (daily 09:00) in UTC');
+    expect(section).toContain('- Now: 2026-03-02T10:00:00-05:00');
+    expect(section).toContain('- Last check: 2026-03-01T04:00:00-05:00');
+    expect(section).toContain('- Last update posted: never');
+    expect(section).toContain(
+      '- `state.md` — 42 bytes, updated 2026-03-01T04:01:00-05:00',
+    );
+    expect(section).toContain('set_check_outcome');
+    expect(section).not.toContain('first check');
+  });
+
+  it('asks a first check for a baseline', () => {
+    const section = buildMonitorSection(
+      { ...state, lastCheckAt: null, files: [] },
+      'check',
+      clock,
+    );
+
+    expect(section).toContain('This is the first check');
+    expect(section).toContain('Empty.');
+  });
+
+  it('gives an interactive turn conversation guidance instead', () => {
+    const section = buildMonitorSection(state, 'interactive', clock);
+
+    expect(section).toContain('### This conversation');
+    expect(section).not.toContain('set_check_outcome');
+  });
+});

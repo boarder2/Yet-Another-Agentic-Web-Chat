@@ -9,7 +9,14 @@
 
 import { EventEmitter } from 'stream';
 import type { BaseMessage } from '@langchain/core/messages';
-import { updateAssistantRow } from '@/lib/db/queries';
+import { eq } from 'drizzle-orm';
+import db from '@/lib/db';
+import { chats, messages } from '@/lib/db/schema';
+import { computeSanitizedContent } from '@/lib/db/sanitizedContent';
+import {
+  insertPartialAssistantRow,
+  updateAssistantRow,
+} from '@/lib/db/queries';
 import {
   appendWidget,
   appendChartWidget,
@@ -20,6 +27,7 @@ import {
 import {
   SimplifiedAgent,
   type AgentDependencies,
+  type SearchAndAnswerCommand,
 } from '@/lib/search/simplifiedAgent';
 import { createTurnTracker } from '@/lib/tokens/tracker';
 import { onStreamEvent } from '@/lib/streaming/events';
@@ -41,6 +49,103 @@ export interface HeadlessAnswer {
   chartSpecs: Record<string, ChartSpec>;
   /** Names of the chat-owned files (monitor storage) the run changed. */
   filesChanged: string[];
+}
+
+type ChatInsert = typeof chats.$inferInsert;
+
+/** A run's start as it reads in a headless chat's title: `YYYY-MM-DD HH:MM` UTC. */
+export const titleTimestamp = (date = new Date()) =>
+  date.toISOString().slice(0, 16).replace('T', ' ');
+
+/**
+ * Create a headless run's chat with its user message and running assistant
+ * row. The chat carries the active-run markers interactive runs set, so lists
+ * show it running and the boot sweep clears them if the process dies mid-run.
+ */
+export async function openHeadlessChat({
+  chat,
+  query,
+  userMessageId,
+  aiMessageId,
+}: {
+  chat: Omit<ChatInsert, 'createdAt' | 'activeRunMessageId'>;
+  query: string;
+  userMessageId: string;
+  aiMessageId: string;
+}): Promise<void> {
+  await db
+    .insert(chats)
+    .values({
+      files: [],
+      ...chat,
+      createdAt: Date.now(),
+      activeRunMessageId: userMessageId,
+      activeRunStartedAt: Date.now(),
+    })
+    .execute();
+  await db
+    .insert(messages)
+    .values({
+      content: query,
+      sanitizedContent: computeSanitizedContent(query),
+      chatId: chat.id,
+      messageId: userMessageId,
+      role: 'user',
+      metadata: JSON.stringify({ createdAt: new Date() }),
+    })
+    .execute();
+  // Image generation validates the durable assistant provenance before saving.
+  await insertPartialAssistantRow(aiMessageId, chat.id, {
+    createdAt: new Date(),
+    runStatus: 'running',
+  });
+}
+
+/** Clear a headless chat's active-run markers, recording how the run ended. */
+export async function closeHeadlessChat(
+  chatId: string,
+  end: Pick<ChatInsert, 'lastRunStatus' | 'lastRunViewed'>,
+): Promise<void> {
+  await db
+    .update(chats)
+    .set({ activeRunMessageId: null, activeRunStartedAt: null, ...end })
+    .where(eq(chats.id, chatId))
+    .execute();
+}
+
+/**
+ * Persist a failed headless run's answer onto its assistant row, or as a new
+ * row when the run failed before `openHeadlessChat` created it.
+ */
+export async function persistHeadlessFailure({
+  chatId,
+  aiMessageId,
+  assistantRowReady,
+  content,
+}: {
+  chatId: string;
+  aiMessageId: string;
+  assistantRowReady: boolean;
+  content: string;
+}): Promise<void> {
+  if (assistantRowReady) {
+    await updateAssistantRow(aiMessageId, {
+      content,
+      metadata: { createdAt: new Date() },
+    });
+    return;
+  }
+  await db
+    .insert(messages)
+    .values({
+      content,
+      sanitizedContent: computeSanitizedContent(content),
+      chatId,
+      messageId: aiMessageId,
+      role: 'assistant',
+      metadata: JSON.stringify({ createdAt: new Date() }),
+    })
+    .execute();
 }
 
 /** Assistant-row metadata for a folded answer, as a live run would persist. */
@@ -71,11 +176,13 @@ export async function runHeadlessTurn({
   run,
   query,
   history = [],
+  extraTools,
 }: {
   dependencies: Pick<AgentDependencies, 'chatLlm' | 'systemLlm' | 'embeddings'>;
   run: AgentRunConfig;
   query: string;
   history?: BaseMessage[];
+  extraTools?: SearchAndAnswerCommand['extraTools'];
 }): Promise<HeadlessAnswer> {
   const { aiMessageId } = run;
   if (!aiMessageId) {
@@ -163,7 +270,11 @@ export async function runHeadlessTurn({
       }
     });
 
-    agent.searchAndAnswer({ query, history });
+    agent.searchAndAnswer({
+      query,
+      history,
+      ...(extraTools?.length && { extraTools }),
+    });
   });
 
   const answer: HeadlessAnswer = {

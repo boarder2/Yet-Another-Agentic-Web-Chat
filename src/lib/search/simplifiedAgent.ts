@@ -17,6 +17,9 @@ import {
   yaawcDocsTool,
 } from '@/lib/tools/agents';
 import { ARTIFACT_TOOL_NAMES } from '@/lib/tools/agents/artifactTools';
+import { monitorTools } from '@/lib/tools/agents/monitorTools';
+import { buildMonitorSection } from '@/lib/prompts/simplifiedAgent/monitor';
+import { getMonitorPromptState } from '@/lib/monitors/service';
 import { getLanggraphCheckpointer } from '@/lib/runs/checkpointer';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { BaseMessage, HumanMessage } from '@langchain/core/messages';
@@ -46,7 +49,10 @@ import { getResolvedSearchCapabilities } from '@/lib/search/providers';
 import type { CapabilityRuntimeFacts } from '@/lib/capabilities/availability';
 import { TurnChartRegistry } from '@/lib/chart/turnChartRegistry';
 import { toolContextSchema } from '@/lib/tools/toolContext';
-import type { AgentRunConfig } from '@/lib/search/agentRunConfig';
+import type {
+  AgentMonitorConfig,
+  AgentRunConfig,
+} from '@/lib/search/agentRunConfig';
 import { ChartMentionTracker } from '@/lib/chart/handleMentions';
 import {
   AgentStreamDriver,
@@ -293,6 +299,7 @@ export class SimplifiedAgent {
       systemRecorder: this.systemRecorder,
       chartRegistry: this.chartRegistry,
       capabilityFacts: () => this.getCapabilityFacts(focusMode, fileIds),
+      monitor: this.runConfig.monitor,
       signal: this.signal,
       threadId: this.threadId,
       resolvedSkills: this.resolvedSkills,
@@ -442,6 +449,9 @@ export class SimplifiedAgent {
       tools = [...tools, ...memoryTools];
     }
 
+    const { monitor } = this.runConfig;
+    if (monitor) tools = [...tools, ...monitorTools(monitor.mode)];
+
     // Artifacts are durable DB rows, which a private chat must never leave
     // behind — so the tools are withheld rather than failing at call time.
     if (this.isPrivate) {
@@ -552,6 +562,10 @@ export class SimplifiedAgent {
       basePrompt += this.workspaceSuffix;
     }
 
+    if (this.runConfig.monitor) {
+      basePrompt += this.monitorSection(this.runConfig.monitor);
+    }
+
     // The ids in tool results age out of context; this keeps the documents the
     // chat created or the user mentioned addressable in later turns.
     if (artifactsEnabled && this.chatId) {
@@ -580,6 +594,23 @@ export class SimplifiedAgent {
     basePrompt += '\n\n' + capabilityDocsGuidance;
 
     return basePrompt;
+  }
+
+  private monitorSection(monitor: AgentMonitorConfig): string {
+    try {
+      return (
+        '\n\n' +
+        buildMonitorSection(
+          getMonitorPromptState(monitor.id),
+          monitor.mode,
+          this.runConfig.clock,
+        )
+      );
+    } catch (err) {
+      // A monitor deleted mid-turn leaves nothing to describe.
+      console.warn('SimplifiedAgent: monitor section unavailable:', err);
+      return '';
+    }
   }
 
   /**

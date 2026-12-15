@@ -29,6 +29,7 @@ import {
   BookOpen,
   Plug,
   CalendarClock,
+  type LucideIcon,
 } from 'lucide-react';
 import { CodeBlock } from '../CodeBlock';
 import { Card } from '@/components/ui/Card';
@@ -89,6 +90,62 @@ const ArgChip = ({
 
   return <span className={className}>{children}</span>;
 };
+
+/** The file-tool families (`workspace_*`, `monitor_*`) share one rendering per operation. */
+const FILE_TOOLS: Record<
+  string,
+  { icon: LucideIcon; label: Record<'workspace' | 'monitor', string> }
+> = {
+  ls: {
+    icon: FolderOpen,
+    label: {
+      workspace: 'Listing workspace files',
+      monitor: 'Listing monitor storage',
+    },
+  },
+  grep: {
+    icon: FolderSearch,
+    label: {
+      workspace: 'Searching workspace',
+      monitor: 'Searching monitor storage',
+    },
+  },
+  read: {
+    icon: FileCode,
+    label: {
+      workspace: 'Reading workspace file',
+      monitor: 'Reading monitor file',
+    },
+  },
+  edit: {
+    icon: FilePen,
+    label: {
+      workspace: 'Editing workspace file',
+      monitor: 'Editing monitor file',
+    },
+  },
+  create_file: {
+    icon: FilePlus,
+    label: {
+      workspace: 'Creating workspace file',
+      monitor: 'Creating monitor file',
+    },
+  },
+  delete_file: {
+    icon: Trash2,
+    label: {
+      workspace: 'Deleting workspace file',
+      monitor: 'Deleting monitor file',
+    },
+  },
+};
+
+function fileToolOf(type: string | undefined) {
+  const match = /^(workspace|monitor)_(\w+)$/.exec(type ?? '');
+  return match && match[2] in FILE_TOOLS
+    ? { family: match[1] as 'workspace' | 'monitor', op: match[2] }
+    : null;
+}
 
 type ToolCallSectionProps = {
   children: React.ReactNode;
@@ -223,6 +280,11 @@ export const ToolCall = ({
     if (toolType?.startsWith('mcp__')) {
       return <Plug size={16} className="text-accent" />;
     }
+    const fileTool = fileToolOf(toolType);
+    if (fileTool) {
+      const Icon = FILE_TOOLS[fileTool.op].icon;
+      return <Icon size={16} className="text-accent" />;
+    }
     switch (toolType) {
       case 'search':
       case 'web_search':
@@ -257,16 +319,6 @@ export const ToolCall = ({
         return <Terminal size={16} className="text-accent" />;
       case 'ask_user':
         return <HelpCircle size={16} className="text-accent" />;
-      case 'workspace_ls':
-        return <FolderOpen size={16} className="text-accent" />;
-      case 'workspace_grep':
-        return <FolderSearch size={16} className="text-accent" />;
-      case 'workspace_read':
-        return <FileCode size={16} className="text-accent" />;
-      case 'workspace_edit':
-        return <FilePen size={16} className="text-accent" />;
-      case 'workspace_create_file':
-        return <FilePlus size={16} className="text-accent" />;
       case 'chat_history_search':
         return <History size={16} className="text-accent" />;
       case 'get_message':
@@ -523,50 +575,15 @@ export const ToolCall = ({
       );
     }
 
-    if (type === 'workspace_ls') {
+    const fileTool = fileToolOf(type);
+    if (fileTool) {
       return (
         <>
-          <span className="mr-2">{getIcon(type)}</span>
-          <span>Listing workspace files</span>
-        </>
-      );
-    }
-
-    if (type === 'workspace_grep') {
-      return (
-        <>
-          <span className="mr-2">{getIcon(type)}</span>
-          <span>Searching workspace{query ? ':' : ''}</span>
-          {query && <ArgChip wide>{decodeHtmlEntities(query)}</ArgChip>}
-        </>
-      );
-    }
-
-    if (type === 'workspace_read') {
-      return (
-        <>
-          <span className="mr-2">{getIcon(type)}</span>
-          <span>Reading workspace file{query ? ':' : ''}</span>
-          {query && <ArgChip wide>{decodeHtmlEntities(query)}</ArgChip>}
-        </>
-      );
-    }
-
-    if (type === 'workspace_edit') {
-      return (
-        <>
-          <span className="mr-2">{getIcon(type)}</span>
-          <span>Editing workspace file{query ? ':' : ''}</span>
-          {query && <ArgChip wide>{decodeHtmlEntities(query)}</ArgChip>}
-        </>
-      );
-    }
-
-    if (type === 'workspace_create_file') {
-      return (
-        <>
-          <span className="mr-2">{getIcon(type)}</span>
-          <span>Creating workspace file{query ? ':' : ''}</span>
+          <span className="mr-2">{getIcon(type!)}</span>
+          <span>
+            {FILE_TOOLS[fileTool.op].label[fileTool.family]}
+            {query ? ':' : ''}
+          </span>
           {query && <ArgChip wide>{decodeHtmlEntities(query)}</ArgChip>}
         </>
       );

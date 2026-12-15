@@ -25,12 +25,15 @@ import {
 
 export interface McpToolFactoryOpts {
   workspaceId?: string | null;
+  /** Only the tools set to run without approval — for headless runs, which
+   *  cannot ask (monitor checks). */
+  autoRunOnly?: boolean;
 }
 
 /**
  * Build LangChain DynamicStructuredTools for all enabled MCP servers.
- * MCP tools are approval-gated via interrupt(). Non-interactive sessions
- * (panel executors, subagents) get a stub that always returns an error message.
+ * MCP tools are approval-gated via interrupt(). In a non-interactive session
+ * an approval-gated tool returns an error message instead of asking.
  *
  * Runtime infrastructure (emitter, interactiveSession, messageId, retrieval
  * signal) is read from the tool's `ToolContext` at call time — same as local
@@ -53,7 +56,7 @@ export async function buildMcpLangchainTools(
       descriptor.toolName,
     );
     // Disabled tools are never injected — the model never sees them.
-    if (!enabled) continue;
+    if (!enabled || (opts.autoRunOnly && requiresApproval)) continue;
     if (
       !isServerVisibleForChat(
         scopes.get(descriptor.serverId),
@@ -103,10 +106,10 @@ export function buildToolForDescriptor(
           },
         });
 
-      // Non-interactive (panel executors, subagents): MCP tools not available
-      if (!context.interactiveSession) {
+      // Nobody can approve outside an interactive session.
+      if (requiresApproval && !context.interactiveSession) {
         return makeMsg(
-          'MCP tools require an interactive session and cannot be used here.',
+          'MCP tools that need approval require an interactive session and cannot be used here.',
         );
       }
 

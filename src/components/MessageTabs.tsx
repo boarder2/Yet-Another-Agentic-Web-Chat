@@ -31,12 +31,13 @@ type PanelType = 'sources' | 'images' | 'videos';
 
 interface SearchTabsProps {
   chatHistory: Message[];
-  query: string;
+  /** The prompt this answers; absent for a writer-authored message. */
+  query?: string;
   messageId: string;
   message: Message;
   isLast: boolean;
   loading: boolean;
-  rewrite: (messageId: string) => void;
+  rewrite?: (messageId: string) => void;
   sendMessage: (
     message: string,
     options?: {
@@ -245,7 +246,9 @@ const MessageTabs = ({
           {loading && isLast ? null : (
             <div className="flex flex-row items-center justify-between w-full px-4 py-4">
               <div className="flex flex-row items-center space-x-1">
-                <Rewrite rewrite={rewrite} messageId={message.messageId} />
+                {rewrite && (
+                  <Rewrite rewrite={rewrite} messageId={message.messageId} />
+                )}
                 {(message.modelStats || message.modelConfig) && (
                   <ModelInfoButton
                     modelStats={message.modelStats ?? null}
@@ -264,7 +267,7 @@ const MessageTabs = ({
                     <span className="text-xs">{message.sources!.length}</span>
                   </button>
                 )}
-                {imagesAvailable && (
+                {imagesAvailable && query !== undefined && (
                   <button
                     type="button"
                     onClick={() => togglePanel('images')}
@@ -278,7 +281,7 @@ const MessageTabs = ({
                     )}
                   </button>
                 )}
-                {videosAvailable && (
+                {videosAvailable && query !== undefined && (
                   <button
                     type="button"
                     onClick={() => togglePanel('videos')}
@@ -338,7 +341,7 @@ const MessageTabs = ({
             </div>
           )}
 
-          {imagesOpenedOnce && (
+          {imagesOpenedOnce && query !== undefined && (
             <div
               className={cn(
                 'px-3 pb-3 animate-fadeIn',
@@ -355,7 +358,7 @@ const MessageTabs = ({
             </div>
           )}
 
-          {videosOpenedOnce && (
+          {videosOpenedOnce && query !== undefined && (
             <div
               className={cn(
                 'px-3 pb-3 animate-fadeIn',

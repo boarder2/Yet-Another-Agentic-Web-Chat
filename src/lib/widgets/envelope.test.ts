@@ -183,6 +183,15 @@ describe('parseWidgetFence', () => {
       JSON.stringify(toolCall()),
     );
     expect(parsed).toEqual({ kind: 'tool_call', payload: toolCall() });
+    expect(
+      parseWidgetFence(
+        'yaawc:monitor_proposal',
+        '{"id":"p1","monitorId":"m1"}',
+      ),
+    ).toEqual({
+      kind: 'monitor_proposal',
+      payload: { id: 'p1', monitorId: 'm1' },
+    });
   });
 
   it('returns null for an unknown yaawc: suffix', () => {

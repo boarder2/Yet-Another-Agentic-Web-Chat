@@ -47,6 +47,21 @@ const legacyAgentPanelConfigSchema = z
 
 export type AgentPanelConfig = z.infer<typeof agentPanelConfigSchema>;
 
+/**
+ * A turn that belongs to a monitor: a headless check (`checkId` set) or an
+ * interactive turn in its main chat. Adds the monitor prompt section and tools.
+ */
+export const agentMonitorConfigSchema = z
+  .object({
+    id: z.string().min(1),
+    mainChatId: z.string().min(1),
+    mode: z.enum(['check', 'interactive']),
+    checkId: z.string().min(1).optional(),
+  })
+  .strict();
+
+export type AgentMonitorConfig = z.infer<typeof agentMonitorConfigSchema>;
+
 const runConfigFields = {
   focusMode: z.string().min(1),
   fileIds: z.array(z.string().min(1)),
@@ -65,6 +80,7 @@ const runConfigFields = {
   // Pinned at turn start so resume and child runs tell the LLM the same date.
   // Snapshots persisted before the field existed resume on the server clock.
   clock: runClockSchema.default(() => localClock()),
+  monitor: agentMonitorConfigSchema.optional(),
 };
 
 const agentRunConfigBaseSchema = z

@@ -12,8 +12,9 @@ import {
   monitorProposals,
   monitorRevisions,
   monitors,
+  workspaceFiles,
 } from '@/lib/db/schema';
-import { and, desc, eq, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, lt } from 'drizzle-orm';
 import { deleteChatWithOrphanCleanup } from '@/lib/retention/deleteChat';
 import type { ModelRef } from '@/lib/providers/resolveModels';
 import {
@@ -294,6 +295,38 @@ export function getMonitor(monitorId: string): Monitor {
     .get();
   if (!monitor) throw new MonitorNotFoundError();
   return monitor;
+}
+
+/** A monitor's settings and check times with its storage index, for its prompt section. */
+export function getMonitorPromptState(monitorId: string) {
+  const monitor = getMonitor(monitorId);
+  const files = db
+    .select({
+      name: workspaceFiles.name,
+      size: workspaceFiles.size,
+      updatedAt: workspaceFiles.updatedAt,
+    })
+    .from(workspaceFiles)
+    .where(eq(workspaceFiles.chatId, monitor.chatId))
+    .orderBy(asc(workspaceFiles.name))
+    .all();
+  return { ...monitor, files };
+}
+
+/** Record a change a check wanted but may not apply, for the user to resolve. */
+export function createProposal(
+  monitor: Monitor,
+  proposal: { checkId: string; changes: MonitorChanges; reason: string },
+) {
+  return db
+    .insert(monitorProposals)
+    .values({
+      ...proposal,
+      monitorId: monitor.id,
+      baseRevision: monitor.revision,
+    })
+    .returning()
+    .get();
 }
 
 /** Delete a monitor with everything it owns: revisions, proposals, checks,

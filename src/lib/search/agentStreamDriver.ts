@@ -22,6 +22,7 @@ import {
 import type { Skill } from '@/lib/skills/types';
 import { toolContextSchema, type ToolContext } from '@/lib/tools/toolContext';
 import type { RunClock } from '@/lib/clock';
+import type { AgentMonitorConfig } from '@/lib/search/agentRunConfig';
 import { TurnChartRegistry } from '@/lib/chart/turnChartRegistry';
 import { describeCronExpression } from '@/lib/scheduledTasks/validation';
 import type { Recorder, TokenTracker } from '@/lib/tokens/tracker';
@@ -78,6 +79,7 @@ export interface AgentStreamToolContextOptions {
   systemRecorder: Recorder;
   chartRegistry: TurnChartRegistry;
   capabilityFacts?: () => CapabilityRuntimeFacts;
+  monitor?: AgentMonitorConfig;
 }
 
 /** Build the one validated ToolContext used by every stream in a run. */
@@ -106,6 +108,7 @@ export function buildAgentToolContext(
     systemRecorder: options.systemRecorder,
     chartRegistry: options.chartRegistry,
     capabilityFacts: options.capabilityFacts,
+    monitor: options.monitor,
   };
   return toolContextSchema.parse(context);
 }
@@ -564,6 +567,7 @@ export class AgentStreamDriver {
       systemRecorder: this.options.systemRecorder,
       chartRegistry: this.options.chartRegistry,
       capabilityFacts: this.options.capabilityFacts,
+      monitor: this.options.monitor,
     });
 
     return {
@@ -1009,18 +1013,18 @@ export class AgentStreamDriver {
         .join(', ')
         .slice(0, TOOL_ARG_MAX_LENGTH);
     }
-    if (toolName === 'workspace_read' && typeof input.file === 'string') {
-      attrs.query = input.file.slice(0, TOOL_ARG_MAX_LENGTH);
-    }
-    if (toolName === 'workspace_grep' && typeof input.pattern === 'string') {
+    const [, filePrefix, fileOp] =
+      /^(workspace|monitor)_(read|grep|edit|create_file|delete_file)$/.exec(
+        toolName,
+      ) ?? [];
+    if (fileOp === 'grep' && typeof input.pattern === 'string') {
       attrs.query = input.pattern.slice(0, TOOL_ARG_MAX_LENGTH);
-    }
-    if (
-      (toolName === 'workspace_edit' || toolName === 'workspace_create_file') &&
-      typeof input.file === 'string'
-    ) {
+    } else if (fileOp && typeof input.file === 'string') {
       attrs.query = input.file.slice(0, TOOL_ARG_MAX_LENGTH);
-      pushQuestionCallbackRunId(input.file, runId);
+      // Only workspace writes can pause for approval.
+      if (filePrefix === 'workspace' && fileOp !== 'read') {
+        pushQuestionCallbackRunId(input.file, runId);
+      }
     }
     if (toolName === 'edit_skill' && typeof input.name === 'string') {
       pushQuestionCallbackRunId(input.name, runId);

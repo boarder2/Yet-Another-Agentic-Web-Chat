@@ -139,6 +139,13 @@ const MessageBox = ({
     .slice(0, messageIndex)
     .some((msg) => msg.role === 'user');
 
+  // A writer-authored answer (a monitor's update or notice) has no prompt of
+  // its own to regenerate from or search media for.
+  const prompt =
+    history[messageIndex - 1]?.role === 'user'
+      ? history[messageIndex - 1]
+      : undefined;
+
   // Cancel editing
   const cancelEditMessage = () => {
     setIsEditing(false);
@@ -257,13 +264,16 @@ const MessageBox = ({
 
       {message.role === 'assistant' && (
         <MessageTabs
-          query={history[messageIndex - 1].content}
-          chatHistory={history.slice(0, messageIndex - 1)}
+          query={prompt?.content}
+          chatHistory={history.slice(
+            0,
+            prompt ? messageIndex - 1 : messageIndex,
+          )}
           messageId={message.messageId}
           message={message}
           isLast={isLast}
           loading={loading}
-          rewrite={rewrite}
+          rewrite={prompt && rewrite}
           sendMessage={sendMessage}
           onThinkBoxToggle={onThinkBoxToggle}
           gatheringSources={gatheringSources}

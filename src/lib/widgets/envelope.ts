@@ -17,7 +17,15 @@
  */
 
 export type WidgetKind =
-  'tool_call' | 'subagent' | 'panel' | 'artifact' | 'chart' | 'steer';
+  | 'tool_call'
+  | 'subagent'
+  | 'panel'
+  | 'artifact'
+  | 'chart'
+  | 'steer'
+  | 'monitor_check'
+  | 'monitor_notice'
+  | 'monitor_proposal';
 
 const WIDGET_KINDS: ReadonlySet<string> = new Set([
   'tool_call',
@@ -26,6 +34,9 @@ const WIDGET_KINDS: ReadonlySet<string> = new Set([
   'artifact',
   'chart',
   'steer',
+  'monitor_check',
+  'monitor_notice',
+  'monitor_proposal',
 ]);
 
 /** Former `<ToolCall>` attributes as plain JSON fields (base64 dropped). */
@@ -108,13 +119,46 @@ export interface SteerPayload {
   content: string;
 }
 
+/** Links a monitor update to the check that produced it. `id` is the check id. */
+export interface MonitorCheckPayload {
+  id: string;
+  checkChatId: string;
+}
+
+/** The revision-tracked monitor settings a change touched. */
+export interface MonitorSettingsPatch {
+  prompt?: string;
+  cronExpression?: string;
+  timezone?: string;
+  status?: string;
+}
+
+/** A monitor change the agent applied itself. `id` is `<monitorId>:<revision>`. */
+export interface MonitorNoticePayload {
+  id: string;
+  monitorId: string;
+  revision: number;
+  change: { from: MonitorSettingsPatch; to: MonitorSettingsPatch };
+  reason: string;
+  checkId?: string;
+}
+
+/** A monitor change awaiting the user. `id` is the proposal id. */
+export interface MonitorProposalPayload {
+  id: string;
+  monitorId: string;
+}
+
 export type WidgetPayload =
   | ToolCallPayload
   | SubagentPayload
   | PanelPayload
   | ArtifactPayload
   | ChartPayload
-  | SteerPayload;
+  | SteerPayload
+  | MonitorCheckPayload
+  | MonitorNoticePayload
+  | MonitorProposalPayload;
 
 export type ParsedWidget =
   | { kind: 'tool_call'; payload: ToolCallPayload }
@@ -122,7 +166,10 @@ export type ParsedWidget =
   | { kind: 'panel'; payload: PanelPayload }
   | { kind: 'artifact'; payload: ArtifactPayload }
   | { kind: 'chart'; payload: ChartPayload }
-  | { kind: 'steer'; payload: SteerPayload };
+  | { kind: 'steer'; payload: SteerPayload }
+  | { kind: 'monitor_check'; payload: MonitorCheckPayload }
+  | { kind: 'monitor_notice'; payload: MonitorNoticePayload }
+  | { kind: 'monitor_proposal'; payload: MonitorProposalPayload };
 
 type WithId = { id: string };
 
@@ -484,9 +531,10 @@ export function upsertArtifactWidget(
     : appendWidget<ArtifactPayload>(content, 'artifact', payload);
 }
 
-/** Remove all `yaawc:*` widget fences from `content` (LLM context, clipboard). */
-export function stripWidgets(content: string): string {
-  return content.replace(new RegExp(WIDGET_FENCE + '\\n?', 'g'), '');
+/** Remove `yaawc:*` widget fences — all, or one kind — from `content`. */
+export function stripWidgets(content: string, kind?: WidgetKind): string {
+  const fence = kind ? '```yaawc:' + kind + '\\n[^\\n]*\\n```' : WIDGET_FENCE;
+  return content.replace(new RegExp(fence + '\\n?', 'g'), '');
 }
 
 /**

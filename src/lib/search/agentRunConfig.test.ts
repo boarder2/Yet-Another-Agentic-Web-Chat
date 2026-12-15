@@ -167,6 +167,26 @@ describe('agent run config codec', () => {
     );
   });
 
+  it('round-trips an optional monitor context and rejects a malformed one', () => {
+    const monitor = {
+      id: 'monitor-1',
+      mainChatId: 'chat-main',
+      mode: 'check',
+      checkId: 'check-1',
+    } as const;
+    const config = createAgentRunConfig({ ...validInput(), monitor });
+
+    expect(
+      decodeAgentRunConfig(JSON.parse(JSON.stringify(config))).monitor,
+    ).toEqual(monitor);
+    expect(validConfig()).not.toHaveProperty('monitor');
+    expect(() =>
+      decodeAgentRunConfig(
+        snapshotWith({ monitor: { ...monitor, mode: 'panel' } }),
+      ),
+    ).toThrow(AgentRunConfigError);
+  });
+
   it('uses the chat reference for both audited roles when system is omitted', () => {
     const config = createAgentRunConfig({
       ...validInput(),

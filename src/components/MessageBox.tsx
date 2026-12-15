@@ -59,6 +59,7 @@ const MessageBox = ({
   isPrivateSession,
   searchCapabilities,
   skillNames,
+  readOnly = false,
 }: {
   message: Message;
   messageIndex: number;
@@ -117,6 +118,8 @@ const MessageBox = ({
     autocomplete: boolean;
   };
   skillNames?: Set<string>;
+  /** A transcript to read, not continue: no edit, delete, or regenerate. */
+  readOnly?: boolean;
 }) => {
   // Local state for editing functionality
   const [isEditing, setIsEditing] = useState(false);
@@ -135,9 +138,9 @@ const MessageBox = ({
 
   // The opening message has nothing to truncate — the conversation itself is
   // deleted from the chat header.
-  const canDelete = history
-    .slice(0, messageIndex)
-    .some((msg) => msg.role === 'user');
+  const canDelete =
+    !readOnly &&
+    history.slice(0, messageIndex).some((msg) => msg.role === 'user');
 
   // A writer-authored answer (a monitor's update or notice) has no prompt of
   // its own to regenerate from or search media for.
@@ -185,12 +188,14 @@ const MessageBox = ({
             <div className="ml-[15%]">
               <div className="relative bg-surface-2 rounded-floating px-4 py-3 border-b-2 border-accent overflow-hidden">
                 <div className="absolute right-2 top-2 z-10 flex items-center gap-0.5">
-                  <IconButton
-                    icon={Pencil}
-                    label="Edit message"
-                    onClick={startEditMessage}
-                    disabled={loading}
-                  />
+                  {!readOnly && (
+                    <IconButton
+                      icon={Pencil}
+                      label="Edit message"
+                      onClick={startEditMessage}
+                      disabled={loading}
+                    />
+                  )}
                   {canDelete && (
                     <DeleteMessage
                       chatId={message.chatId}
@@ -271,9 +276,9 @@ const MessageBox = ({
           )}
           messageId={message.messageId}
           message={message}
-          isLast={isLast}
+          isLast={isLast && !readOnly}
           loading={loading}
-          rewrite={prompt && rewrite}
+          rewrite={readOnly ? undefined : prompt && rewrite}
           sendMessage={sendMessage}
           onThinkBoxToggle={onThinkBoxToggle}
           gatheringSources={gatheringSources}

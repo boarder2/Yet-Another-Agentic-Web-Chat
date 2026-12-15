@@ -14,7 +14,7 @@ import { SubagentExecution } from './MessageActions/SubagentExecution';
 import { PanelColumns } from './MessageActions/PanelColumns';
 import ArtifactCard from './Artifacts/ArtifactCard';
 import SteerMessage from './SteerMessage';
-import MonitorEnvelope from './MonitorEnvelope';
+import MonitorEnvelope from './Monitors/MonitorEnvelope';
 import ArtifactMention from './Artifacts/ArtifactMention';
 import { parseArtifactHref } from '@/lib/artifacts/mention';
 import ChartElement, { spaceChartTags } from './ChartElement';

@@ -413,14 +413,14 @@ describe('monitor views', () => {
         unread: true,
         running: false,
         workspace: null,
-        cadence: '0 * * * *',
+        cadence: 'hourly at :00',
       },
       {
         id: read.id,
         unread: false,
         running: true,
         workspace: { id: workspace.id, name: 'Research' },
-        cadence: '0 * * * *',
+        cadence: 'hourly at :00',
       },
     ]);
     expect(() => service.getMonitorView('missing')).toThrow(
@@ -472,7 +472,7 @@ describe('monitor views', () => {
         from: { cronExpression: '0 * * * *' },
         to: { cronExpression: '*/30 * * * *' },
       },
-      cadence: { from: '0 * * * *', to: '*/30 * * * *' },
+      cadence: { from: 'hourly at :00', to: '*/30 * * * *' },
       currentRevision: 2,
     });
     expect(() => service.getProposalView('other', id)).toThrow(

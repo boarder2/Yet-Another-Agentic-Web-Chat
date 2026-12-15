@@ -256,10 +256,7 @@ async function executeCheck(
         appendWidget(
           stripWidgets(answer.content, 'tool_call'),
           'monitor_check',
-          {
-            id: checkId,
-            checkChatId: chatId,
-          },
+          { id: checkId, monitorId: monitor.id, checkChatId: chatId },
         ),
         headlessAnswerMetadata(answer, run),
       );

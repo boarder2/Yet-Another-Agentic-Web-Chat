@@ -57,6 +57,9 @@ import { ChartSpec, ChartSpecSchema } from '@/lib/chart/chartSpec';
 import ChatActions from './ChatActions';
 import Chat from './Chat';
 import EmptyChat from './EmptyChat';
+import MonitorChatBar from './Monitors/MonitorChatBar';
+import CheckTranscriptBanner from './Monitors/CheckTranscriptBanner';
+import { WORKSPACE_HEADER_HEIGHT } from './Workspaces/WorkspaceChatHeader';
 import crypto from 'crypto';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
@@ -66,10 +69,12 @@ import { DEFAULT_TAB_TITLE } from '@/lib/tabTitle';
 import type { ActiveRunsData } from '@/lib/hooks/api/useActiveRuns';
 import { useMarkChatSeen } from '@/lib/hooks/api/useActiveRuns';
 import { useSkills } from '@/lib/hooks/api/useSkills';
+import { useMonitor } from '@/lib/hooks/api/useMonitors';
+import { monitorActivityKey } from '@/lib/monitors/display';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { getSuggestions } from '@/lib/actions';
 import { SKILL_TOKEN_SCAN_REGEX } from '@/lib/skills/validation';
-import { Settings } from 'lucide-react';
+import { Radar, Settings } from 'lucide-react';
 import { IconButton } from '@/components/ui/IconButton';
 import { ListEmptyState, ListLoading } from '@/components/ui/List';
 import { useSettingsModal } from '@/components/settings/SettingsModalProvider';
@@ -166,6 +171,8 @@ const checkConfig = async (
   }
 };
 
+type MonitorLink = { id: string; role: 'main' | 'check' };
+
 const loadMessages = async (
   chatId: string,
   setMessages: (messages: Message[]) => void,
@@ -186,6 +193,8 @@ const loadMessages = async (
   loadedMessages?: Message[];
   /** A finished run the user hasn't seen — drives mark-seen and load scroll. */
   unread?: boolean;
+  /** The monitor the chat belongs to, as its main chat or one of its checks. */
+  monitor?: MonitorLink | null;
 }> => {
   const res = await fetch(`/api/chats/${chatId}`, {
     method: 'GET',
@@ -315,6 +324,9 @@ const loadMessages = async (
     workspaceId: data.chat.workspaceId ?? null,
     loadedMessages: finalMessages,
     unread,
+    monitor: data.chat.monitorId
+      ? { id: data.chat.monitorId, role: data.chat.monitorRole }
+      : null,
   };
 };
 
@@ -584,6 +596,8 @@ const ChatWindow = ({
   }
 
   const [pinned, setPinned] = useState(false);
+  const [monitorLink, setMonitorLink] = useState<MonitorLink | null>(null);
+  const { data: monitor } = useMonitor(monitorLink?.id);
 
   // Default to all-false so capability-gated UI stays hidden until the
   // config response arrives. Showing and then hiding would flash.
@@ -984,6 +998,25 @@ const ChatWindow = ({
       document.removeEventListener('visibilitychange', onVisibilityChange);
   }, []);
 
+  // A monitor posts to its main chat on its own (updates, notices,
+  // proposals). Reload once its activity moves on, but never mid-run: the
+  // key is only taken as seen while idle, so a change during a run reloads
+  // after it.
+  const monitorActivity =
+    monitorLink?.role === 'main' && monitor
+      ? monitorActivityKey(monitor)
+      : null;
+  const seenMonitorActivity = useRef<string | null>(null);
+  useEffect(() => {
+    if (!monitorActivity || loading) return;
+    if (
+      seenMonitorActivity.current !== null &&
+      seenMonitorActivity.current !== monitorActivity
+    )
+      resumeFromHiddenRef.current();
+    seenMonitorActivity.current = monitorActivity;
+  }, [monitorActivity, loading]);
+
   // One-time mount init: either load an existing chat or establish a fresh
   // chat id. The synchronous setState in the new-chat branch is intentional
   // initialization, not a render-driven update.
@@ -1015,6 +1048,7 @@ const ChatWindow = ({
           workspaceId: chatWorkspaceId,
           loadedMessages,
           unread,
+          monitor: link,
         } = {}) => {
           // If a workspace chat was opened on the non-workspace /c/[chatId] route
           // (e.g. a direct deep-link), route to the real workspace URL so it
@@ -1023,6 +1057,7 @@ const ChatWindow = ({
             router.replace(`/workspaces/${chatWorkspaceId}/c/${chatId}`);
             return;
           }
+          setMonitorLink(link ?? null);
           if (activeRunMessageId) {
             attachToRun(activeRunMessageId, loadedMessages);
           } else if (unread) {
@@ -1902,19 +1937,43 @@ const ChatWindow = ({
             <NextError statusCode={404} />
           ) : (
             <>
-              {messages.length > 0 ? (
+              {messages.length > 0 || monitorLink ? (
                 <>
-                  <ChatActions
-                    chatId={chatId!}
-                    messages={messages}
-                    title={title}
-                    onTitleChange={setTitle}
-                    isPrivateSession={isPrivateSession}
-                    pinned={pinned}
-                    setPinned={setPinned}
-                    workspaceId={selectedWorkspaceId ?? workspaceId}
-                  />
+                  {monitorLink?.role !== 'check' && (
+                    <ChatActions
+                      chatId={chatId!}
+                      messages={messages}
+                      title={title}
+                      onTitleChange={setTitle}
+                      isPrivateSession={isPrivateSession}
+                      pinned={pinned}
+                      setPinned={setPinned}
+                      workspaceId={selectedWorkspaceId ?? workspaceId}
+                      isMonitor={monitorLink?.role === 'main'}
+                    />
+                  )}
+                  {monitorLink?.role === 'main' && monitor && (
+                    <MonitorChatBar
+                      monitor={monitor}
+                      top={workspaceId ? WORKSPACE_HEADER_HEIGHT : 0}
+                      clearChatActions={!workspaceId}
+                    />
+                  )}
+                  {monitorLink?.role === 'main' && messages.length === 0 && (
+                    <ListEmptyState
+                      layout="section"
+                      icon={Radar}
+                      title="No updates yet"
+                    >
+                      Checks post here when they find something worth reporting.
+                    </ListEmptyState>
+                  )}
                   <Chat
+                    readOnlyNotice={
+                      monitorLink?.role === 'check' ? (
+                        <CheckTranscriptBanner monitor={monitor} />
+                      ) : undefined
+                    }
                     workspaceId={selectedWorkspaceId ?? workspaceId}
                     loading={loading}
                     messages={messages}

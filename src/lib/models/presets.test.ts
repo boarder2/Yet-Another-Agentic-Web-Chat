@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { isModelRefAvailable } from './presets';
+import {
+  isModelRefAvailable,
+  refsToSelection,
+  selectionToRefs,
+} from './presets';
 
 const modelsData = {
   openai: { 'gpt-4o': { displayName: 'GPT-4o' } },
@@ -29,5 +33,40 @@ describe('isModelRefAvailable', () => {
 
   it('returns true when modelsData is undefined', () => {
     expect(isModelRefAvailable('openai', 'gpt-4o', undefined)).toBe(true);
+  });
+});
+
+describe('refsToSelection / selectionToRefs', () => {
+  const chat = { provider: 'openai', name: 'gpt-4o', contextWindowSize: 8192 };
+
+  it('shows the chat model in place of a missing system model', () => {
+    expect(refsToSelection(chat, null)).toEqual({
+      chatProvider: 'openai',
+      chatModel: 'gpt-4o',
+      systemProvider: 'openai',
+      systemModel: 'gpt-4o',
+    });
+  });
+
+  it('round-trips refs and keeps the previous context window', () => {
+    const system = { provider: 'anthropic', name: 'claude-sonnet-5' };
+    expect(
+      selectionToRefs(refsToSelection(chat, system), {
+        chatModel: chat,
+        systemModel: system,
+      }),
+    ).toEqual({
+      chatModel: chat,
+      systemModel: { ...system, contextWindowSize: 8192 },
+    });
+  });
+
+  it('yields no ref for an empty role', () => {
+    expect(
+      selectionToRefs(refsToSelection(null, null), {
+        chatModel: null,
+        systemModel: null,
+      }),
+    ).toEqual({ chatModel: null, systemModel: null });
   });
 });

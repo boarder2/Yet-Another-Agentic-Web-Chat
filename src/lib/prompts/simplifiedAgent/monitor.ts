@@ -1,5 +1,5 @@
 import { localIsoString, type RunClock } from '@/lib/clock';
-import { describeCronExpression } from '@/lib/scheduledTasks/validation';
+import { describeCronExpression } from '@/lib/scheduledTasks/presets';
 import type { AgentMonitorConfig } from '@/lib/search/agentRunConfig';
 
 /** The monitor state its prompt section renders. */

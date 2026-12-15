@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { Chat } from '@/components/Chats/ChatRow';
 import { IconButton } from '@/components/ui/IconButton';
 import ConfirmModal from '@/components/ui/ConfirmModal';
+import { MONITOR_DELETION_NOTE } from '@/lib/monitors/display';
 
 const DeleteChat = ({
   chatId,
@@ -13,6 +14,7 @@ const DeleteChat = ({
   isPrivate = false,
   expiresIn,
   asMenuItem = false,
+  isMonitor = false,
 }: {
   chatId: string;
   chats: Chat[];
@@ -21,6 +23,8 @@ const DeleteChat = ({
   isPrivate?: boolean;
   expiresIn?: string;
   asMenuItem?: boolean;
+  /** The chat is a monitor's main chat, so deleting it deletes the monitor. */
+  isMonitor?: boolean;
 }) => {
   const [confirmationDialogOpen, setConfirmationDialogOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -84,6 +88,7 @@ const DeleteChat = ({
             {isPrivate && expiresIn
               ? ` It is a private chat and would expire on its own in ${expiresIn}.`
               : ''}
+            {isMonitor && ` ${MONITOR_DELETION_NOTE}`}
           </>
         }
         loading={loading}

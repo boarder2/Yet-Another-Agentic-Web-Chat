@@ -308,7 +308,11 @@ describe('runMonitorCheck', () => {
     expect(update.content).toMatch(
       new RegExp(
         '```yaawc:monitor_check\\n' +
-          JSON.stringify({ id: check.id, checkChatId: check.chatId }) +
+          JSON.stringify({
+            id: check.id,
+            monitorId: monitor.id,
+            checkChatId: check.chatId,
+          }) +
           '\\n```\\n*$',
       ),
     );

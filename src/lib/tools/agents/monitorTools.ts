@@ -9,7 +9,7 @@ import {
   type MonitorChangeApprovalPayload,
   type MonitorChanges,
 } from '@/lib/monitors/changes';
-import { describeCronExpression } from '@/lib/scheduledTasks/validation';
+import { describeCronExpression } from '@/lib/scheduledTasks/presets';
 import {
   applyMonitorChange,
   createProposal,

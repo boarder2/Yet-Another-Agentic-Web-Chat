@@ -717,6 +717,61 @@ describe('AgentStreamDriver', () => {
     expect(popQuestion('User asked')).toBe('change-run');
   });
 
+  it('enriches the monitor tool widgets with their arguments and outcome', () => {
+    const { driver, events } = makeHarness();
+    const callbacks = toolCallbacks(driver, { kind: 'start' });
+
+    callbacks.handleToolStart(
+      { name: 'change_monitor' },
+      { cron: '0 9 * * *', status: 'paused', prompt: 'x', reason: 'Quiet' },
+      'change-run',
+    );
+    callbacks.handleToolEnd(
+      { content: 'Proposal created: it awaits the user.' },
+      'change-run',
+    );
+    callbacks.handleToolStart(
+      { name: 'set_check_outcome' },
+      { outcome: 'silent', reason: 'Nothing new' },
+      'outcome-run',
+    );
+
+    expect(events).toEqual([
+      {
+        type: 'tool_call_started',
+        data: {
+          toolCallId: 'change-run',
+          toolType: 'change_monitor',
+          status: 'running',
+          attrs: {
+            query: 'Quiet',
+            cron: '0 9 * * *',
+            scheduleSummary: 'daily 09:00',
+            monitorStatus: 'paused',
+            promptChanged: true,
+          },
+        },
+      },
+      {
+        type: 'tool_call_success',
+        data: {
+          toolCallId: 'change-run',
+          status: 'success',
+          extra: { outcome: 'proposed' },
+        },
+      },
+      {
+        type: 'tool_call_started',
+        data: {
+          toolCallId: 'outcome-run',
+          toolType: 'set_check_outcome',
+          status: 'running',
+          attrs: { outcome: 'silent', query: 'Nothing new' },
+        },
+      },
+    ]);
+  });
+
   it('links the manage_scheduled_tasks widget to the run chat on run_now', () => {
     const { driver, events } = makeHarness();
     const callbacks = toolCallbacks(driver, { kind: 'start' });

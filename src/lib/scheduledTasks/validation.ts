@@ -35,44 +35,6 @@ export function fillSetMissing(
   return fillSetErrors(fields, values);
 }
 
-/**
- * Best-effort human summary of a validated five-field cron, e.g. "weekdays
- * 09:00". Falls back to the raw expression when the grammar is too flexible to
- * read plainly (steps, ranges in the time fields, month/day constraints).
- */
-export function describeCronExpression(cron: string): string {
-  const fields = cron.trim().split(/\s+/);
-  if (fields.length !== 5) return cron;
-  const [minute, hour, dayOfMonth, month, dayOfWeek] = fields;
-
-  const single = (field: string): number | null =>
-    /^\d+$/.test(field) ? Number(field) : null;
-
-  const m = single(minute);
-  const h = single(hour);
-  if (m === null || h === null || m > 59 || h > 23) return cron;
-  const time = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-
-  if (dayOfMonth !== '*' || month !== '*') return cron;
-  if (dayOfWeek === '*') return `daily ${time}`;
-
-  // Expand a comma list of plain integers/ranges (no steps) to a day set.
-  const days = new Set<number>();
-  for (const part of dayOfWeek.split(',')) {
-    const range = part.split('-');
-    if (range.length > 2) return cron;
-    const from = single(range[0]);
-    const to = range.length === 2 ? single(range[1]) : from;
-    if (from === null || to === null || from > to || to > 6) return cron;
-    for (let d = from; d <= to; d++) days.add(d);
-  }
-  if (days.size === 7) return `daily ${time}`;
-  if ([1, 2, 3, 4, 5].every((d) => days.has(d)) && days.size === 5)
-    return `weekdays ${time}`;
-  if (days.size === 2 && days.has(0) && days.has(6)) return `weekends ${time}`;
-  return cron;
-}
-
 export type ModelRefParse =
   { ok: true; value: ModelRef } | { ok: false; error: string };
 

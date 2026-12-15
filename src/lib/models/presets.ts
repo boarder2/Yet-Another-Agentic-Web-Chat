@@ -6,6 +6,7 @@ import { generateId } from '@/lib/utils/id';
 import {
   isReasoningEffort,
   REASONING_EFFORT_LABELS,
+  type ModelRefContract,
   type ReasoningEffort,
 } from '@/lib/providers/reasoningEffort';
 
@@ -277,6 +278,76 @@ export function selectionToPresetInput(
     ...(sel.systemReasoningEffort
       ? { systemReasoningEffort: sel.systemReasoningEffort }
       : {}),
+  };
+}
+
+/**
+ * A saved chat/system `ModelRef` pair as a `ModelSelection`; with no system
+ * model, the selection shows the chat model in its place.
+ */
+export function refsToSelection(
+  chatModel: ModelRefContract | null,
+  systemModel: ModelRefContract | null,
+): ModelSelection {
+  return {
+    chatProvider: chatModel?.provider ?? '',
+    chatModel: chatModel?.name ?? '',
+    systemProvider: systemModel?.provider ?? chatModel?.provider ?? '',
+    systemModel: systemModel?.name ?? chatModel?.name ?? '',
+    ...(chatModel?.reasoningEffort
+      ? { chatReasoningEffort: chatModel.reasoningEffort }
+      : {}),
+    ...(systemModel?.reasoningEffort
+      ? { systemReasoningEffort: systemModel.reasoningEffort }
+      : systemModel === null && chatModel?.reasoningEffort
+        ? { systemReasoningEffort: chatModel.reasoningEffort }
+        : {}),
+  };
+}
+
+/**
+ * The chat/system `ModelRef`s a `ModelSelection` picks, keeping the context
+ * window the previous refs carried when the selection has none.
+ */
+export function selectionToRefs(
+  next: ModelSelection,
+  prev: {
+    chatModel: ModelRefContract | null;
+    systemModel: ModelRefContract | null;
+  },
+): {
+  chatModel: ModelRefContract | null;
+  systemModel: ModelRefContract | null;
+} {
+  const chatWindow =
+    next.contextWindowSize ?? prev.chatModel?.contextWindowSize;
+  const systemWindow =
+    next.contextWindowSize ??
+    prev.systemModel?.contextWindowSize ??
+    prev.chatModel?.contextWindowSize;
+  return {
+    chatModel:
+      next.chatProvider && next.chatModel
+        ? {
+            provider: next.chatProvider,
+            name: next.chatModel,
+            ...(chatWindow ? { contextWindowSize: chatWindow } : {}),
+            ...(next.chatReasoningEffort
+              ? { reasoningEffort: next.chatReasoningEffort }
+              : {}),
+          }
+        : null,
+    systemModel:
+      next.systemProvider && next.systemModel
+        ? {
+            provider: next.systemProvider,
+            name: next.systemModel,
+            ...(systemWindow ? { contextWindowSize: systemWindow } : {}),
+            ...(next.systemReasoningEffort
+              ? { reasoningEffort: next.systemReasoningEffort }
+              : {}),
+          }
+        : null,
   };
 }
 

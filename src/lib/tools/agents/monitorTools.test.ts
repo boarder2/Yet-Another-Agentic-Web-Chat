@@ -269,7 +269,7 @@ describe('change_monitor', () => {
               timezone: 'Europe/Berlin',
             },
           },
-          cadence: { from: '0 * * * *', to: 'daily 09:00' },
+          cadence: { from: 'hourly at :00', to: 'daily 09:00' },
           createdAt: expect.any(Number),
         },
         snapshot: { revision: 1 },

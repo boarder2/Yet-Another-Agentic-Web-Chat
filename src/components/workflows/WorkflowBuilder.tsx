@@ -2,7 +2,11 @@
 
 import { focusModes } from '@/lib/focusModes';
 import ModelPicker from '@/components/models/ModelPicker';
-import type { ModelSelection } from '@/lib/models/presets';
+import {
+  refsToSelection,
+  selectionToRefs,
+  type ModelSelection,
+} from '@/lib/models/presets';
 import FillForm from '@/components/workflows/FillForm';
 import PromptSyntaxHelp from '@/components/workflows/PromptSyntaxHelp';
 import IconAutocomplete from '@/components/IconAutocomplete';
@@ -59,60 +63,12 @@ export default function WorkflowBuilder({ workflow }: { workflow?: Workflow }) {
   const parse = useMemo(() => parseWorkflowTemplate(prompt), [prompt]);
   const hasErrors = parse.errors.length > 0;
 
-  const modelValue: ModelSelection = {
-    chatProvider: chatModel?.provider ?? '',
-    chatModel: chatModel?.name ?? '',
-    systemProvider: systemModel?.provider ?? chatModel?.provider ?? '',
-    systemModel: systemModel?.name ?? chatModel?.name ?? '',
-    ...(chatModel?.reasoningEffort
-      ? { chatReasoningEffort: chatModel.reasoningEffort }
-      : {}),
-    ...(systemModel?.reasoningEffort
-      ? { systemReasoningEffort: systemModel.reasoningEffort }
-      : systemModel === null && chatModel?.reasoningEffort
-        ? { systemReasoningEffort: chatModel.reasoningEffort }
-        : {}),
-  };
+  const modelValue = refsToSelection(chatModel, systemModel);
 
   const handleModelChange = (next: ModelSelection) => {
-    setChatModel(
-      next.chatProvider && next.chatModel
-        ? {
-            provider: next.chatProvider,
-            name: next.chatModel,
-            ...((next.contextWindowSize ?? chatModel?.contextWindowSize)
-              ? {
-                  contextWindowSize:
-                    next.contextWindowSize ?? chatModel?.contextWindowSize,
-                }
-              : {}),
-            ...(next.chatReasoningEffort
-              ? { reasoningEffort: next.chatReasoningEffort }
-              : {}),
-          }
-        : null,
-    );
-    setSystemModel(
-      next.systemProvider && next.systemModel
-        ? {
-            provider: next.systemProvider,
-            name: next.systemModel,
-            ...((next.contextWindowSize ??
-            systemModel?.contextWindowSize ??
-            chatModel?.contextWindowSize)
-              ? {
-                  contextWindowSize:
-                    next.contextWindowSize ??
-                    systemModel?.contextWindowSize ??
-                    chatModel?.contextWindowSize,
-                }
-              : {}),
-            ...(next.systemReasoningEffort
-              ? { reasoningEffort: next.systemReasoningEffort }
-              : {}),
-          }
-        : null,
-    );
+    const refs = selectionToRefs(next, { chatModel, systemModel });
+    setChatModel(refs.chatModel);
+    setSystemModel(refs.systemModel);
   };
 
   const personas = systemPrompts.filter((p) => p.type === 'persona');

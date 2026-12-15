@@ -36,6 +36,7 @@ const ChatActions = ({
   pinned = false,
   setPinned,
   workspaceId,
+  isMonitor = false,
 }: {
   messages: Message[];
   chatId: string;
@@ -45,6 +46,7 @@ const ChatActions = ({
   pinned?: boolean;
   setPinned?: (pinned: boolean) => void;
   workspaceId?: string;
+  isMonitor?: boolean;
 }) => {
   const qc = useQueryClient();
   const [privateSessionDurationMinutes] = useLocalStorageString(
@@ -225,6 +227,7 @@ const ChatActions = ({
                 isPrivate={isPrivateSession}
                 expiresIn={expiresIn}
                 asMenuItem
+                isMonitor={isMonitor}
               />
             </div>
           </PopoverPanel>

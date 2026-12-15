@@ -124,6 +124,7 @@ const Chat = ({
   pendingSteers,
   steerable,
   draft,
+  readOnlyNotice,
 }: {
   messages: Message[];
   sendMessage: (
@@ -237,6 +238,8 @@ const Chat = ({
   /** The live run accepts steers, so the composer steers it while loading. */
   steerable?: boolean;
   draft?: { text: string };
+  /** Shown in place of the composer for a chat that can't be continued. */
+  readOnlyNotice?: React.ReactNode;
 }) => {
   const [isAtBottom, setIsAtBottom] = useState(true);
   const [manuallyScrolledUp, setManuallyScrolledUp] = useState(false);
@@ -485,6 +488,7 @@ const Chat = ({
               isPrivateSession={isPrivateSession}
               searchCapabilities={searchCapabilities}
               skillNames={skillNames}
+              readOnly={!!readOnlyNotice}
               editInputProps={{
                 fileIds,
                 setFileIds,
@@ -717,43 +721,45 @@ const Chat = ({
             />
           );
         })()}
-        <MessageInput
-          firstMessage={messages.length === 0}
-          loading={loading}
-          sendMessage={sendMessage}
-          fileIds={fileIds}
-          setFileIds={setFileIds}
-          files={files}
-          setFiles={setFiles}
-          focusMode={focusMode}
-          setFocusMode={setFocusMode}
-          onCancel={handleCancel}
-          systemPromptIds={systemPromptIds}
-          setSystemPromptIds={setSystemPromptIds}
-          selectedMethodologyId={selectedMethodologyId}
-          setSelectedMethodologyId={setSelectedMethodologyId}
-          sendLocation={sendLocation}
-          setSendLocation={setSendLocation}
-          sendPersonalization={sendPersonalization}
-          setSendPersonalization={setSendPersonalization}
-          personalizationLocation={personalizationLocation}
-          personalizationAbout={personalizationAbout}
-          refreshPersonalization={refreshPersonalization}
-          pendingImages={pendingImages}
-          setPendingImages={setPendingImages}
-          imageCapable={imageCapable}
-          isPrivateSession={isPrivateSession}
-          workspaceId={workspaceId}
-          estimatedUsage={estimatedUsage}
-          messageCount={messageCount}
-          onCompact={onCompact}
-          compacting={compacting}
-          enabledSkills={enabledSkills}
-          onSteer={steerable ? handleSteer : undefined}
-          pendingSteers={pendingSteers}
-          onRemoveSteer={handleRemoveSteer}
-          draft={draft}
-        />
+        {readOnlyNotice ?? (
+          <MessageInput
+            firstMessage={messages.length === 0}
+            loading={loading}
+            sendMessage={sendMessage}
+            fileIds={fileIds}
+            setFileIds={setFileIds}
+            files={files}
+            setFiles={setFiles}
+            focusMode={focusMode}
+            setFocusMode={setFocusMode}
+            onCancel={handleCancel}
+            systemPromptIds={systemPromptIds}
+            setSystemPromptIds={setSystemPromptIds}
+            selectedMethodologyId={selectedMethodologyId}
+            setSelectedMethodologyId={setSelectedMethodologyId}
+            sendLocation={sendLocation}
+            setSendLocation={setSendLocation}
+            sendPersonalization={sendPersonalization}
+            setSendPersonalization={setSendPersonalization}
+            personalizationLocation={personalizationLocation}
+            personalizationAbout={personalizationAbout}
+            refreshPersonalization={refreshPersonalization}
+            pendingImages={pendingImages}
+            setPendingImages={setPendingImages}
+            imageCapable={imageCapable}
+            isPrivateSession={isPrivateSession}
+            workspaceId={workspaceId}
+            estimatedUsage={estimatedUsage}
+            messageCount={messageCount}
+            onCompact={onCompact}
+            compacting={compacting}
+            enabledSkills={enabledSkills}
+            onSteer={steerable ? handleSteer : undefined}
+            pendingSteers={pendingSteers}
+            onRemoveSteer={handleRemoveSteer}
+            draft={draft}
+          />
+        )}
       </div>
       <div ref={messageEnd} className="h-0" />
     </div>

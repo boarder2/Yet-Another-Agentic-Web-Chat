@@ -6,8 +6,8 @@ import { eq } from 'drizzle-orm';
 import db from '@/lib/db';
 import { chats, schedules, workflows } from '@/lib/db/schema';
 import { defineTool } from '@/lib/tools/defineTool';
+import { describeCronExpression } from '@/lib/scheduledTasks/presets';
 import {
-  describeCronExpression,
   fillSetMissing,
   isCronExpressionValid,
   isTimezoneValid,

@@ -29,10 +29,13 @@ import {
   BookOpen,
   Plug,
   CalendarClock,
+  Radar,
   type LucideIcon,
 } from 'lucide-react';
 import { CodeBlock } from '../CodeBlock';
 import { Card } from '@/components/ui/Card';
+import Badge, { type BadgeTone } from '@/components/ui/Badge';
+import { STATUS_LABELS } from '@/lib/monitors/display';
 import { cn } from '@/lib/utils';
 import { useMessage } from '@/lib/hooks/api/useMessage';
 import { decodeHtmlEntities } from '@/lib/utils/html';
@@ -153,6 +156,14 @@ type ToolCallSectionProps = {
   className?: string;
 };
 
+/** How a `change_monitor` call ended (patched in when the tool returns). */
+const CHANGE_OUTCOMES: Record<string, { label: string; tone: BadgeTone }> = {
+  applied: { label: 'Applied', tone: 'success' },
+  proposed: { label: 'Proposed', tone: 'warning' },
+  declined: { label: 'Declined', tone: 'danger' },
+  unchanged: { label: 'No change', tone: 'default' },
+};
+
 const ToolCallSection = ({
   children,
   border = 'surface',
@@ -201,6 +212,9 @@ export const ToolCall = ({
   decision,
   runChatId,
   enabled,
+  monitorStatus,
+  promptChanged,
+  outcome,
   children,
 }: {
   type?: string;
@@ -234,6 +248,9 @@ export const ToolCall = ({
   decision?: string;
   runChatId?: string;
   enabled?: string | boolean;
+  monitorStatus?: string;
+  promptChanged?: boolean;
+  outcome?: string;
   children?: React.ReactNode;
 }) => {
   const [expanded, setExpanded] = useState(false);
@@ -333,6 +350,9 @@ export const ToolCall = ({
         return <FileCode size={16} className="text-accent" />;
       case 'manage_scheduled_tasks':
         return <CalendarClock size={16} className="text-accent" />;
+      case 'change_monitor':
+      case 'set_check_outcome':
+        return <Radar size={16} className="text-accent" />;
       default:
         return <Settings size={16} className="text-fg-muted" />;
     }
@@ -695,6 +715,60 @@ export const ToolCall = ({
           {status === 'success' && runChatId && (
             <ArgChip href={`/c/${runChatId}`} mono={false}>
               View run ↗
+            </ArgChip>
+          )}
+        </>
+      );
+    }
+
+    if (type === 'change_monitor') {
+      const result = outcome && CHANGE_OUTCOMES[outcome];
+      return (
+        <>
+          <span className="mr-2">{getIcon(type)}</span>
+          <span>Changing monitor:</span>
+          {scheduleSummary && (
+            <ArgChip bordered>{decodeHtmlEntities(scheduleSummary)}</ArgChip>
+          )}
+          {timezone && <ArgChip bordered>{timezone}</ArgChip>}
+          {monitorStatus && (
+            <ArgChip bordered mono={false}>
+              {STATUS_LABELS[monitorStatus] ?? monitorStatus}
+            </ArgChip>
+          )}
+          {promptChanged && (
+            <ArgChip bordered mono={false}>
+              New prompt
+            </ArgChip>
+          )}
+          {query && (
+            <ArgChip wide mono={false}>
+              {decodeHtmlEntities(query)}
+            </ArgChip>
+          )}
+          {result && (
+            <Badge tone={result.tone} className="ml-2">
+              {result.label}
+            </Badge>
+          )}
+        </>
+      );
+    }
+
+    if (type === 'set_check_outcome') {
+      return (
+        <>
+          <span className="mr-2">{getIcon(type)}</span>
+          <span>Check outcome:</span>
+          <Badge
+            tone={outcome === 'update' ? 'accent' : 'default'}
+            className="ml-2"
+          >
+            {outcome === 'update' ? 'Update' : 'Silent'}
+          </Badge>
+          {query && (
+            <ArgChip wide mono={false}>
+              {decodeHtmlEntities(query)}
             </ArgChip>
           )}
         </>

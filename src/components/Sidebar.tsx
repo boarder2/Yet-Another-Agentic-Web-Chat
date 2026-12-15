@@ -12,6 +12,7 @@ import {
   Briefcase,
   MessageSquare,
   BookOpen,
+  Radar,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSelectedLayoutSegments } from 'next/navigation';
@@ -198,6 +199,16 @@ const Sidebar = ({ children }: { children: React.ReactNode }) => {
       badgeCount: 0,
     },
     {
+      icon: Radar,
+      href: '/monitors',
+      active: segments.includes('monitors'),
+      label: 'Monitors',
+      badgeCount: activeRunsData?.monitorUnreadCount ?? 0,
+      // The bottom bar has no room for a sixth item; monitor chats reach
+      // mobile through History, whose badge already counts their updates.
+      railOnly: true,
+    },
+    {
       icon: History,
       href: '/history',
       active: segments.includes('history'),
@@ -278,42 +289,48 @@ const Sidebar = ({ children }: { children: React.ReactNode }) => {
       <div className="fixed bottom-0 w-full z-50 flex flex-row items-center gap-x-6 bg-bg px-4 py-4 shadow-resting lg:hidden">
         {/* Every destination directly, no overflow menu. The leading Chat item
             doubles as the new-chat tap target (no separate New button here). */}
-        {navLinks.map((link, i) => (
-          <Link
-            href={link.href}
-            key={i}
-            className={cn(
-              'relative flex flex-col items-center space-y-1 text-center w-full border border-transparent focus-border-neutral',
-              link.active ? 'text-fg' : 'text-fg-muted',
-            )}
-          >
-            {link.active && (
-              <div className="absolute top-0 -mt-4 h-1 w-full rounded-b-surface bg-accent" />
-            )}
-            <div className="relative">
-              <link.icon />
-              {link.label === 'History' && awaitingAttentionCount > 0 ? (
-                <span className="absolute -top-1.5 -right-2.5">
-                  <SplitPill
-                    attention={awaitingAttentionCount}
-                    unread={historyUnread}
-                    size={16}
-                  />
+        {navLinks
+          .filter((link) => !link.railOnly)
+          .map((link, i) => (
+            <Link
+              href={link.href}
+              key={i}
+              className={cn(
+                'relative flex flex-col items-center space-y-1 text-center w-full border border-transparent focus-border-neutral',
+                link.active ? 'text-fg' : 'text-fg-muted',
+              )}
+            >
+              {link.active && (
+                <div className="absolute top-0 -mt-4 h-1 w-full rounded-b-surface bg-accent" />
+              )}
+              <div className="relative">
+                <link.icon />
+                {link.label === 'History' && awaitingAttentionCount > 0 ? (
+                  <span className="absolute -top-1.5 -right-2.5">
+                    <SplitPill
+                      attention={awaitingAttentionCount}
+                      unread={historyUnread}
+                      size={16}
+                    />
+                  </span>
+                ) : link.badgeCount > 0 ? (
+                  <span className="absolute -top-1.5 -right-2.5">
+                    <SplitPill
+                      attention={0}
+                      unread={link.badgeCount}
+                      size={16}
+                    />
+                  </span>
+                ) : null}
+              </div>
+              {link.label === 'History' && historyInProgress && (
+                <span className="relative w-10 h-1.5 overflow-hidden rounded-pill bg-surface-2 block">
+                  <span className="absolute inset-y-0 left-0 bg-accent animate-indeterminate" />
                 </span>
-              ) : link.badgeCount > 0 ? (
-                <span className="absolute -top-1.5 -right-2.5">
-                  <SplitPill attention={0} unread={link.badgeCount} size={16} />
-                </span>
-              ) : null}
-            </div>
-            {link.label === 'History' && historyInProgress && (
-              <span className="relative w-10 h-1.5 overflow-hidden rounded-pill bg-surface-2 block">
-                <span className="absolute inset-y-0 left-0 bg-accent animate-indeterminate" />
-              </span>
-            )}
-            <p className="text-xs">{link.label}</p>
-          </Link>
-        ))}
+              )}
+              <p className="text-xs">{link.label}</p>
+            </Link>
+          ))}
       </div>
 
       <Layout>{children}</Layout>

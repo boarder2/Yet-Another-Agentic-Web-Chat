@@ -18,7 +18,7 @@ import {
 import { and, asc, desc, eq, lt, sql } from 'drizzle-orm';
 import { deleteChatWithOrphanCleanup } from '@/lib/retention/deleteChat';
 import type { ModelRef } from '@/lib/providers/resolveModels';
-import { describeCronExpression } from '@/lib/scheduledTasks/validation';
+import { describeCronExpression } from '@/lib/scheduledTasks/presets';
 import type { FileScope } from '@/lib/workspaces/types';
 import {
   effectiveChanges,

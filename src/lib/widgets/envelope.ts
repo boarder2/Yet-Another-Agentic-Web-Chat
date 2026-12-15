@@ -122,6 +122,7 @@ export interface SteerPayload {
 /** Links a monitor update to the check that produced it. `id` is the check id. */
 export interface MonitorCheckPayload {
   id: string;
+  monitorId: string;
   checkChatId: string;
 }
 

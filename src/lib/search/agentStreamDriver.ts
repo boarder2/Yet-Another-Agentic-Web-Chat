@@ -24,7 +24,7 @@ import { toolContextSchema, type ToolContext } from '@/lib/tools/toolContext';
 import type { RunClock } from '@/lib/clock';
 import type { AgentMonitorConfig } from '@/lib/search/agentRunConfig';
 import { TurnChartRegistry } from '@/lib/chart/turnChartRegistry';
-import { describeCronExpression } from '@/lib/scheduledTasks/validation';
+import { describeCronExpression } from '@/lib/scheduledTasks/presets';
 import type { Recorder, TokenTracker } from '@/lib/tokens/tracker';
 import { normalizeUsageMetadata } from '@/lib/tokens/tracker';
 
@@ -212,16 +212,21 @@ export function extractAgentStreamTextContent(content: unknown): string {
   return text;
 }
 
-function extractMcpResultContent(output: unknown): string | null {
+/** A tool's text result: a plain string, a ToolMessage, or a Command's first message. */
+function toolResultText(output: unknown): string | null {
   const record = asRecord(output);
   const update = asRecord(record?.update);
   const messages = Array.isArray(update?.messages) ? update.messages : [];
-  const firstMessage = asRecord(messages[0]);
   const content =
     typeof output === 'string'
       ? output
-      : (firstMessage?.content ?? record?.content);
-  if (typeof content !== 'string' || content.length === 0) return null;
+      : (asRecord(messages[0])?.content ?? record?.content);
+  return typeof content === 'string' ? content : null;
+}
+
+function extractMcpResultContent(output: unknown): string | null {
+  const content = toolResultText(output);
+  if (!content) return null;
   return content.length > MCP_RESULT_MAX_LENGTH
     ? content.slice(0, MCP_RESULT_MAX_LENGTH) + '\n… (truncated)'
     : content;
@@ -248,6 +253,14 @@ function errorMessage(error: unknown): string {
   }
   return String(error || 'Unknown tool error');
 }
+
+/** How a `change_monitor` call ended, read off its result. */
+const MONITOR_CHANGE_OUTCOMES: [string, string][] = [
+  ['Applied', 'applied'],
+  ['Proposal created', 'proposed'],
+  ['The user declined', 'declined'],
+  ['Nothing changed', 'unchanged'],
+];
 
 function extractToolExtra(
   toolName: string,
@@ -283,14 +296,18 @@ function extractToolExtra(
 
   if (toolName === 'manage_scheduled_tasks') {
     // run_now replies "…(run chat: <id>)" — link the widget to that chat.
-    const update = asRecord(record?.update);
-    const messages = Array.isArray(update?.messages) ? update.messages : [];
-    const content = asRecord(messages[0])?.content;
-    const runChat =
-      typeof content === 'string'
-        ? /run chat: ([0-9a-f-]+)/i.exec(content)
-        : null;
+    const runChat = /run chat: ([0-9a-f-]+)/i.exec(
+      toolResultText(output) ?? '',
+    );
     if (runChat) extra = { runChatId: runChat[1] };
+  }
+
+  if (toolName === 'change_monitor') {
+    const result = toolResultText(output) ?? '';
+    const outcome = MONITOR_CHANGE_OUTCOMES.find(([prefix]) =>
+      result.startsWith(prefix),
+    )?.[1];
+    if (outcome) extra = { outcome };
   }
 
   if (toolName.startsWith('mcp__')) {
@@ -1029,9 +1046,28 @@ export class AgentStreamDriver {
     if (toolName === 'edit_skill' && typeof input.name === 'string') {
       pushQuestionCallbackRunId(input.name, runId);
     }
-    // Keyed like change_monitor's interrupt markupKey (its reason).
-    if (toolName === 'change_monitor' && typeof input.reason === 'string') {
-      pushQuestionCallbackRunId(input.reason, runId);
+    if (toolName === 'change_monitor') {
+      if (typeof input.reason === 'string') {
+        attrs.query = input.reason.slice(0, TOOL_ARG_MAX_LENGTH);
+        // Keyed like change_monitor's interrupt markupKey (its reason).
+        pushQuestionCallbackRunId(input.reason, runId);
+      }
+      if (typeof input.cron === 'string' && input.cron) {
+        attrs.cron = input.cron.slice(0, TOOL_ARG_MAX_LENGTH);
+        attrs.scheduleSummary = describeCronExpression(input.cron);
+      }
+      if (typeof input.timezone === 'string' && input.timezone) {
+        attrs.timezone = input.timezone.slice(0, TOOL_ARG_MAX_LENGTH);
+      }
+      // `status` is the widget's own lifecycle field.
+      if (typeof input.status === 'string') attrs.monitorStatus = input.status;
+      if (typeof input.prompt === 'string') attrs.promptChanged = true;
+    }
+    if (toolName === 'set_check_outcome') {
+      if (typeof input.outcome === 'string') attrs.outcome = input.outcome;
+      if (typeof input.reason === 'string') {
+        attrs.query = input.reason.slice(0, TOOL_ARG_MAX_LENGTH);
+      }
     }
     if (toolName.startsWith('mcp__')) {
       pushQuestionCallbackRunId(toolName, runId);

@@ -46,7 +46,9 @@ function requireScope(
   return {
     ok: true,
     scope: {
-      chatId: context.chatId,
+      // A check's chat is a purgeable transcript; the monitor's main chat
+      // keeps what it makes.
+      chatId: context.monitor?.mainChatId ?? context.chatId,
       workspaceId: context.workspaceId ?? null,
     },
     messageId: context.assistantMessageId,

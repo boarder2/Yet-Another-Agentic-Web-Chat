@@ -18,15 +18,20 @@ app/layout.tsx
         ├── NewChatWindow (home / new chat — wraps ChatWindow with reset-key logic)
         └── ChatWindow (src/components/ChatWindow.tsx — the orchestrator)
             ├── ChatActions (title, pin, private, export, delete)
+            ├── MonitorChatBar (a monitor's main chat: status, Check now, edit, files, check log)
             └── Chat (message list, scroll, approval widgets)
                 ├── MessageBox[] (user + assistant + compaction rows)
                 │   └── MarkdownRenderer → ToolCall / SubagentExecution / PanelColumns /
-                │       ArtifactCard / ChartEnvelope / ThinkBox / ChartWidget / CodeBlock
+                │       ArtifactCard / ChartEnvelope / MonitorEnvelope / ThinkBox /
+                │       ChartWidget / CodeBlock
                 ├── TodoWidget · CodeExecution · UserQuestionPrompt · WorkspaceEditApproval ·
                 │   SkillEditApproval · McpToolApproval (transient, above input)
                 └── MessageInput (composer: focus mode, attach, ModelConfigurator,
                     SystemPromptSelector, MethodologySelector, PersonalizationPicker)
+                    — a monitor's check chat is read-only: `readOnlyNotice` replaces it
 ```
+
+A monitor's main chat reloads its messages when `useMonitor`'s activity key (revision, last check, last update) moves while no run is in flight, since checks post to it headlessly.
 
 There is **no Navbar**; `Layout.tsx` is a thin content-width wrapper. Its `<main>` reserves the docked artifact panel's width from the `--artifact-inset` `:root` var, so viewport-fixed chat chrome (ChatActions cluster, composer bar) must shift off the same var. `WorkspaceShell` measures what's left and folds its sidebar to the collapsed rail while a panel is docked (presentation only — stored preference untouched).
 

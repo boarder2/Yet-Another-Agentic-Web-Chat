@@ -15,6 +15,7 @@ import {
   OctagonX,
   Pencil,
   Pin,
+  Radar,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
@@ -31,6 +32,8 @@ export interface Chat {
   scheduleId?: string | null;
   workflowId?: string | null;
   workspaceId?: string | null;
+  /** Set on a monitor's main chat. */
+  monitorId?: string | null;
   matchExcerpt?: string | null;
   messageCount?: number;
   activeRunMessageId?: string | null;
@@ -52,6 +55,12 @@ export interface WorkspaceMeta {
   color: string | null;
   archived: boolean;
 }
+
+/** A meta chip that links to the chat's origin; the tone classes color it. */
+const originChip = cn(
+  'flex items-center gap-1 whitespace-nowrap rounded-pill border px-2 py-0.5 font-medium transition-opacity duration-150 hover:opacity-80 focus-border-neutral',
+  listRowInteractive,
+);
 
 const HighlightedExcerpt = ({
   text,
@@ -252,13 +261,22 @@ const ChatRow = ({
           {chat.scheduleId && (
             <Link
               href={`/automations/schedules/${chat.scheduleId}`}
-              className={cn(
-                'flex items-center gap-1 whitespace-nowrap rounded-pill border border-info bg-info-soft px-2 py-0.5 font-medium text-info transition-opacity duration-150 hover:opacity-80 focus-border-neutral',
-                listRowInteractive,
-              )}
+              className={cn(originChip, 'border-info bg-info-soft text-info')}
             >
               <CalendarClock size={11} />
               Scheduled
+            </Link>
+          )}
+          {chat.monitorId && (
+            <Link
+              href="/monitors"
+              className={cn(
+                originChip,
+                'border-accent-border bg-accent-soft text-accent',
+              )}
+            >
+              <Radar size={11} />
+              Monitor
             </Link>
           )}
           {!hideWorkspaceChip && chat.workspaceId && workspace && (
@@ -293,6 +311,7 @@ const ChatRow = ({
             setChats={() => onDelete(chat.id)}
             isPrivate={chat.isPrivate === 1}
             expiresIn={expiresIn}
+            isMonitor={!!chat.monitorId}
           />
         </>
       }

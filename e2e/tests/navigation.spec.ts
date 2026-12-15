@@ -20,6 +20,7 @@ const DESTINATIONS = [
     heading: 'Workspaces',
   },
   { label: 'Automations', url: '/automations', heading: 'Workflows' },
+  { label: 'Monitors', url: '/monitors', heading: 'Monitors' },
   { label: 'History', url: '/history', POM: HistoryPage, heading: 'History' },
 ] as const;
 

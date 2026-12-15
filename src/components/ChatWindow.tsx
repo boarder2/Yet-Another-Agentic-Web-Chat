@@ -11,6 +11,7 @@ import {
 import {
   reduceStreamEvent,
   initialChatStreamState,
+  sweepStatus,
   type ChatStreamState,
   type StreamAction,
 } from '@/lib/streaming/reducer';
@@ -28,8 +29,10 @@ import type {
   PendingEditApproval,
   PendingSkillEditApproval,
   PendingScheduleChangeApproval,
+  PendingMonitorChangeApproval,
   PendingMcpApproval,
 } from '@/lib/streaming/chatState';
+import type { MonitorChangeApprovalPayload } from '@/lib/monitors/changes';
 // The chat message vocabulary is defined once in the streaming module; re-export
 // the app-facing types so existing `@/components/ChatWindow` importers resolve.
 export type {
@@ -341,6 +344,7 @@ const RENDER_KEYS = [
   'pendingEditApprovals',
   'pendingSkillEditApprovals',
   'pendingScheduleChangeApprovals',
+  'pendingMonitorChangeApprovals',
   'pendingMcpApprovals',
   'chartSpecsByMessage',
 ] as const satisfies readonly (keyof ChatStreamState)[];
@@ -491,6 +495,7 @@ const ChatWindow = ({
     pendingEditApprovals,
     pendingSkillEditApprovals,
     pendingScheduleChangeApprovals,
+    pendingMonitorChangeApprovals,
     pendingMcpApprovals,
     chartSpecsByMessage,
   } = streamState;
@@ -521,12 +526,6 @@ const ChatWindow = ({
   const setPendingEditApprovals = (
     v: SetStateAction<Record<string, PendingEditApproval[]>>,
   ) => setField('pendingEditApprovals', v);
-  const setPendingSkillEditApprovals = (
-    v: SetStateAction<Record<string, PendingSkillEditApproval[]>>,
-  ) => setField('pendingSkillEditApprovals', v);
-  const setPendingScheduleChangeApprovals = (
-    v: SetStateAction<Record<string, PendingScheduleChangeApproval[]>>,
-  ) => setField('pendingScheduleChangeApprovals', v);
   const setPendingMcpApprovals = (
     v: SetStateAction<Record<string, PendingMcpApproval[]>>,
   ) => setField('pendingMcpApprovals', v);
@@ -877,6 +876,41 @@ const ChatWindow = ({
     attachToRun(runMsgId, msgs);
   };
 
+  // Accept/reject approvals: settle the card, then resume the paused run.
+  const decideApproval = async (
+    slice:
+      | 'pendingSkillEditApprovals'
+      | 'pendingScheduleChangeApprovals'
+      | 'pendingMonitorChangeApprovals',
+    failure: string,
+    approvalId: string,
+    decision: 'accept' | 'reject',
+    freeformText?: string,
+  ) => {
+    applyStreamState((s) => ({
+      ...s,
+      [slice]: sweepStatus<{ approvalId: string }>(
+        s[slice],
+        (a) => a.approvalId === approvalId,
+        decision === 'reject' ? 'rejected' : 'accepted',
+      ),
+    }));
+    try {
+      const res = await fetch('/api/chat/runs/resume', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          approvalId,
+          response: { decision, freeformText },
+        }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      reattachToActiveRun();
+    } catch {
+      toast.error(failure);
+    }
+  };
+
   // Background-unread: while a run is streaming, a backgrounded tab keeps its
   // fetch open, so the server still counts this client as "watching" and marks
   // the run read on completion. Drop the live stream when the tab is hidden
@@ -1032,6 +1066,7 @@ const ChatWindow = ({
                       editApprovals: PendingEditApproval[];
                       skillEditApprovals: PendingSkillEditApproval[];
                       scheduleChangeApprovals: PendingScheduleChangeApproval[];
+                      monitorChangeApprovals: PendingMonitorChangeApproval[];
                       mcpApprovals: PendingMcpApproval[];
                     }
                   >();
@@ -1042,6 +1077,7 @@ const ChatWindow = ({
                       editApprovals: [],
                       skillEditApprovals: [],
                       scheduleChangeApprovals: [],
+                      monitorChangeApprovals: [],
                       mcpApprovals: [],
                     };
                     seeds.set(msgId, b);
@@ -1138,6 +1174,12 @@ const ChatWindow = ({
                         createdAt: p.createdAt as number | undefined,
                         status: 'pending',
                       });
+                    } else if (approval.toolKind === 'monitor_change') {
+                      bucket(key).monitorChangeApprovals.push({
+                        ...(p as unknown as MonitorChangeApprovalPayload),
+                        approvalId: approval.approvalId,
+                        status: 'pending',
+                      });
                     } else if (approval.toolKind === 'mcp_tool') {
                       bucket(key).mcpApprovals.push({
                         approvalId: approval.approvalId,
@@ -1174,6 +1216,9 @@ const ChatWindow = ({
                         ? {
                             scheduleChangeApprovals: b.scheduleChangeApprovals,
                           }
+                        : {}),
+                      ...(b.monitorChangeApprovals.length
+                        ? { monitorChangeApprovals: b.monitorChangeApprovals }
                         : {}),
                       ...(b.mcpApprovals.length
                         ? { mcpApprovals: b.mcpApprovals }
@@ -2036,91 +2081,33 @@ const ChatWindow = ({
                       }
                     }}
                     pendingSkillEditApprovals={pendingSkillEditApprovals}
-                    onSkillEditDecide={async (
-                      approvalId: string,
-                      decision: 'accept' | 'reject',
-                      freeformText?: string,
-                    ) => {
-                      setPendingSkillEditApprovals((prev) => {
-                        const updated: Record<
-                          string,
-                          PendingSkillEditApproval[]
-                        > = {};
-                        for (const [msgId, approvals] of Object.entries(prev)) {
-                          updated[msgId] = approvals.map((a) =>
-                            a.approvalId === approvalId
-                              ? {
-                                  ...a,
-                                  status: (decision === 'reject'
-                                    ? 'rejected'
-                                    : 'accepted') as 'accepted' | 'rejected',
-                                }
-                              : a,
-                          );
-                        }
-                        return updated;
-                      });
-                      try {
-                        const res = await fetch('/api/chat/runs/resume', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({
-                            approvalId,
-                            response: { decision, freeformText },
-                          }),
-                        });
-                        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                        reattachToActiveRun();
-                      } catch {
-                        toast.error(
-                          'Failed to send skill edit decision. The agent will continue on its own.',
-                        );
-                      }
-                    }}
+                    onSkillEditDecide={(...decision) =>
+                      decideApproval(
+                        'pendingSkillEditApprovals',
+                        'Failed to send skill edit decision. The agent will continue on its own.',
+                        ...decision,
+                      )
+                    }
                     pendingScheduleChangeApprovals={
                       pendingScheduleChangeApprovals
                     }
-                    onScheduleChangeDecide={async (
-                      approvalId: string,
-                      decision: 'accept' | 'reject',
-                      freeformText?: string,
-                    ) => {
-                      setPendingScheduleChangeApprovals((prev) => {
-                        const updated: Record<
-                          string,
-                          PendingScheduleChangeApproval[]
-                        > = {};
-                        for (const [msgId, approvals] of Object.entries(prev)) {
-                          updated[msgId] = approvals.map((a) =>
-                            a.approvalId === approvalId
-                              ? {
-                                  ...a,
-                                  status: (decision === 'reject'
-                                    ? 'rejected'
-                                    : 'accepted') as 'accepted' | 'rejected',
-                                }
-                              : a,
-                          );
-                        }
-                        return updated;
-                      });
-                      try {
-                        const res = await fetch('/api/chat/runs/resume', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({
-                            approvalId,
-                            response: { decision, freeformText },
-                          }),
-                        });
-                        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                        reattachToActiveRun();
-                      } catch {
-                        toast.error(
-                          'Failed to send scheduled task decision. The agent will continue on its own.',
-                        );
-                      }
-                    }}
+                    onScheduleChangeDecide={(...decision) =>
+                      decideApproval(
+                        'pendingScheduleChangeApprovals',
+                        'Failed to send scheduled task decision. The agent will continue on its own.',
+                        ...decision,
+                      )
+                    }
+                    pendingMonitorChangeApprovals={
+                      pendingMonitorChangeApprovals
+                    }
+                    onMonitorChangeDecide={(...decision) =>
+                      decideApproval(
+                        'pendingMonitorChangeApprovals',
+                        'Failed to send monitor change decision. The agent will continue on its own.',
+                        ...decision,
+                      )
+                    }
                     pendingMcpApprovals={pendingMcpApprovals}
                     onMcpToolDecide={async (
                       approvalId: string,

@@ -8,6 +8,7 @@
 import type { Document } from '@langchain/core/documents';
 import type { ModelStats } from './events';
 import type { AgentModelConfigAudit } from '@/lib/search/agentRunConfig';
+import type { MonitorChangeApprovalPayload } from '@/lib/monitors/changes';
 
 export type { ModelStats, TokenUsage } from './events';
 export type { AgentModelConfigAudit } from '@/lib/search/agentRunConfig';
@@ -140,6 +141,12 @@ export type PendingScheduleChangeApproval = {
   systemModel?: { provider: string; name: string } | null;
   enabled: boolean;
   createdAt?: number;
+  status: 'pending' | 'accepted' | 'rejected' | 'cancelled';
+};
+
+export type PendingMonitorChangeApproval = MonitorChangeApprovalPayload & {
+  approvalId: string;
+  toolCallId?: string;
   status: 'pending' | 'accepted' | 'rejected' | 'cancelled';
 };
 

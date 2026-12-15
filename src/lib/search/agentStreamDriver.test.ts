@@ -702,6 +702,21 @@ describe('AgentStreamDriver', () => {
     ]);
   });
 
+  it('correlates a change_monitor approval with its widget by reason', async () => {
+    const { driver } = makeHarness();
+    const callbacks = toolCallbacks(driver, { kind: 'start' });
+
+    callbacks.handleToolStart(
+      { name: 'change_monitor' },
+      { prompt: 'Watch the landing too', reason: 'User asked' },
+      'change-run',
+    );
+
+    const { popCallbackRunId: popQuestion } =
+      await import('@/lib/userQuestion/questionCorrelation');
+    expect(popQuestion('User asked')).toBe('change-run');
+  });
+
   it('links the manage_scheduled_tasks widget to the run chat on run_now', () => {
     const { driver, events } = makeHarness();
     const callbacks = toolCallbacks(driver, { kind: 'start' });

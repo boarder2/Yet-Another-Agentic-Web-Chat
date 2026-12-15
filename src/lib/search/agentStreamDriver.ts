@@ -1029,6 +1029,10 @@ export class AgentStreamDriver {
     if (toolName === 'edit_skill' && typeof input.name === 'string') {
       pushQuestionCallbackRunId(input.name, runId);
     }
+    // Keyed like change_monitor's interrupt markupKey (its reason).
+    if (toolName === 'change_monitor' && typeof input.reason === 'string') {
+      pushQuestionCallbackRunId(input.reason, runId);
+    }
     if (toolName.startsWith('mcp__')) {
       pushQuestionCallbackRunId(toolName, runId);
       try {

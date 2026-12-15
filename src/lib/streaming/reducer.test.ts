@@ -470,6 +470,47 @@ describe('approval lifecycle', () => {
     expect(state.pendingEditApprovals[AI][0].status).toBe('cancelled');
     expect(effects.some((e) => e.kind === 'toastError')).toBe(true);
   });
+
+  it.each([
+    ['schedule_change', 'pendingScheduleChangeApprovals'],
+    ['monitor_change', 'pendingMonitorChangeApprovals'],
+  ] as const)(
+    'tracks %s approvals from pending to decided per message',
+    (kind, slice) => {
+      const pendingOn = (messageId: string, approvalId: string) =>
+        ev({
+          type: `${kind}_pending`,
+          messageId,
+          data: { approvalId, op: 'change', title: 'Launch watch' },
+        });
+      const state = run(liveStart(), [
+        pendingOn('other', 'x1'),
+        pendingOn(AI, 'm1'),
+        pendingOn(AI, 'm1'),
+        pendingOn(AI, 'm2'),
+        ev({
+          type: `${kind}_answered`,
+          data: { approvalId: 'm1', decision: 'reject' },
+        }),
+        ev({
+          type: `${kind}_answered`,
+          data: { approvalId: 'm2', decision: 'accept' },
+        }),
+      ]).state;
+
+      expect(state[slice][AI]).toEqual([
+        expect.objectContaining({
+          approvalId: 'm1',
+          title: 'Launch watch',
+          status: 'rejected',
+        }),
+        expect.objectContaining({ approvalId: 'm2', status: 'accepted' }),
+      ]);
+      expect(state[slice].other).toEqual([
+        expect.objectContaining({ approvalId: 'x1', status: 'pending' }),
+      ]);
+    },
+  );
 });
 
 describe('finalization and errors', () => {

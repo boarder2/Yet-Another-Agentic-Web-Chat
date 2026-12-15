@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   SimplifiedAgent: vi.fn(),
   doResume: vi.fn(),
   resolveChatAndEmbedding: vi.fn(),
+  getMonitor: vi.fn(),
 }));
 
 vi.mock('@/lib/db/queries', () => ({
@@ -88,6 +89,10 @@ vi.mock('@/lib/tokens/tracker', () => ({
 }));
 vi.mock('@/lib/providers/resolveModels', () => ({
   resolveChatAndEmbedding: mocks.resolveChatAndEmbedding,
+}));
+vi.mock('@/lib/monitors/service', () => ({
+  getMonitor: mocks.getMonitor,
+  MonitorNotFoundError: class MonitorNotFoundError extends Error {},
 }));
 
 import { evictByChatId, pauseRun, startRun } from './runHub';
@@ -244,4 +249,137 @@ describe('interactive run model snapshots', () => {
       }
     },
   );
+});
+
+describe('monitor_change approvals', () => {
+  const monitor = {
+    id: 'monitor-1',
+    mainChatId: 'chat-monitor',
+    mode: 'interactive' as const,
+  };
+
+  async function resumeMonitorChange(response: unknown) {
+    const chatId = `chat-monitor-${crypto.randomUUID()}`;
+    const messageId = crypto.randomUUID();
+    const aiMessageId = crypto.randomUUID();
+    const threadId = `${messageId}:1`;
+    const config = createAgentRunConfig({
+      ...makeConfig(chatId, messageId, aiMessageId),
+      monitor: { ...monitor, mainChatId: chatId },
+    });
+    const approval = {
+      id: crypto.randomUUID(),
+      chatId,
+      messageId,
+      threadId,
+      toolCallId: 'change-monitor-call',
+      engineInterruptId: 'engine-interrupt',
+      toolKind: 'monitor_change',
+      payload: {
+        op: 'change',
+        monitorId: monitor.id,
+        title: 'Launch watch',
+        reason: 'User asked',
+        change: { from: { prompt: 'a' }, to: { prompt: 'b' } },
+        createdAt: 1,
+      },
+      snapshot: { revision: 3 },
+      resolvedAt: null,
+      response: null,
+      resolutionKind: null,
+      createdAt: Date.now(),
+    };
+    mocks.findApproval.mockResolvedValue(approval);
+    mocks.findChat.mockResolvedValue({
+      id: chatId,
+      activeRunThreadId: threadId,
+      activeRunConfigSnapshot: config,
+    });
+    mocks.select.mockReturnValue({
+      from: vi.fn(() => ({
+        where: vi.fn().mockResolvedValue([approval]),
+      })),
+    });
+    const { run } = startRun({
+      chatId,
+      messageId,
+      aiMessageId,
+      threadId,
+      emitter: new EventEmitter(),
+      abortController: new AbortController(),
+      retrievalController: new AbortController(),
+      configSnapshot: config,
+      modelSnapshot: {
+        chatLlm: {} as BaseChatModel,
+        systemLlm: {} as BaseChatModel,
+        embedding: {} as CachedEmbeddings,
+        chatModelRef: config.chatModelRef,
+        systemModelRef: config.systemModelRef!,
+      },
+    });
+    pauseRun(run);
+    try {
+      await resumeRun(approval.id, response);
+      return run;
+    } finally {
+      evictByChatId(chatId);
+    }
+  }
+
+  const resumeArg = () => mocks.doResume.mock.calls[0][0].resumeArg;
+
+  it('resumes an accepted change in the monitor turn while the revision holds', async () => {
+    mocks.getMonitor.mockReturnValue({ revision: 3 });
+
+    await resumeMonitorChange({ decision: 'accept' });
+
+    expect(mocks.getMonitor).toHaveBeenCalledWith('monitor-1');
+    expect(resumeArg()).toEqual({ decision: 'accept' });
+    expect(mocks.SimplifiedAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        run: expect.objectContaining({
+          monitor: expect.objectContaining({
+            id: 'monitor-1',
+            mode: 'interactive',
+          }),
+        }),
+      }),
+    );
+  });
+
+  it('answers stale once the monitor moved to another revision', async () => {
+    mocks.getMonitor.mockReturnValue({ revision: 4 });
+
+    const run = await resumeMonitorChange({ decision: 'accept' });
+
+    expect(resumeArg()).toEqual({
+      __stale: true,
+      reason: 'Monitor "Launch watch" changed since the change was proposed.',
+    });
+    expect(run.eventLog.map((e) => e.ev.type)).toContain(
+      'monitor_change_stale',
+    );
+  });
+
+  it('answers stale once the monitor is gone', async () => {
+    const { MonitorNotFoundError } = await import('@/lib/monitors/service');
+    mocks.getMonitor.mockImplementation(() => {
+      throw new MonitorNotFoundError();
+    });
+
+    await resumeMonitorChange({ decision: 'accept' });
+
+    expect(resumeArg()).toEqual({
+      __stale: true,
+      reason:
+        'Monitor "Launch watch" was deleted since the change was proposed.',
+    });
+  });
+
+  it('passes a decline through without checking the revision', async () => {
+    await resumeMonitorChange({ decision: 'reject' });
+
+    expect(mocks.getMonitor).not.toHaveBeenCalled();
+    expect(resumeArg()).toEqual({ decision: 'reject' });
+  });
 });

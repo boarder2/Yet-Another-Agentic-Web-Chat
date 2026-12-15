@@ -529,6 +529,7 @@ export const approvalRequests = sqliteTable(
         'workspace_create',
         'skill_edit',
         'schedule_change',
+        'monitor_change',
         'mcp_tool',
       ],
     }).notNull(),

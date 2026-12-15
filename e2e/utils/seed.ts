@@ -901,3 +901,111 @@ export async function seedArtifact(
   const { artifactId } = saved.data as { artifactId: string };
   return { chatId, artifactId, messageId };
 }
+
+/** Open the test DB for a direct fixture write or read; closed after `fn`. */
+function withTestDb<T>(fn: (db: Database.Database) => T): T {
+  const db = new Database(E2E_DB_PATH);
+  try {
+    db.pragma('busy_timeout = 5000');
+    return fn(db);
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Seed a monitor with its main chat and first revision, written directly like
+ * `createMonitor` does: there is no monitor create route yet. No cron job is
+ * registered for it until a change is applied.
+ */
+export function seedMonitor(overrides: {
+  prompt: string;
+  cronExpression: string;
+  title?: string;
+  timezone?: string;
+}): { monitorId: string; chatId: string } {
+  const monitorId = uid();
+  const chatId = uid();
+  const title = overrides.title ?? uniq('monitor');
+  const timezone = overrides.timezone ?? 'UTC';
+  const seconds = Math.floor(Date.now() / 1000);
+  withTestDb((db) =>
+    db.transaction(() => {
+      db.prepare(
+        `INSERT INTO chats (id, title, createdAt, focusMode, monitor_id, monitor_role)
+         VALUES (?, ?, ?, 'webSearch', ?, 'main')`,
+      ).run(chatId, title, Date.now(), monitorId);
+      db.prepare(
+        `INSERT INTO monitors (id, chat_id, title, prompt, cron_expression, timezone, chat_model, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        monitorId,
+        chatId,
+        title,
+        overrides.prompt,
+        overrides.cronExpression,
+        timezone,
+        JSON.stringify({ provider: 'test', name: 'test-direct' }),
+        seconds,
+        seconds,
+      );
+      db.prepare(
+        `INSERT INTO monitor_revisions (id, monitor_id, revision, prompt, cron_expression, timezone, status, actor, source, created_at)
+         VALUES (?, ?, 1, ?, ?, ?, 'active', 'user', 'create', ?)`,
+      ).run(
+        uid(),
+        monitorId,
+        overrides.prompt,
+        overrides.cronExpression,
+        timezone,
+        seconds,
+      );
+    })(),
+  );
+  return { monitorId, chatId };
+}
+
+/** Seed a hidden check chat for a monitor, as a check run creates it. */
+export function seedMonitorCheckChat(monitorId: string): string {
+  const chatId = uid();
+  withTestDb((db) =>
+    db
+      .prepare(
+        `INSERT INTO chats (id, title, createdAt, focusMode, monitor_id, monitor_role)
+         VALUES (?, 'check', ?, 'webSearch', ?, 'check')`,
+      )
+      .run(chatId, Date.now(), monitorId),
+  );
+  return chatId;
+}
+
+/** Bump a monitor's revision as a concurrent change would. */
+export function bumpMonitorRevision(monitorId: string): void {
+  withTestDb((db) =>
+    db
+      .prepare('UPDATE monitors SET revision = revision + 1 WHERE id = ?')
+      .run(monitorId),
+  );
+}
+
+/** A monitor's current settings and its revision history, oldest first. */
+export function readMonitor(monitorId: string) {
+  return withTestDb((db) => ({
+    ...(db
+      .prepare(
+        'SELECT prompt, cron_expression AS cronExpression, timezone, status, revision FROM monitors WHERE id = ?',
+      )
+      .get(monitorId) as {
+      prompt: string;
+      cronExpression: string;
+      timezone: string;
+      status: string;
+      revision: number;
+    }),
+    revisions: db
+      .prepare(
+        'SELECT revision, cron_expression AS cronExpression, status, actor, source, reason FROM monitor_revisions WHERE monitor_id = ? ORDER BY revision',
+      )
+      .all(monitorId),
+  }));
+}

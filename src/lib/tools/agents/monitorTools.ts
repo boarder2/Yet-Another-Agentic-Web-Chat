@@ -1,12 +1,15 @@
 import { z } from 'zod';
+import { interrupt } from '@langchain/langgraph';
 import { defineTool } from '@/lib/tools/defineTool';
 import { fileTools, monitorFamily } from '@/lib/tools/workspace';
 import {
   classifyMonitorChange,
   effectiveChanges,
   monitorChangeError,
+  type MonitorChangeApprovalPayload,
   type MonitorChanges,
 } from '@/lib/monitors/changes';
+import { describeCronExpression } from '@/lib/scheduledTasks/validation';
 import {
   applyMonitorChange,
   createProposal,
@@ -55,6 +58,65 @@ const pick = (monitor: Monitor, keys: string[]): MonitorChanges =>
   Object.fromEntries(
     keys.map((key) => [key, monitor[key as keyof MonitorChanges]]),
   );
+
+/**
+ * Pause the turn for the user to approve `diff`, then apply it as theirs.
+ * The run host answers `__stale` when the monitor's revision moved meanwhile.
+ */
+function applyWithApproval(
+  current: Monitor,
+  diff: MonitorChanges,
+  reason: string,
+  toolCallId: string,
+): string {
+  const payload: MonitorChangeApprovalPayload = {
+    op: 'change',
+    monitorId: current.id,
+    title: current.title,
+    reason,
+    change: { from: pick(current, Object.keys(diff)), to: diff },
+    ...(diff.cronExpression && {
+      cadence: {
+        from: describeCronExpression(current.cronExpression),
+        to: describeCronExpression(diff.cronExpression),
+      },
+    }),
+    createdAt: Date.now(),
+  };
+  const response = interrupt({
+    kind: 'monitor_change',
+    toolCallId,
+    // Correlation key the stream driver pushed at tool start.
+    markupKey: reason,
+    payload,
+    snapshot: { revision: current.revision },
+  }) as {
+    decision?: string;
+    freeformText?: string;
+    __stale?: boolean;
+    reason?: string;
+  } | null;
+
+  if (response?.__stale) {
+    return `${response.reason ?? 'The monitor changed since this change was proposed.'} Nothing was applied; check its current settings and propose the change again if it still applies.`;
+  }
+  if (response?.decision !== 'accept') {
+    const why = response?.freeformText ? `: ${response.freeformText}` : '';
+    return `The user declined the change${why}. Nothing was applied.`;
+  }
+  try {
+    applyMonitorChange(current.id, diff, {
+      actor: 'user',
+      source: 'chat_approval',
+      reason,
+      checkId: null,
+      expectedRevision: current.revision,
+    });
+  } catch (err) {
+    return `Error: ${err instanceof Error ? err.message : String(err)}`;
+  }
+  return `Applied with the user's approval: ${JSON.stringify(diff)}.`;
+}
 
 export const changeMonitorTool = defineTool(
   async (input, runtime): Promise<string> => {
@@ -112,7 +174,7 @@ export const changeMonitorTool = defineTool(
     }
 
     if (config.mode === 'interactive') {
-      return 'This change needs the user to approve it, which is not available yet. Ask the user to make the change from the monitor settings.';
+      return applyWithApproval(current, diff, input.reason, runtime.toolCallId);
     }
     const proposal = createProposal(current, {
       checkId: config.checkId!,

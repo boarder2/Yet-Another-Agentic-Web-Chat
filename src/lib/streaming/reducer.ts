@@ -40,6 +40,7 @@ import type {
   PendingEditApproval,
   PendingSkillEditApproval,
   PendingScheduleChangeApproval,
+  PendingMonitorChangeApproval,
   PendingMcpApproval,
 } from './chatState';
 import { panelExecutorTokens, type StreamEvent } from './events';
@@ -109,6 +110,7 @@ export interface ChatStreamState {
     string,
     PendingScheduleChangeApproval[]
   >;
+  pendingMonitorChangeApprovals: Record<string, PendingMonitorChangeApproval[]>;
   pendingMcpApprovals: Record<string, PendingMcpApproval[]>;
   chartSpecsByMessage: Record<string, Record<string, ChartSpec>>;
 }
@@ -129,6 +131,7 @@ export type LocalAction =
       editApprovals?: PendingEditApproval[];
       skillEditApprovals?: PendingSkillEditApproval[];
       scheduleChangeApprovals?: PendingScheduleChangeApproval[];
+      monitorChangeApprovals?: PendingMonitorChangeApproval[];
       mcpApprovals?: PendingMcpApproval[];
     }
   | { type: 'set_messages'; updater: (messages: Message[]) => Message[] };
@@ -168,6 +171,7 @@ export function initialChatStreamState(
     pendingEditApprovals: {},
     pendingSkillEditApprovals: {},
     pendingScheduleChangeApprovals: {},
+    pendingMonitorChangeApprovals: {},
     pendingMcpApprovals: {},
     chartSpecsByMessage: {},
   };
@@ -269,7 +273,7 @@ function bufferWidgetToken(
 }
 
 /** Set the status of every matching item across all buckets of a pending map. */
-function sweepStatus<T>(
+export function sweepStatus<T>(
   record: Record<string, T[]>,
   matches: (item: T) => boolean,
   status: string,
@@ -395,6 +399,11 @@ function reduceStreamAction(
           ...state.pendingScheduleChangeApprovals,
           [action.messageId]: action.scheduleChangeApprovals,
         };
+      if (action.monitorChangeApprovals)
+        next.pendingMonitorChangeApprovals = {
+          ...state.pendingMonitorChangeApprovals,
+          [action.messageId]: action.monitorChangeApprovals,
+        };
       if (action.mcpApprovals)
         next.pendingMcpApprovals = {
           ...state.pendingMcpApprovals,
@@ -430,6 +439,7 @@ function reduceStreamAction(
           pendingEditApprovals: {},
           pendingSkillEditApprovals: {},
           pendingScheduleChangeApprovals: {},
+          pendingMonitorChangeApprovals: {},
           pendingMcpApprovals: {},
         },
         effects,
@@ -956,16 +966,47 @@ function reduceStreamAction(
       return reduceWorkspaceEditAnswered(state, action, effects);
 
     case 'skill_edit_pending':
-      return reduceSkillEditPending(state, action, effects);
+      return reduceDecisionPending(
+        state,
+        'pendingSkillEditApprovals',
+        action,
+        effects,
+      );
 
     case 'skill_edit_answered':
       return reduceSkillEditAnswered(state, action, effects);
 
     case 'schedule_change_pending':
-      return reduceScheduleChangePending(state, action, effects);
+      return reduceDecisionPending(
+        state,
+        'pendingScheduleChangeApprovals',
+        action,
+        effects,
+      );
 
     case 'schedule_change_answered':
-      return reduceScheduleChangeAnswered(state, action, effects);
+      return reduceDecisionAnswered(
+        state,
+        'pendingScheduleChangeApprovals',
+        action,
+        effects,
+      );
+
+    case 'monitor_change_pending':
+      return reduceDecisionPending(
+        state,
+        'pendingMonitorChangeApprovals',
+        action,
+        effects,
+      );
+
+    case 'monitor_change_answered':
+      return reduceDecisionAnswered(
+        state,
+        'pendingMonitorChangeApprovals',
+        action,
+        effects,
+      );
 
     case 'mcp_tool_pending':
       return reduceMcpPending(state, action, effects);
@@ -1259,33 +1300,6 @@ function reduceWorkspaceEditAnswered(
   };
 }
 
-function reduceSkillEditPending(
-  state: ChatStreamState,
-  action: WithData<Record<string, unknown>>,
-  effects: StreamEffect[],
-): ReduceResult {
-  const msgId = msgIdFor(state, action);
-  const d = action.data;
-  const existing = state.pendingSkillEditApprovals[msgId] ?? [];
-  if (existing.some((a) => a.approvalId === d.approvalId)) {
-    return { state, effects };
-  }
-  effects.push({ kind: 'bumpScroll' });
-  return {
-    state: {
-      ...state,
-      pendingSkillEditApprovals: {
-        ...state.pendingSkillEditApprovals,
-        [msgId]: [
-          ...existing,
-          { ...d, status: 'pending' } as unknown as PendingSkillEditApproval,
-        ],
-      },
-    },
-    effects,
-  };
-}
-
 function reduceSkillEditAnswered(
   state: ChatStreamState,
   action: WithData<Record<string, unknown>>,
@@ -1315,14 +1329,21 @@ function reduceSkillEditAnswered(
   return { state: next, effects };
 }
 
-function reduceScheduleChangePending(
+/** Approval slices the user accepts or rejects as a whole. */
+type DecisionSlice =
+  | 'pendingSkillEditApprovals'
+  | 'pendingScheduleChangeApprovals'
+  | 'pendingMonitorChangeApprovals';
+
+function reduceDecisionPending(
   state: ChatStreamState,
+  slice: DecisionSlice,
   action: WithData<Record<string, unknown>>,
   effects: StreamEffect[],
 ): ReduceResult {
   const msgId = msgIdFor(state, action);
   const d = action.data;
-  const existing = state.pendingScheduleChangeApprovals[msgId] ?? [];
+  const existing: { approvalId: string }[] = state[slice][msgId] ?? [];
   if (existing.some((a) => a.approvalId === d.approvalId)) {
     return { state, effects };
   }
@@ -1330,41 +1351,32 @@ function reduceScheduleChangePending(
   return {
     state: {
       ...state,
-      pendingScheduleChangeApprovals: {
-        ...state.pendingScheduleChangeApprovals,
-        [msgId]: [
-          ...existing,
-          {
-            ...d,
-            status: 'pending',
-          } as unknown as PendingScheduleChangeApproval,
-        ],
+      [slice]: {
+        ...state[slice],
+        [msgId]: [...existing, { ...d, status: 'pending' }],
       },
     },
     effects,
   };
 }
 
-function reduceScheduleChangeAnswered(
+function reduceDecisionAnswered(
   state: ChatStreamState,
+  slice: Exclude<DecisionSlice, 'pendingSkillEditApprovals'>,
   action: WithData<Record<string, unknown>>,
   effects: StreamEffect[],
 ): ReduceResult {
   const msgId = msgIdFor(state, action);
   const d = action.data;
   const status = d.decision === 'reject' ? 'rejected' : 'accepted';
+  const existing: { approvalId: string }[] = state[slice][msgId] ?? [];
   return {
     state: {
       ...state,
-      pendingScheduleChangeApprovals: {
-        ...state.pendingScheduleChangeApprovals,
-        [msgId]: (state.pendingScheduleChangeApprovals[msgId] ?? []).map((a) =>
-          a.approvalId === d.approvalId
-            ? {
-                ...a,
-                status: status as PendingScheduleChangeApproval['status'],
-              }
-            : a,
+      [slice]: {
+        ...state[slice],
+        [msgId]: existing.map((a) =>
+          a.approvalId === d.approvalId ? { ...a, status } : a,
         ),
       },
     },
@@ -1462,6 +1474,11 @@ function reduceStale(
         (a) => match(a.approvalId),
         'cancelled',
       ),
+      pendingMonitorChangeApprovals: sweepStatus(
+        state.pendingMonitorChangeApprovals,
+        (a) => match(a.approvalId),
+        'cancelled',
+      ),
       pendingMcpApprovals: sweepStatus(
         state.pendingMcpApprovals,
         (a) => match(a.approvalId),
@@ -1510,6 +1527,11 @@ function reduceCancelled(
       ),
       pendingScheduleChangeApprovals: sweepStatus(
         state.pendingScheduleChangeApprovals,
+        (a) => match(a.approvalId),
+        'cancelled',
+      ),
+      pendingMonitorChangeApprovals: sweepStatus(
+        state.pendingMonitorChangeApprovals,
         (a) => match(a.approvalId),
         'cancelled',
       ),

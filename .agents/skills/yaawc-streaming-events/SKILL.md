@@ -67,7 +67,7 @@ A model that narrates a placement (`{chart_1}` or a bare `show_chart` line) inst
 
 ## Approval / interrupt events
 
-`runHost` emits `${kind}_pending` on first observation; each has an `*_answered` companion. Wire uses canonical kinds (`ask_user`, `workspace_edit`, `workspace_create`, `skill_edit`, `code_execution`, `mcp_tool`); `normalizeStreamEvent` maps legacy aliases from persisted buffers. The reducer dedupes against the mount-time `/api/approvals/pending` fetch (`seed_approvals`) by `approvalId`. UI: approval cards (`CodeExecution`, `UserQuestionPrompt`, `WorkspaceEditApproval`, `SkillEditApproval`, `McpToolApproval`).
+`runHost` emits `${kind}_pending` on first observation; each has an `*_answered` companion, and a `*_stale` one when resume-time external state no longer matches the interrupt's snapshot (the tool then gets a `__stale` result instead of the user's answer). Wire uses canonical kinds (`ask_user`, `workspace_edit`, `workspace_create`, `skill_edit`, `schedule_change`, `monitor_change`, `code_execution`, `mcp_tool`); `normalizeStreamEvent` maps legacy aliases from persisted buffers. `monitor_change` payloads are discriminated by `op` (`change`: the `{ from, to }` settings diff plus readable cadences and the agent's reason; its staleness snapshot is the monitor `revision`). The reducer dedupes against the mount-time `/api/approvals/pending` fetch (`seed_approvals`) by `approvalId`. UI: approval cards (`CodeExecution`, `UserQuestionPrompt`, `WorkspaceEditApproval`, `SkillEditApproval`, `ScheduleChangeApproval`, `MonitorChangeApproval`, `McpToolApproval`).
 
 ## Widget-builder stream
 

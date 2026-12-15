@@ -427,7 +427,11 @@ function isRejection(toolKind: ToolKind, response: unknown): boolean {
   if (toolKind === 'workspace_edit' || toolKind === 'workspace_create') {
     return decision === 'reject' || decision === 'always_prompt';
   }
-  if (toolKind === 'skill_edit' || toolKind === 'schedule_change') {
+  if (
+    toolKind === 'skill_edit' ||
+    toolKind === 'schedule_change' ||
+    toolKind === 'monitor_change'
+  ) {
     return decision === 'reject';
   }
   if (toolKind === 'mcp_tool') {
@@ -549,6 +553,29 @@ async function assertSnapshotFresh(
           `Scheduled task "${name ?? scheduleId}" changed since the change was proposed; resolve again.`,
         );
       }
+    }
+  }
+
+  if (approval.toolKind === 'monitor_change') {
+    const { getMonitor, MonitorNotFoundError } =
+      await import('@/lib/monitors/service');
+    const { monitorId, title } = payload as {
+      monitorId: string;
+      title: string;
+    };
+    let revision: number;
+    try {
+      ({ revision } = getMonitor(monitorId));
+    } catch (err) {
+      if (!(err instanceof MonitorNotFoundError)) throw err;
+      throw new StaleSnapshotError(
+        `Monitor "${title}" was deleted since the change was proposed.`,
+      );
+    }
+    if (revision !== snapshot.revision) {
+      throw new StaleSnapshotError(
+        `Monitor "${title}" changed since the change was proposed.`,
+      );
     }
   }
 }

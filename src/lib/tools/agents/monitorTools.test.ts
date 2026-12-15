@@ -17,6 +17,7 @@ import {
 import * as schema from '@/lib/db/schema';
 import type { AgentMonitorConfig } from '@/lib/search/agentRunConfig';
 
+const interrupt = vi.fn();
 const sqlite = new Database(':memory:');
 const testDb = drizzle(sqlite, { schema });
 const dataDir = mkdtempSync(join(tmpdir(), 'yaawc-monitor-tools-'));
@@ -33,6 +34,10 @@ beforeAll(async () => {
     unregisterCronJob: vi.fn(),
   }));
   vi.doMock('@/lib/monitors/runner', () => ({ runMonitorCheck: vi.fn() }));
+  vi.doMock('@langchain/langgraph', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@langchain/langgraph')>()),
+    interrupt,
+  }));
   vi.resetModules();
   migrate(testDb, { migrationsFolder: 'drizzle' });
   tools = await import('./monitorTools');
@@ -46,10 +51,12 @@ afterAll(() => {
   vi.doUnmock('@/lib/db');
   vi.doUnmock('@/lib/scheduledTasks/cronJobs');
   vi.doUnmock('@/lib/monitors/runner');
+  vi.doUnmock('@langchain/langgraph');
   vi.unstubAllEnvs();
 });
 
 beforeEach(() => {
+  interrupt.mockReset();
   for (const table of [
     schema.monitors,
     schema.monitorRevisions,
@@ -218,19 +225,128 @@ describe('change_monitor', () => {
     ]);
   });
 
-  it('does not apply a non-reducing change in an interactive turn yet', async () => {
-    const monitor = create();
+  describe('in an interactive turn', () => {
+    const interactive = (monitor: { id: string; chatId: string }) => ({
+      id: monitor.id,
+      mainChatId: monitor.chatId,
+      mode: 'interactive' as const,
+    });
+    const args = {
+      prompt: 'Watch the landing too',
+      cron: '0 9 * * *',
+      timezone: 'Europe/Berlin',
+      reason: 'User asked',
+    };
 
-    const result = await invoke(
-      tools.changeMonitorTool,
-      { prompt: 'Watch the landing too', reason: 'User asked' },
-      { id: monitor.id, mainChatId: monitor.chatId, mode: 'interactive' },
-    );
+    it('asks for approval and applies an accepted change as the user', async () => {
+      const monitor = create();
+      interrupt.mockReturnValue({ decision: 'accept' });
 
-    expect(result).toContain('not available yet');
-    expect(service.getMonitor(monitor.id).revision).toBe(1);
-    expect(testDb.select().from(schema.monitorProposals).all()).toEqual([]);
-    expect(mainChatContent(monitor.chatId)).toEqual([]);
+      const result = await invoke(
+        tools.changeMonitorTool,
+        args,
+        interactive(monitor),
+      );
+
+      expect(interrupt).toHaveBeenCalledWith({
+        kind: 'monitor_change',
+        toolCallId: 'call-1',
+        markupKey: 'User asked',
+        payload: {
+          op: 'change',
+          monitorId: monitor.id,
+          title: 'Launch watch',
+          reason: 'User asked',
+          change: {
+            from: {
+              prompt: 'Watch the launch',
+              cronExpression: '0 * * * *',
+              timezone: 'UTC',
+            },
+            to: {
+              prompt: 'Watch the landing too',
+              cronExpression: '0 9 * * *',
+              timezone: 'Europe/Berlin',
+            },
+          },
+          cadence: { from: '0 * * * *', to: 'daily 09:00' },
+          createdAt: expect.any(Number),
+        },
+        snapshot: { revision: 1 },
+      });
+      expect(result).toContain("Applied with the user's approval");
+      expect(service.getMonitor(monitor.id)).toMatchObject({
+        prompt: 'Watch the landing too',
+        cronExpression: '0 9 * * *',
+        timezone: 'Europe/Berlin',
+        revision: 2,
+      });
+      expect(
+        testDb
+          .select()
+          .from(schema.monitorRevisions)
+          .where(eq(schema.monitorRevisions.revision, 2))
+          .get(),
+      ).toMatchObject({
+        actor: 'user',
+        source: 'chat_approval',
+        reason: 'User asked',
+        checkId: null,
+      });
+      // A change the user approved needs no notice.
+      expect(mainChatContent(monitor.chatId)).toEqual([]);
+    });
+
+    it('applies nothing when the user declines', async () => {
+      const monitor = create();
+      interrupt.mockReturnValue({
+        decision: 'reject',
+        freeformText: 'Keep it hourly',
+      });
+
+      expect(
+        await invoke(tools.changeMonitorTool, args, interactive(monitor)),
+      ).toBe(
+        'The user declined the change: Keep it hourly. Nothing was applied.',
+      );
+      expect(service.getMonitor(monitor.id).revision).toBe(1);
+    });
+
+    it('applies nothing when the approval went stale', async () => {
+      const monitor = create();
+      interrupt.mockReturnValue({
+        __stale: true,
+        reason: 'Monitor "Launch watch" changed since the change was proposed.',
+      });
+
+      expect(
+        await invoke(tools.changeMonitorTool, args, interactive(monitor)),
+      ).toMatch(/^Monitor "Launch watch" changed .* Nothing was applied/);
+      expect(service.getMonitor(monitor.id).revision).toBe(1);
+    });
+
+    it('applies a reducing change without asking', async () => {
+      const monitor = create();
+
+      const result = await invoke(
+        tools.changeMonitorTool,
+        { status: 'paused', reason: 'User is away' },
+        interactive(monitor),
+      );
+
+      expect(interrupt).not.toHaveBeenCalled();
+      expect(result).toContain('Applied');
+      expect(
+        testDb
+          .select()
+          .from(schema.monitorRevisions)
+          .where(eq(schema.monitorRevisions.revision, 2))
+          .get(),
+      ).toMatchObject({ actor: 'agent', source: 'interactive_auto' });
+      expect(mainChatContent(monitor.chatId)).toEqual([
+        expect.stringContaining('```yaawc:monitor_notice\n'),
+      ]);
+    });
   });
 
   it('reports a change that changes nothing', async () => {

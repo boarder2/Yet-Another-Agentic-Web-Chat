@@ -280,19 +280,23 @@ export async function startChatTurn(
   // RECORD (authoritative), not the request body. For a new chat the row is
   // created in handleHistorySave (fire-and-forget below), so fall back to
   // body.workspaceId only for the very first message. ---
-  let resolvedWorkspaceId: string | null = null;
+  const existingChat = await db.query.chats.findFirst({
+    where: eq(chats.id, message.chatId),
+  });
+  if (existingChat?.monitorRole === 'check') {
+    return {
+      status: 403,
+      body: { error: 'A monitor check transcript cannot be continued.' },
+    };
+  }
+  const resolvedWorkspaceId: string | null =
+    existingChat?.workspaceId ?? body.workspaceId ?? null;
   let resolvedWorkspace: typeof workspaces.$inferSelect | null = null;
-  {
-    const existingChat = await db.query.chats.findFirst({
-      where: eq(chats.id, message.chatId),
-    });
-    resolvedWorkspaceId = existingChat?.workspaceId ?? body.workspaceId ?? null;
-    if (resolvedWorkspaceId) {
-      resolvedWorkspace =
-        (await db.query.workspaces.findFirst({
-          where: eq(workspaces.id, resolvedWorkspaceId),
-        })) ?? null;
-    }
+  if (resolvedWorkspaceId) {
+    resolvedWorkspace =
+      (await db.query.workspaces.findFirst({
+        where: eq(workspaces.id, resolvedWorkspaceId),
+      })) ?? null;
   }
 
   // A workspace with a pinned model set overrides whatever the client sent —
@@ -669,6 +673,14 @@ export async function startChatTurn(
     memoryEnabled: body.memoryEnabled ?? false,
     clock,
     panel: panelConfig ?? null,
+    ...(existingChat?.monitorRole === 'main' &&
+      existingChat.monitorId && {
+        monitor: {
+          id: existingChat.monitorId,
+          mainChatId: message.chatId,
+          mode: 'interactive' as const,
+        },
+      }),
   });
 
   const handler = new SimplifiedAgent({

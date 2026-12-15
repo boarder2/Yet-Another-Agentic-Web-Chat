@@ -23,6 +23,8 @@ import {
   PendingScheduleChangeApproval,
   ScheduleChangeApproval,
 } from './ScheduleChangeApproval';
+import { MonitorChangeApproval } from './MonitorChangeApproval';
+import type { PendingMonitorChangeApproval } from '@/lib/streaming/chatState';
 import { PendingMcpApproval, McpToolApproval } from './McpToolApproval';
 import { toast } from 'sonner';
 import { useRemoveSteer, useSteerRun } from '@/lib/hooks/api/useActiveRuns';
@@ -102,6 +104,8 @@ const Chat = ({
   onSkillEditDecide,
   pendingScheduleChangeApprovals = {},
   onScheduleChangeDecide,
+  pendingMonitorChangeApprovals = {},
+  onMonitorChangeDecide,
   pendingMcpApprovals = {},
   onMcpToolDecide,
   pendingImages,
@@ -191,6 +195,15 @@ const Chat = ({
     PendingScheduleChangeApproval[]
   >;
   onScheduleChangeDecide?: (
+    approvalId: string,
+    decision: 'accept' | 'reject',
+    freeformText?: string,
+  ) => void;
+  pendingMonitorChangeApprovals?: Record<
+    string,
+    PendingMonitorChangeApproval[]
+  >;
+  onMonitorChangeDecide?: (
     approvalId: string,
     decision: 'accept' | 'reject',
     freeformText?: string,
@@ -652,6 +665,25 @@ const Chat = ({
               systemModel={current.systemModel}
               enabled={current.enabled}
               onDecide={onScheduleChangeDecide}
+              onDismiss={() => {
+                setTimeout(() => {
+                  document.getElementById('message-input')?.focus();
+                }, 0);
+              }}
+            />
+          );
+        })()}
+        {/* Monitor change approval queue */}
+        {(() => {
+          const current = Object.values(pendingMonitorChangeApprovals)
+            .flat()
+            .find((a) => a.status === 'pending');
+          if (!current || !onMonitorChangeDecide) return null;
+          return (
+            <MonitorChangeApproval
+              key={current.approvalId}
+              approval={current}
+              onDecide={onMonitorChangeDecide}
               onDismiss={() => {
                 setTimeout(() => {
                   document.getElementById('message-input')?.focus();

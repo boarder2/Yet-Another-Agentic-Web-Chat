@@ -59,7 +59,7 @@ If `systemModel` is omitted it falls back to the complete Chat reference, includ
 | ----------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `/api/chat/cancel`                  | POST        | Hard-cancel. `{ messageId }`                                                                                              |
 | `/api/chat/compact`                 | POST        | Summarize history. `{ chatId, instructions?, chatModel?, systemModel? }` → `{ compactionSummary, tokensBefore/After }`    |
-| `/api/chat/runs/active`             | GET         | Running/awaiting runs → `{ active, stale, unreadCount, awaitingAttentionCount }`                                          |
+| `/api/chat/runs/active`             | GET         | Running/awaiting runs → `{ active, stale, unreadCount, monitorUnreadCount, awaitingAttentionCount }`                      |
 | `/api/chat/runs/[messageId]/stream` | GET         | Re-attach to a run. `from=<seq>`, `chatId` → NDJSON stream or `{"type":"gone"}`                                           |
 | `/api/chat/runs/resume`             | POST        | Resume paused run. `{ approvalId, response }` or `{ resumeMap }`                                                          |
 | `/api/chat/steer`                   | POST/DELETE | Queue a steer `{ messageId, content }` → `{ steerId }`; withdraw `{ messageId, steerId }`. 409 once not accepted/received |
@@ -93,7 +93,8 @@ If `systemModel` is omitted it falls back to the complete Chat reference, includ
 
 Domain skills own their route contracts and failure semantics:
 
-- `/api/workspaces/*` — `yaawc-workspace-files`
+- `/api/workspaces/*`, `/api/chats/[id]/files*` — `yaawc-workspace-files`
+- `/api/monitors/*` — monitor CRUD, check now, check log, revisions/revert, proposals; errors map not found/validation/conflict to 404/400/409 (`src/lib/monitors/http.ts`)
 - `/api/artifacts/*` — `yaawc-artifacts`
 - `/api/workflows/*`, `/api/schedules/*` — `yaawc-automation`
 - `/api/skills/*` — `yaawc-runtime-skills`

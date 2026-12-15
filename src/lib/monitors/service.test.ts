@@ -313,6 +313,193 @@ describe('resolveProposal', () => {
   });
 });
 
+describe('editMonitor', () => {
+  const chatTitle = (chatId: string) =>
+    testDb.select().from(schema.chats).where(eq(schema.chats.id, chatId)).get();
+
+  it('applies settings as one ui revision and details in place', () => {
+    const monitor = create();
+    const updated = service.editMonitor(
+      monitor.id,
+      {
+        title: ' Launch day ',
+        prompt: 'Watch the launch closely',
+        cronExpression: '0 * * * *',
+        chatModel: { provider: 'test', name: 'other' },
+      },
+      1,
+    );
+
+    expect(updated).toMatchObject({
+      title: 'Launch day',
+      prompt: 'Watch the launch closely',
+      chatModel: { provider: 'test', name: 'other' },
+      revision: 2,
+    });
+    expect(revisions(monitor.id)[1]).toMatchObject({
+      revision: 2,
+      prompt: 'Watch the launch closely',
+      actor: 'user',
+      source: 'ui',
+    });
+    expect(chatTitle(monitor.chatId)).toMatchObject({
+      title: 'Launch day',
+      titleLocked: 1,
+    });
+  });
+
+  it('changes title or models without a revision, and nothing for a no-op', () => {
+    const monitor = create();
+    expect(
+      service.editMonitor(monitor.id, { systemModel: null, title: 'Renamed' }),
+    ).toMatchObject({ title: 'Renamed', revision: 1 });
+    expect(
+      service.editMonitor(monitor.id, { prompt: 'Watch the launch' }),
+    ).toMatchObject({ revision: 1 });
+    expect(revisions(monitor.id)).toHaveLength(1);
+  });
+
+  it('refuses a stale revision, an empty title, and invalid settings', () => {
+    const monitor = create();
+    expect(() => service.editMonitor(monitor.id, { title: 'X' }, 2)).toThrow(
+      service.MonitorConflictError,
+    );
+    expect(() => service.editMonitor(monitor.id, { title: '  ' })).toThrow(
+      service.MonitorValidationError,
+    );
+    expect(() =>
+      service.editMonitor(monitor.id, { timezone: 'Mars/Base' }),
+    ).toThrow(service.MonitorValidationError);
+    expect(service.getMonitor(monitor.id)).toMatchObject({
+      title: 'Launch watch',
+      revision: 1,
+    });
+  });
+});
+
+describe('monitor views', () => {
+  const markUnread = (chatId: string) =>
+    testDb
+      .update(schema.chats)
+      .set({ lastRunViewed: 0, lastRunStatus: 'completed' })
+      .where(eq(schema.chats.id, chatId))
+      .run();
+
+  it('lists unread first with cadence, workspace, and running state', () => {
+    const workspace = testDb
+      .insert(schema.workspaces)
+      .values({ name: 'Research' })
+      .returning()
+      .get();
+    const read = create(workspace.id);
+    const unread = create();
+    markUnread(unread.chatId);
+    testDb
+      .insert(schema.monitorChecks)
+      .values({ monitorId: read.id, trigger: 'manual', status: 'running' })
+      .run();
+
+    expect(
+      service.listMonitors().map((m) => ({
+        id: m.id,
+        unread: m.unread,
+        running: m.running,
+        workspace: m.workspace,
+        cadence: m.cadence,
+      })),
+    ).toEqual([
+      {
+        id: unread.id,
+        unread: true,
+        running: false,
+        workspace: null,
+        cadence: '0 * * * *',
+      },
+      {
+        id: read.id,
+        unread: false,
+        running: true,
+        workspace: { id: workspace.id, name: 'Research' },
+        cadence: '0 * * * *',
+      },
+    ]);
+    expect(() => service.getMonitorView('missing')).toThrow(
+      service.MonitorNotFoundError,
+    );
+  });
+
+  it('lists checks newest first, flagging purged transcripts', () => {
+    const monitor = create();
+    testDb
+      .insert(schema.chats)
+      .values({
+        id: 'kept',
+        title: 'check',
+        createdAt: Date.now(),
+        focusMode: 'webSearch',
+        monitorId: monitor.id,
+        monitorRole: 'check',
+      })
+      .run();
+    for (const chatId of ['purged', 'kept'])
+      testDb
+        .insert(schema.monitorChecks)
+        .values({
+          monitorId: monitor.id,
+          chatId,
+          trigger: 'cron',
+          status: 'silent',
+          startedAt: new Date('2026-01-01T00:00:00Z'),
+        })
+        .run();
+
+    expect(
+      service.listChecks(monitor.id).map((c) => [c.chatId, c.chatExists]),
+    ).toEqual([
+      ['kept', true],
+      ['purged', false],
+    ]);
+  });
+
+  it('shows a proposal against its base revision', () => {
+    const monitor = create();
+    const { id } = proposal(monitor.id, 1);
+    service.applyMonitorChange(monitor.id, { prompt: 'Changed' }, userEdit);
+
+    expect(service.getProposalView(monitor.id, id)).toMatchObject({
+      proposal: { id, status: 'pending', baseRevision: 1 },
+      change: {
+        from: { cronExpression: '0 * * * *' },
+        to: { cronExpression: '*/30 * * * *' },
+      },
+      cadence: { from: '0 * * * *', to: '*/30 * * * *' },
+      currentRevision: 2,
+    });
+    expect(() => service.getProposalView('other', id)).toThrow(
+      service.MonitorNotFoundError,
+    );
+  });
+
+  it('scopes files only to a monitor main chat', async () => {
+    const monitor = create();
+    testDb
+      .insert(schema.chats)
+      .values({
+        id: 'plain',
+        title: 'plain',
+        createdAt: Date.now(),
+        focusMode: 'webSearch',
+      })
+      .run();
+    expect(await service.chatFileScope(monitor.chatId)).toEqual({
+      kind: 'chat',
+      id: monitor.chatId,
+    });
+    expect(await service.chatFileScope('plain')).toBeNull();
+    expect(await service.chatFileScope('missing')).toBeNull();
+  });
+});
+
 describe('deleteMonitor', () => {
   const seedOwned = async (monitor: { id: string; chatId: string }) => {
     testDb

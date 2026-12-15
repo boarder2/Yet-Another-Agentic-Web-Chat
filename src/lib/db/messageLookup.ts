@@ -34,13 +34,16 @@ export function getMessageById(
       chatTitle: chats.title,
       chatWorkspaceId: chats.workspaceId,
       isPrivate: chats.isPrivate,
+      monitorRole: chats.monitorRole,
     })
     .from(messages)
     .leftJoin(chats, eq(chats.id, messages.chatId))
     .where(eq(messages.id, messageId))
     .get();
 
-  if (!row) return { ok: false, reason: 'not_found' };
+  // A check chat's transcript is reachable only through its check log.
+  if (!row || row.monitorRole === 'check')
+    return { ok: false, reason: 'not_found' };
 
   if (opts.workspaceId !== undefined) {
     const expected = opts.workspaceId ?? null;

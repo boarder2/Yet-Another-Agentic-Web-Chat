@@ -915,8 +915,8 @@ function withTestDb<T>(fn: (db: Database.Database) => T): T {
 
 /**
  * Seed a monitor with its main chat and first revision, written directly like
- * `createMonitor` does: there is no monitor create route yet. No cron job is
- * registered for it until a change is applied.
+ * `createMonitor` does, with any chat model (`postMonitor` validates). No cron
+ * job is registered for it until a change is applied.
  */
 export function seedMonitor(overrides: {
   prompt: string;
@@ -1008,4 +1008,95 @@ export function readMonitor(monitorId: string) {
       )
       .all(monitorId),
   }));
+}
+
+/** A cadence that never fires during a test run (Feb 29 only). */
+export const NEVER_CRON = '0 3 29 2 *';
+
+export interface CreatedMonitor {
+  monitor: { id: string; chatId: string; revision: number } & Record<
+    string,
+    unknown
+  >;
+  check: { checkId: string; status: 'running' | 'skipped' } | null;
+}
+
+/**
+ * Create a monitor through `POST /api/monitors` on a never-firing cadence,
+ * checking with test model `chatModel`. No first check unless asked for.
+ */
+export async function postMonitor(
+  request: APIRequestContext,
+  overrides: {
+    chatModel?: string;
+    title?: string;
+    prompt?: string;
+    workspaceId?: string;
+    runFirstCheck?: boolean;
+  } = {},
+): Promise<CreatedMonitor> {
+  const res = await request.post('/api/monitors', {
+    data: {
+      title: overrides.title ?? uniq('monitor'),
+      prompt: overrides.prompt ?? 'Watch the launch.',
+      cron: NEVER_CRON,
+      timezone: 'UTC',
+      chatModel: {
+        provider: 'test',
+        name: overrides.chatModel ?? 'test-direct',
+      },
+      workspaceId: overrides.workspaceId,
+      runFirstCheck: overrides.runFirstCheck ?? false,
+    },
+  });
+  expect(res.status()).toBe(201);
+  return (await res.json()) as CreatedMonitor;
+}
+
+/** Wait for a monitor check to finish and return its check-log row. */
+export async function waitForMonitorCheck(
+  request: APIRequestContext,
+  monitorId: string,
+  checkId: string,
+): Promise<Record<string, unknown>> {
+  let row: Record<string, unknown> | undefined;
+  await expect
+    .poll(
+      async () => {
+        const res = await request.get(`/api/monitors/${monitorId}/checks`);
+        const { checks } = (await res.json()) as {
+          checks: Record<string, unknown>[];
+        };
+        row = checks.find((c) => c.id === checkId);
+        return row?.status;
+      },
+      { timeout: 60_000 },
+    )
+    .not.toBe('running');
+  return row!;
+}
+
+/** Seed a pending proposal, as a check's `change_monitor` creates one. */
+export function seedMonitorProposal(
+  monitorId: string,
+  changes: Record<string, string>,
+  baseRevision = 1,
+): string {
+  const id = uid();
+  withTestDb((db) =>
+    db
+      .prepare(
+        `INSERT INTO monitor_proposals (id, monitor_id, check_id, changes, reason, base_revision, created_at)
+         VALUES (?, ?, ?, ?, 'Scripted proposal.', ?, ?)`,
+      )
+      .run(
+        id,
+        monitorId,
+        uid(),
+        JSON.stringify(changes),
+        baseRevision,
+        Math.floor(Date.now() / 1000),
+      ),
+  );
+  return id;
 }

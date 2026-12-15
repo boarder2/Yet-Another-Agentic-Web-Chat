@@ -17,6 +17,8 @@ export interface ActiveRunsData {
   /** Legacy response field; durable chat markers leave this empty. */
   stale: string[];
   unreadCount: number;
+  /** Unread monitor main chats (also counted in `unreadCount`). */
+  monitorUnreadCount: number;
   awaitingAttentionCount: number;
 }
 

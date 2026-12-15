@@ -53,6 +53,14 @@ export const qk = {
   workflowSchedules: (id: string) => ['workflows', id, 'schedules'] as const,
   schedules: ['schedules'] as const,
   schedule: (id: string) => ['schedules', id] as const,
+  monitorsRoot: ['monitors'] as const,
+  monitors: ['monitors', 'list'] as const,
+  // Under the monitor's key, so invalidating a monitor refreshes them too.
+  monitor: (id: string) => ['monitors', id] as const,
+  monitorChecks: (id: string) => ['monitors', id, 'checks'] as const,
+  monitorRevisions: (id: string) => ['monitors', id, 'revisions'] as const,
+  monitorProposal: (id: string, proposalId: string) =>
+    ['monitors', id, 'proposals', proposalId] as const,
   chatsRoot: ['chats'] as const,
   chatsInfiniteRoot: ['chats', 'infinite'] as const,
   chatsInfinite: (filter: ChatsFilter) =>

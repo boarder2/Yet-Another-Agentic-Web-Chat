@@ -48,7 +48,7 @@ Reads must never cross scope boundaries. Image reads inject image content only f
 
 ## API and UI
 
-Routes under `src/app/api/workspaces/` provide workspace CRUD/archive and file list/create/read/raw/replace/delete/policy updates. File list/create/read/raw/replace/delete are the shared handlers in `src/lib/workspaces/fileRoutes.ts`, parameterized by a URL-id → scope resolver; the policy PATCH stays workspace-only. A missing `expectedSha` is a bad request; stale SHA returns 409 with `currentSha`.
+Routes under `src/app/api/workspaces/` provide workspace CRUD/archive and file list/create/read/raw/replace/delete/policy updates; `src/app/api/chats/[id]/files…` serves chat-owned files, only for a monitor's main chat (any other chat is 404). File list/create/read/raw/replace/delete are the shared handlers in `src/lib/workspaces/fileRoutes.ts`, parameterized by a URL-id → scope resolver; the policy PATCH stays workspace-only. A missing `expectedSha` is a bad request; stale SHA returns 409 with `currentSha`.
 
 `FilesTab` and `FileViewer` take a `scope`; their hooks (`src/lib/hooks/api/useFiles.ts`) and `qk.files(scope)` key off it. `FilesTab` handles upload, note creation, deletion confirmation, and (workspace scope only) per-file approval mode. Only workspace files have their own page; other scopes must pass `onOpenFile`. `FileViewer` keeps the loaded SHA/content as the draft base:
 

@@ -22,6 +22,9 @@ const CONTENT_HIT_WEIGHT = 1;
 const TITLE_HIT_WEIGHT = 2;
 const DEFAULT_EXCERPT_RADIUS = 80;
 
+/** Hidden monitor check chats: reachable only through their monitor's check log. */
+export const notCheckChat = sql`${chats.monitorRole} is not 'check'`;
+
 export interface WorkspaceFilter {
   workspaceId?: string | null;
   workspaceIds?: string[];
@@ -165,7 +168,7 @@ export async function searchChatsByKeywords(
     sql`lower(${chats.title}) LIKE ${p} ESCAPE '\\'`,
   ]);
 
-  const conditions: SQL[] = [];
+  const conditions: SQL[] = [notCheckChat];
   const ws = buildWorkspaceCondition(opts);
   if (ws) conditions.push(ws);
   if (opts.excludeChatId) conditions.push(ne(chats.id, opts.excludeChatId));

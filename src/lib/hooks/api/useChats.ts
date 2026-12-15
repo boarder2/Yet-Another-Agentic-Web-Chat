@@ -29,6 +29,9 @@ export interface Chat {
     | 'awaiting_user'
     | null;
   lastRunViewed?: number | null;
+  /** Set on a monitor's main chat (check chats are never listed). */
+  monitorId?: string | null;
+  monitorRole?: 'main' | 'check' | null;
 }
 
 export interface ChatsPage {

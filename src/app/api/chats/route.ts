@@ -8,6 +8,7 @@ import {
   buildWorkspaceCondition,
   getMessageCounts,
   hydrateSearchHits,
+  notCheckChat,
   searchChatsByKeywords,
 } from '@/lib/db/chatSearch';
 
@@ -73,7 +74,7 @@ export const GET = async (req: Request) => {
       );
     }
 
-    const conditions = [];
+    const conditions = [notCheckChat];
     if (pinnedParam === '1') conditions.push(eq(chatsTable.pinned, 1));
     if (scheduledParam === '1')
       conditions.push(isNotNull(chatsTable.scheduleId));
@@ -90,12 +91,7 @@ export const GET = async (req: Request) => {
       workspaceIds,
     });
     if (wsCondition) conditions.push(wsCondition);
-    const whereCondition =
-      conditions.length === 0
-        ? undefined
-        : conditions.length === 1
-          ? conditions[0]
-          : and(...conditions);
+    const whereCondition = and(...conditions);
 
     const totalRows = await db
       .select({ count: sql<number>`count(*)` })

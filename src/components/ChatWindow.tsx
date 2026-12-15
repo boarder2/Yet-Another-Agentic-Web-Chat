@@ -1423,6 +1423,7 @@ const ChatWindow = ({
         active: [],
         stale: [],
         unreadCount: 0,
+        monitorUnreadCount: 0,
         awaitingAttentionCount: 0,
       };
       if (base.active.some((r) => r.chatId === chatId)) return base;

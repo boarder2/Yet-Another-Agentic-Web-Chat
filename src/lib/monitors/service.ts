@@ -13,16 +13,20 @@ import {
   monitorRevisions,
   monitors,
   workspaceFiles,
+  workspaces,
 } from '@/lib/db/schema';
-import { and, asc, desc, eq, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, lt, sql } from 'drizzle-orm';
 import { deleteChatWithOrphanCleanup } from '@/lib/retention/deleteChat';
 import type { ModelRef } from '@/lib/providers/resolveModels';
+import { describeCronExpression } from '@/lib/scheduledTasks/validation';
+import type { FileScope } from '@/lib/workspaces/types';
 import {
   effectiveChanges,
   monitorChangeError,
   type MonitorChanges,
 } from './changes';
 import { registerMonitor, unregisterMonitor } from './scheduler';
+import { compareMonitors, isChatUnread } from './view';
 
 export type Monitor = typeof monitors.$inferSelect;
 type Revision = typeof monitorRevisions.$inferSelect;
@@ -112,6 +116,8 @@ export function createMonitor(input: {
         workspaceId: input.workspaceId,
         monitorId: id,
         monitorRole: 'main',
+        // The monitor names its chat; a first conversation must not retitle it.
+        titleLocked: 1,
       })
       .run();
     const row = tx
@@ -180,6 +186,69 @@ export function applyMonitorChange(
   const updated = db.transaction((tx) =>
     writeChange(tx, monitorId, changes, ctx),
   );
+  registerMonitor(updated);
+  return updated;
+}
+
+/** What a user may edit directly: the revision-tracked settings, plus the
+ *  title and models, which update in place without a revision. */
+export type MonitorEdit = MonitorChanges & {
+  title?: string;
+  chatModel?: ModelRef;
+  systemModel?: ModelRef | null;
+};
+
+/**
+ * Apply a user's direct edit. Settings that actually change become one `ui`
+ * revision; a title change also renames the main chat. An edit that changes
+ * nothing returns the monitor as it is.
+ */
+export function editMonitor(
+  monitorId: string,
+  edit: MonitorEdit,
+  expectedRevision?: number,
+): Monitor {
+  const { title, chatModel, systemModel, ...changes } = edit;
+  if (title !== undefined && !title.trim())
+    throw new MonitorValidationError('Title must not be empty.');
+  const details = Object.fromEntries(
+    Object.entries({ title: title?.trim(), chatModel, systemModel }).filter(
+      ([, value]) => value !== undefined,
+    ),
+  );
+  const updated = db.transaction((tx) => {
+    let row = tx
+      .select()
+      .from(monitors)
+      .where(eq(monitors.id, monitorId))
+      .get();
+    if (!row) throw new MonitorNotFoundError();
+    if (expectedRevision !== undefined && row.revision !== expectedRevision)
+      throw new MonitorConflictError('The monitor has changed since.');
+    if (Object.keys(effectiveChanges(row, changes)).length > 0) {
+      row = writeChange(tx, monitorId, changes, {
+        actor: 'user',
+        source: 'ui',
+        reason: null,
+        checkId: null,
+      });
+    }
+    if (Object.keys(details).length > 0) {
+      row = tx
+        .update(monitors)
+        .set({ ...details, updatedAt: new Date() })
+        .where(eq(monitors.id, monitorId))
+        .returning()
+        .get();
+      if (details.title) {
+        tx.update(chats)
+          .set({ title: row.title, titleLocked: 1 })
+          .where(eq(chats.id, row.chatId))
+          .run();
+      }
+    }
+    return row;
+  });
   registerMonitor(updated);
   return updated;
 }
@@ -295,6 +364,144 @@ export function getMonitor(monitorId: string): Monitor {
     .get();
   if (!monitor) throw new MonitorNotFoundError();
   return monitor;
+}
+
+/** A monitor as the Monitors list and the main chat's header show it. */
+export type MonitorView = Monitor & {
+  /** Readable cadence, or the raw cron when it has no plain reading. */
+  cadence: string;
+  /** The main chat has an update, notice, or proposal the user hasn't seen. */
+  unread: boolean;
+  /** A check is in flight. */
+  running: boolean;
+  workspace: { id: string; name: string } | null;
+};
+
+function selectMonitorViews(monitorId?: string): MonitorView[] {
+  const rows = db
+    .select({
+      monitor: monitors,
+      lastRunViewed: chats.lastRunViewed,
+      lastRunStatus: chats.lastRunStatus,
+      activeRunMessageId: chats.activeRunMessageId,
+      workspaceName: workspaces.name,
+      running: sql<number>`exists (select 1 from ${monitorChecks} where ${monitorChecks.monitorId} = ${monitors.id} and ${monitorChecks.status} = 'running')`,
+    })
+    .from(monitors)
+    .innerJoin(chats, eq(chats.id, monitors.chatId))
+    .leftJoin(workspaces, eq(workspaces.id, monitors.workspaceId))
+    .where(monitorId ? eq(monitors.id, monitorId) : undefined)
+    .all();
+  return rows.map(({ monitor, workspaceName, running, ...chat }) => ({
+    ...monitor,
+    cadence: describeCronExpression(monitor.cronExpression),
+    unread: isChatUnread(chat),
+    running: running === 1,
+    workspace:
+      monitor.workspaceId && workspaceName !== null
+        ? { id: monitor.workspaceId, name: workspaceName }
+        : null,
+  }));
+}
+
+/** Every monitor, unread first, then by latest update. */
+export function listMonitors(): MonitorView[] {
+  return selectMonitorViews().sort(compareMonitors);
+}
+
+export function getMonitorView(monitorId: string): MonitorView {
+  const [view] = selectMonitorViews(monitorId);
+  if (!view) throw new MonitorNotFoundError();
+  return view;
+}
+
+/** A monitor's check log, newest first; `chatExists` is false once the
+ *  transcript is purged (or for a skipped check, which has none). */
+export function listChecks(monitorId: string) {
+  getMonitor(monitorId);
+  return db
+    .select({
+      check: monitorChecks,
+      chatExists: sql<number>`${chats.id} is not null`,
+    })
+    .from(monitorChecks)
+    .leftJoin(chats, eq(chats.id, monitorChecks.chatId))
+    .where(eq(monitorChecks.monitorId, monitorId))
+    .orderBy(desc(monitorChecks.startedAt), desc(sql`${monitorChecks}.rowid`))
+    .all()
+    .map(({ check, chatExists }) => ({
+      ...check,
+      chatExists: chatExists === 1,
+    }));
+}
+
+/** A monitor's applied changes, newest first. */
+export function listRevisions(monitorId: string) {
+  getMonitor(monitorId);
+  return db
+    .select()
+    .from(monitorRevisions)
+    .where(eq(monitorRevisions.monitorId, monitorId))
+    .orderBy(desc(monitorRevisions.revision))
+    .all();
+}
+
+/**
+ * A proposal with what it would change from (the settings at its base
+ * revision) and the monitor's current revision: a pending proposal is stale
+ * once they differ.
+ */
+export function getProposalView(monitorId: string, proposalId: string) {
+  const proposal = db
+    .select()
+    .from(monitorProposals)
+    .where(
+      and(
+        eq(monitorProposals.id, proposalId),
+        eq(monitorProposals.monitorId, monitorId),
+      ),
+    )
+    .get();
+  if (!proposal) throw new MonitorNotFoundError('Proposal not found');
+  const monitor = getMonitor(monitorId);
+  const base = db
+    .select()
+    .from(monitorRevisions)
+    .where(
+      and(
+        eq(monitorRevisions.monitorId, monitorId),
+        eq(monitorRevisions.revision, proposal.baseRevision),
+      ),
+    )
+    .get();
+  const to = proposal.changes;
+  const from: MonitorChanges = base
+    ? Object.fromEntries(
+        Object.keys(to).map((key) => [key, base[key as keyof MonitorChanges]]),
+      )
+    : {};
+  return {
+    proposal,
+    change: { from, to },
+    ...(to.cronExpression &&
+      from.cronExpression && {
+        cadence: {
+          from: describeCronExpression(from.cronExpression),
+          to: describeCronExpression(to.cronExpression),
+        },
+      }),
+    currentRevision: monitor.revision,
+  };
+}
+
+/** The files scope of a chat that may own files — a monitor's main chat. */
+export async function chatFileScope(chatId: string): Promise<FileScope | null> {
+  const chat = db
+    .select({ monitorRole: chats.monitorRole })
+    .from(chats)
+    .where(eq(chats.id, chatId))
+    .get();
+  return chat?.monitorRole === 'main' ? { kind: 'chat', id: chatId } : null;
 }
 
 /** A monitor's settings and check times with its storage index, for its prompt section. */

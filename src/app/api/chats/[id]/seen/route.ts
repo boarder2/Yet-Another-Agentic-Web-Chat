@@ -1,6 +1,7 @@
 import db from '@/lib/db';
 import { chats } from '@/lib/db/schema';
 import { eq, and, isNull, isNotNull, count, sql } from 'drizzle-orm';
+import { notCheckChat } from '@/lib/db/chatSearch';
 
 export const POST = async (
   _req: Request,
@@ -37,6 +38,7 @@ export const POST = async (
           eq(chats.lastRunViewed, 0),
           isNull(chats.activeRunMessageId),
           isNotNull(chats.lastRunStatus),
+          notCheckChat,
         ),
       );
 

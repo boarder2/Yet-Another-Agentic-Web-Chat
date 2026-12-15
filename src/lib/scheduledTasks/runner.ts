@@ -1,12 +1,10 @@
 /**
  * Headless runner for a schedule (one-shot report in run history).
  *
- * Known v1 limitations:
- * - Subagent events (subagent_started, subagent_data, etc.) are not collected.
- *   If a schedule triggers deep_research, the persisted message may have
- *   incomplete subagent markup.
- * - Code-execution and user-question events are ignored (headless, no human).
- * - Memory extraction is NOT run for scheduled runs to keep them deterministic.
+ * Event folding and answer persistence are shared with other headless runs
+ * (`runHeadlessTurn`); subagent output is therefore incomplete when a schedule
+ * triggers deep_research. Memory extraction is NOT run for scheduled runs to
+ * keep them deterministic.
  *
  * Config + prompt substitution are shared with the manual run path via
  * resolveWorkflowRun (§7.3); only this execution surface (headless persist vs
@@ -14,7 +12,6 @@
  */
 
 import crypto from 'crypto';
-import { EventEmitter } from 'stream';
 import db from '@/lib/db';
 import {
   chats,
@@ -33,25 +30,10 @@ import {
   getPersonaInstructionsOnly,
   getMethodologyInstructions,
 } from '@/lib/utils/prompts';
-import {
-  appendWidget,
-  appendChartWidget,
-  updateWidget,
-  neutralizeSpoofedFences,
-  type ToolCallPayload,
-} from '@/lib/widgets/envelope';
-import { SimplifiedAgent } from '@/lib/search/simplifiedAgent';
-import { createTurnTracker } from '@/lib/tokens/tracker';
-import { onStreamEvent } from '@/lib/streaming/events';
-import { resolveChartPlacement } from '@/lib/chart/placement';
-import { ChartSpecSchema, type ChartSpec } from '@/lib/chart/chartSpec';
-import { stripStreamedChartTags } from '@/lib/utils/contentStripping';
 import { resolveWorkflowRun } from '@/lib/workflows/resolveWorkflowRun';
 import { clockInZone } from '@/lib/clock';
-import {
-  buildAgentModelConfigAudit,
-  createAgentRunConfig,
-} from '@/lib/search/agentRunConfig';
+import { createAgentRunConfig } from '@/lib/search/agentRunConfig';
+import { runHeadlessTurn } from '@/lib/runs/headlessRun';
 
 type ScheduleRow = typeof schedules.$inferSelect;
 type WorkflowRow = typeof workflows.$inferSelect;
@@ -178,13 +160,6 @@ async function executeScheduleRun(
     });
     assistantRowReady = true;
 
-    const abortController = new AbortController();
-    const emitter = new EventEmitter();
-    const { tracker, chatRecorder, systemRecorder } = createTurnTracker(
-      emitter,
-      chatModelRef,
-      systemModelRef,
-    );
     const runConfig = createAgentRunConfig({
       chatModelRef,
       systemModelRef,
@@ -205,114 +180,10 @@ async function executeScheduleRun(
       clock,
       panel: null,
     });
-    const agent = new SimplifiedAgent({
-      dependencies: {
-        chatLlm,
-        systemLlm,
-        embeddings: embedding,
-        emitter,
-        tokenTracking: { tracker, chatRecorder, systemRecorder },
-      },
+    await runHeadlessTurn({
+      dependencies: { chatLlm, systemLlm, embeddings: embedding },
       run: runConfig,
-      context: {
-        signal: abortController.signal,
-        retrievalSignal: abortController.signal,
-        memorySection: '',
-        invokedSkillNames: [],
-      },
-    });
-
-    let receivedMessage = '';
-    let sources: Array<Record<string, unknown>> = [];
-    let searchQuery = '';
-    let searchUrl = '';
-    let modelStats: Record<string, unknown> | undefined;
-    const chartSpecs: Record<string, ChartSpec> = {};
-    const shownChartIds = new Set<string>();
-    const startTime = Date.now();
-
-    await new Promise<void>((resolve, reject) => {
-      onStreamEvent(emitter, (event) => {
-        if (event.type === 'response') {
-          receivedMessage = stripStreamedChartTags(
-            receivedMessage + neutralizeSpoofedFences(event.data),
-          );
-        } else if (event.type === 'sources' || event.type === 'sources_added') {
-          sources = event.data as unknown as Array<Record<string, unknown>>;
-          if (event.searchQuery) searchQuery = event.searchQuery;
-          if (event.searchUrl) searchUrl = event.searchUrl;
-        } else if (event.type === 'tool_call_started') {
-          receivedMessage = appendWidget<ToolCallPayload>(
-            receivedMessage,
-            'tool_call',
-            {
-              id: event.data.toolCallId,
-              type: event.data.toolType,
-              status: event.data.status,
-              ...event.data.attrs,
-            },
-          );
-        } else if (event.type === 'tool_call_success') {
-          receivedMessage = updateWidget<ToolCallPayload>(
-            receivedMessage,
-            'tool_call',
-            event.data.toolCallId,
-            { status: event.data.status, ...event.data.extra },
-          );
-        } else if (event.type === 'tool_call_error') {
-          receivedMessage = updateWidget<ToolCallPayload>(
-            receivedMessage,
-            'tool_call',
-            event.data.toolCallId,
-            { status: event.data.status, error: event.data.error },
-          );
-        } else if (event.type === 'chart_spec') {
-          const parsed = ChartSpecSchema.safeParse(event.data.spec);
-          if (event.data.chartId && parsed.success) {
-            chartSpecs[event.data.chartId] = parsed.data;
-          }
-        } else if (event.type === 'chart_placement') {
-          const payload = resolveChartPlacement(chartSpecs, event.data);
-          if (payload) {
-            shownChartIds.add(payload.chartId);
-            receivedMessage = appendChartWidget(receivedMessage, payload);
-          }
-        } else if (event.type === 'model_stats') {
-          modelStats = event.data as unknown as Record<string, unknown>;
-        } else if (event.type === 'agent_end') {
-          resolve();
-        } else if (event.type === 'agent_error') {
-          reject(new Error(event.data));
-        }
-      });
-
-      agent.searchAndAnswer({
-        query: composedQuery,
-        history: [],
-      });
-    });
-
-    if (modelStats) {
-      modelStats = { ...modelStats, responseTime: Date.now() - startTime };
-    }
-
-    await updateAssistantRow(aiMessageId, {
-      content: receivedMessage,
-      metadata: {
-        createdAt: new Date(),
-        ...(sources.length > 0 && { sources }),
-        ...(searchQuery && { searchQuery }),
-        ...(searchUrl && { searchUrl }),
-        ...(modelStats && { modelStats }),
-        modelConfig: buildAgentModelConfigAudit(runConfig),
-        ...(shownChartIds.size > 0 && {
-          chartSpecs: Object.fromEntries(
-            [...shownChartIds]
-              .filter((id) => chartSpecs[id])
-              .map((id) => [id, chartSpecs[id]]),
-          ),
-        }),
-      },
+      query: composedQuery,
     });
 
     // Mirror runHost's terminate: stamp the chat-level run state so the run

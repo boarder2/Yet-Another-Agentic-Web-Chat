@@ -27,7 +27,7 @@ Automations are reusable parameterized workflows plus DB-backed cron schedules. 
 
 ## Scheduled runs
 
-`src/lib/scheduledTasks/runner.ts` powers cron and Run now. It resolves saved values at fire time, creates a schedule-linked chat plus running assistant row, then folds stream events into one persisted answer.
+`src/lib/scheduledTasks/runner.ts` powers cron and Run now. It resolves saved values at fire time, creates a schedule-linked chat plus running assistant row, then runs the agent through `src/lib/runs/headlessRun.ts` (`runHeadlessTurn`), the shared headless writer that folds stream events into one persisted answer.
 
 Scheduled runs must preserve final sources, writer-owned tool widgets, model stats, effective Chat/System effort metadata, and chart specs/placements. Mark the chat and schedule successful only after `agent_end`. On any model/provider/prompt/agent failure, best-effort persist a failure answer, clear active markers, mark the chat errored, and record `lastRunStatus=error` and the error text.
 
@@ -63,7 +63,7 @@ Use `src/lib/hooks/api/`, `apiFetch`, and `qk` for UI server state. Route change
 
 ## Verification
 
-`src/lib/workflows/template.test.ts` owns fast grammar/resolution coverage. Add isolated tests for changed resolver clocks/errors, preset conversion, scheduler registration/boot cleanup, or runner event folding. Use API/e2e only for integration boundaries and the mocked test provider—never a real LLM.
+`src/lib/workflows/template.test.ts` owns fast grammar/resolution coverage. Add isolated tests for changed resolver clocks/errors, preset conversion, scheduler registration/boot cleanup, or headless event folding (`headlessRun.test.ts`). Use API/e2e only for integration boundaries and the mocked test provider—never a real LLM.
 
 Update `docs/capabilities/automation.md` whenever behavior, prerequisites, limits, availability, or failures change.
 

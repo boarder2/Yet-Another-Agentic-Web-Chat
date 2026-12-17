@@ -267,6 +267,13 @@
       "when": 1797488601423,
       "tag": "0037_petite_millenium_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1797490786028,
+      "tag": "0038_fat_venus",
+      "breakpoints": true
     }
   ]
 }

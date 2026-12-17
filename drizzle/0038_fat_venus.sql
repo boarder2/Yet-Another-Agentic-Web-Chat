@@ -1,0 +1,1 @@
+ALTER TABLE `monitor_checks` ADD `one_off_reason` text;

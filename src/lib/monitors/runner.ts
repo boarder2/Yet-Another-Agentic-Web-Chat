@@ -11,7 +11,7 @@ import { chats, monitorChecks, monitors } from '@/lib/db/schema';
 import { getChatMessages } from '@/lib/db/queries';
 import { buildHistoryFromDb } from '@/lib/utils/buildHistory';
 import { appendWidget, stripWidgets } from '@/lib/widgets/envelope';
-import { clockInZone } from '@/lib/clock';
+import { clockInZone, localIsoString } from '@/lib/clock';
 import { resolveChatAndEmbedding } from '@/lib/providers/resolveModels';
 import { DEFAULT_CONTEXT_WINDOW } from '@/lib/models/presets';
 import { createAgentRunConfig } from '@/lib/search/agentRunConfig';
@@ -28,11 +28,11 @@ import {
 } from '@/lib/runs/headlessRun';
 import {
   clearOneOffCheck,
-  deferOneOffCheck,
   getMonitor,
   MonitorNotFoundError,
   type Monitor,
 } from './service';
+import { registerOneOffCheck } from './scheduler';
 import { takeCheckOutcome } from './outcome';
 import { postToMainChat } from './mainChat';
 
@@ -55,6 +55,12 @@ export class MonitorCheckUnavailableError extends Error {
  * prompt, storage reads, and the check's own research.
  */
 const HISTORY_SHARE = 0.25;
+
+const MINUTE_MS = 60_000;
+/** How long a one-off check that found its monitor busy waits to try again. */
+const ONE_OFF_RETRY_MS = 10 * MINUTE_MS;
+/** How late a one-off check may run before a busy monitor drops it. */
+const ONE_OFF_MAX_DELAY_MS = 60 * MINUTE_MS;
 
 // Monitors with a check in flight in this process.
 const running = new Set<string>();
@@ -108,11 +114,39 @@ function finishCheck(
   });
 }
 
+function skipCheck(
+  monitorId: string,
+  trigger: CheckTrigger,
+  skipReason: string,
+  oneOffReason: string | null = null,
+) {
+  const { id } = db
+    .insert(monitorChecks)
+    .values({ monitorId, trigger, status: 'skipped', skipReason, oneOffReason })
+    .returning({ id: monitorChecks.id })
+    .get();
+  finishCheck(monitorId, id, { status: 'skipped' });
+  return { checkId: id, status: 'skipped' as const };
+}
+
+/**
+ * A due one-off check whose monitor is busy: it waits for a specific event, so
+ * it retries shortly (keeping its `nextCheckAt`) rather than being skipped,
+ * until it is too late to be worth running.
+ */
+function retryOneOffCheck(monitor: Monitor, skipReason: string) {
+  if (Date.now() - monitor.nextCheckAt!.getTime() < ONE_OFF_MAX_DELAY_MS) {
+    registerOneOffCheck(monitor, new Date(Date.now() + ONE_OFF_RETRY_MS));
+    return null;
+  }
+  clearOneOffCheck(monitor.id);
+  return skipCheck(monitor.id, 'once', skipReason, monitor.nextCheckReason);
+}
+
 /**
  * Claim and record a check, synchronously so callers learn at once whether it
  * runs. Returns null when a scheduled fire (cron or one-off) has nothing to
- * do; throws for a refused user-started check. A one-off check that finds the
- * monitor busy is deferred rather than skipped: it waits for a specific event.
+ * do; throws for a refused user-started check.
  */
 function beginCheck(
   monitorId: string,
@@ -136,7 +170,7 @@ function beginCheck(
   }
   if (once && !monitor.nextCheckAt) return null;
   if (running.has(monitorId)) {
-    if (once) deferOneOffCheck(monitorId);
+    if (once) return retryOneOffCheck(monitor, 'check running');
     if (scheduled) return null;
     throw new MonitorCheckUnavailableError('A check is already running.');
   }
@@ -147,45 +181,53 @@ function beginCheck(
     .where(eq(chats.id, monitor.chatId))
     .get();
   if (mainChat?.activeRunMessageId) {
-    if (once) {
-      deferOneOffCheck(monitorId);
-      return null;
-    }
-    const { id } = db
-      .insert(monitorChecks)
-      .values({
-        monitorId,
-        trigger,
-        status: 'skipped',
-        skipReason: 'main chat busy',
-      })
-      .returning({ id: monitorChecks.id })
-      .get();
-    finishCheck(monitorId, id, { status: 'skipped' });
-    return { checkId: id, status: 'skipped' };
+    return once
+      ? retryOneOffCheck(monitor, 'main chat busy')
+      : skipCheck(monitorId, trigger, 'main chat busy');
   }
 
+  // The check row keeps the reason, so a restart can put it back as pending.
   if (once) clearOneOffCheck(monitorId);
   const chatId = crypto.randomUUID();
   const { id } = db
     .insert(monitorChecks)
-    .values({ monitorId, chatId, trigger, status: 'running' })
+    .values({
+      monitorId,
+      chatId,
+      trigger,
+      status: 'running',
+      oneOffReason: once ? monitor.nextCheckReason : null,
+    })
     .returning({ id: monitorChecks.id })
     .get();
   running.add(monitorId);
   return { monitor, checkId: id, chatId };
 }
 
+/**
+ * The check's user message. The prompt lives in the monitor section, so edits
+ * apply without rewriting it; a one-off check names when and why it was
+ * scheduled, since its pending state is cleared before the turn.
+ */
+function checkQuery(monitor: Monitor, trigger: CheckTrigger) {
+  if (trigger !== 'once')
+    return `Run the scheduled check for monitor "${monitor.title}".`;
+  const at = localIsoString({
+    now: monitor.nextCheckAt!.toISOString(),
+    timeZone: monitor.timezone,
+  });
+  return `Run the one-off check for monitor "${monitor.title}" scheduled for ${at}: ${monitor.nextCheckReason}`;
+}
+
 async function executeCheck(
   monitor: Monitor,
+  trigger: CheckTrigger,
   checkId: string,
   chatId: string,
 ): Promise<CheckResult> {
   const userMessageId = crypto.randomBytes(7).toString('hex');
   const aiMessageId = crypto.randomBytes(7).toString('hex');
-  // The prompt lives in the monitor section, so edits apply without
-  // rewriting this message.
-  const query = `Run the scheduled check for monitor "${monitor.title}".`;
+  const query = checkQuery(monitor, trigger);
   let assistantRowReady = false;
 
   const { workspaceId } = monitor;
@@ -320,7 +362,12 @@ export async function runMonitorCheck(
 ): Promise<{ checkId: string; status: CheckResult } | null> {
   const begun = beginCheck(monitorId, trigger);
   if (!begun || !('monitor' in begun)) return begun;
-  const status = await executeCheck(begun.monitor, begun.checkId, begun.chatId);
+  const status = await executeCheck(
+    begun.monitor,
+    trigger,
+    begun.checkId,
+    begun.chatId,
+  );
   return { checkId: begun.checkId, status };
 }
 
@@ -334,8 +381,8 @@ export function startMonitorCheck(
 ): { checkId: string; status: 'running' | 'skipped' } {
   const begun = beginCheck(monitorId, trigger)!;
   if (!('monitor' in begun)) return begun;
-  void executeCheck(begun.monitor, begun.checkId, begun.chatId).catch((err) =>
-    console.error('[monitors] check failed outside its handler:', err),
+  void executeCheck(begun.monitor, trigger, begun.checkId, begun.chatId).catch(
+    (err) => console.error('[monitors] check failed outside its handler:', err),
   );
   return { checkId: begun.checkId, status: 'running' };
 }

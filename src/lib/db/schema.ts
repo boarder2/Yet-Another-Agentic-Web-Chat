@@ -789,6 +789,8 @@ export const monitorChecks = sqliteTable(
     status: text('status', {
       enum: ['running', ...CHECK_OUTCOMES],
     }).notNull(),
+    // Why the agent scheduled it, for a `once` check.
+    oneOffReason: text('one_off_reason'),
     skipReason: text('skip_reason'),
     error: text('error'),
     outcomeReason: text('outcome_reason'),

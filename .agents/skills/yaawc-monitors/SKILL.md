@@ -11,7 +11,7 @@ A monitor is a natural-language prompt plus a cron cadence, with a long-lived **
 
 - `monitors`: settings (`prompt`, `cronExpression`, `timezone`, `status` `active|paused|completed`, `oneOffChecks`), `statusReason`, the pending one-off check (`nextCheckAt`/`nextCheckReason`, runtime state outside revisions), `title`, stored `chatModel`/`systemModel` refs, nullable `workspaceId`, `chatId` (main chat), `revision`, and `lastCheck*`/`lastUpdateAt`.
 - `monitor_revisions`: a snapshot of the five settings per applied change, with `actor` (`user|agent`), `source` (`create|ui|chat_approval|check_auto|interactive_auto|proposal_accept|undo`), reason, and check id. Kept for the monitor's life.
-- `monitor_checks`: one row per check — `trigger` (`cron|once|manual|create`), `status` (`running|silent|update|skipped|error`), outcome reason, `noOutcome`, skip reason, error, model stats, `filesChanged`, and the check chat id (none when skipped).
+- `monitor_checks`: one row per check — `trigger` (`cron|once|manual|create`), `status` (`running|silent|update|skipped|error`), `oneOffReason`, outcome reason, `noOutcome`, skip reason, error, model stats, `filesChanged`, and the check chat id (none when skipped).
 - `monitor_proposals`: a change a check may not apply, with `baseRevision` and `status` (`pending|accepted|declined|stale`). Independent of `approval_requests`, which need a live thread.
 - `chats.monitorId` + `monitorRole` (`main|check`) mark a monitor's chats. Storage is `workspace_files` rows scoped `{ kind: 'chat', id: mainChatId }` — see `yaawc-workspace-files`.
 
@@ -25,7 +25,7 @@ The outcome is held in memory (`outcome.ts`) and taken after the run; none means
 
 Cron: `scheduler.ts` registers active monitors through the shared `scheduledTasks/cronJobs.ts` registry (`waitForCompletion`); `registerMonitor` unregisters any non-active monitor. `initMonitorScheduler` runs from `initScheduler`.
 
-One-off checks: `registerOneOffCheck` keeps a second, Date-based job (`monitor-once:<id>`) in step with `nextCheckAt`; one already due at boot runs at once. A `once` fire claims through `beginCheck` like cron, clears `nextCheckAt` as it starts, and on a busy monitor (check running or main chat live) is deferred 10 minutes instead of recorded `skipped`. `scheduleOneOffCheck` (service) enforces opt-in, active status, 15 min–30 days lead, and at most 24 `once` checks in the 24 hours before the requested time (limits in `oneOff.ts`); with one pending at a time, the bound holds at fire time. Any applied change that leaves the monitor non-active or opted out clears the pending check.
+One-off checks: `registerOneOffCheck` keeps a second, Date-based job (`monitor-once:<id>`) in step with `nextCheckAt`; one already due at boot runs at once. A `once` fire claims through `beginCheck` like cron and clears `nextCheckAt` as it starts, copying the reason to the check row's `oneOffReason`; the boot sweep restores an interrupted one as pending unless another replaced it. On a busy monitor (check running or main chat live) it re-fires every 10 minutes without moving `nextCheckAt`, and is recorded `skipped` once an hour late. `scheduleOneOffCheck` (service) enforces opt-in, active status, 15 min–30 days lead, and at most 24 `once` checks in the 24 hours before the requested time (limits in `oneOff.ts`); with one pending at a time, the bound holds at fire time. Any applied change that leaves the monitor non-active or opted out clears the pending check.
 
 ## Change rules and the service
 
@@ -38,7 +38,7 @@ Every write goes through `service.ts` (synchronous better-sqlite3 transactions; 
 - `monitorTools(mode)` — appended by `SimplifiedAgent` when the run config has `monitor`: the `monitor_*` storage family (always auto-accepted, CAS), `change_monitor`, `schedule_one_off_check` (schedule/cancel; refused unless opted in; `at` without an offset reads in the monitor's timezone), and in checks `set_check_outcome` (once per check).
 - `change_monitor`: `reducing` applies as `check_auto`/`interactive_auto` and posts a notice; `non_reducing` in a check creates a proposal; in an interactive main-chat turn it interrupts with `monitor_change` (`op: 'change'`, snapshot `{ revision }`) and applies as `chat_approval` after accept. Validation problems are tool results.
 - `manage_monitors` (`ALWAYS_ON_TOOLS`): `list` and `create`, refused without an interactive session/emitter and in private chats. Create interrupts with `monitor_change` `op: 'create'` (no snapshot), inherits the launching chat's models (`src/lib/chat/chatModelRefs.ts`) and workspace, and starts the first check.
-- `buildMonitorSection` (`src/lib/prompts/simplifiedAgent/monitor.ts`) renders the prompt, cadence, times, one-off check state, storage index, and mode guidance (one-off guidance only when opted in) — see `yaawc-prompt-system`. The check's user message only names the monitor, so prompt edits apply without rewriting history.
+- `buildMonitorSection` (`src/lib/prompts/simplifiedAgent/monitor.ts`) renders the prompt, cadence, times, one-off check state, storage index, and mode guidance (one-off guidance only when opted in) — see `yaawc-prompt-system`. The check's user message only names the monitor (and, for a one-off check, its time and reason), so prompt edits apply without rewriting history.
 
 ## Main-chat envelopes
 

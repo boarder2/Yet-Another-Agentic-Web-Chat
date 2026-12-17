@@ -31,6 +31,11 @@ const agent = vi.hoisted(() => ({
   commands: [] as Array<Record<string, unknown>>,
 }));
 
+const cronJobs = vi.hoisted(() => ({
+  registerCronJob: vi.fn(),
+  unregisterCronJob: vi.fn(),
+}));
+
 let runner: typeof import('./runner');
 let service: typeof import('./service');
 let outcome: typeof import('./outcome');
@@ -38,10 +43,7 @@ let outcome: typeof import('./outcome');
 beforeAll(async () => {
   vi.stubEnv('DATA_DIR', dataDir);
   vi.doMock('@/lib/db', () => ({ default: testDb, sqlite }));
-  vi.doMock('@/lib/scheduledTasks/cronJobs', () => ({
-    registerCronJob: vi.fn(),
-    unregisterCronJob: vi.fn(),
-  }));
+  vi.doMock('@/lib/scheduledTasks/cronJobs', () => cronJobs);
   vi.doMock('@/lib/runs/runHub', () => ({
     getRunByChatId: () => undefined,
     evictByChatId: () => {},
@@ -428,38 +430,73 @@ describe('runMonitorCheck', () => {
         .where(eq(schema.monitors.id, monitorId))
         .run();
 
-    it('runs a due one-off check and clears it', async () => {
+    const busy = (chatId: string) =>
+      testDb
+        .update(schema.chats)
+        .set({ activeRunMessageId: 'u1' })
+        .where(eq(schema.chats.id, chatId))
+        .run();
+
+    it('runs a due one-off check, telling the agent why, and clears it', async () => {
       const monitor = create();
-      pending(monitor.id, new Date(Date.now() - 60_000));
+      pending(monitor.id, new Date('2026-12-20T21:30:00Z'));
       answer('Final: 3-2.', 'update');
 
       const result = await runner.runMonitorCheck(monitor.id, 'once');
 
       expect(result?.status).toBe('update');
-      expect(checks()).toEqual([
-        expect.objectContaining({ trigger: 'once', status: 'update' }),
-      ]);
+      const [check] = checks();
+      expect(check).toMatchObject({
+        trigger: 'once',
+        status: 'update',
+        oneOffReason: 'Game over',
+      });
+      expect(messagesOf(check.chatId!)[0].content).toBe(
+        'Run the one-off check for monitor "Launch watch" scheduled for 2026-12-20T22:30:00+01:00: Game over',
+      );
       expect(service.getMonitor(monitor.id)).toMatchObject({
         nextCheckAt: null,
         nextCheckReason: null,
       });
     });
 
-    it('defers instead of skipping while the main chat is busy', async () => {
+    it('retries without moving it while the main chat is busy', async () => {
       const monitor = create();
-      pending(monitor.id, new Date(Date.now() - 60_000));
-      testDb
-        .update(schema.chats)
-        .set({ activeRunMessageId: 'u1' })
-        .where(eq(schema.chats.id, monitor.chatId))
-        .run();
+      const due = new Date(Math.floor(Date.now() / 1000) * 1000 - 60_000);
+      pending(monitor.id, due);
+      busy(monitor.chatId);
+      cronJobs.registerCronJob.mockClear();
 
       expect(await runner.runMonitorCheck(monitor.id, 'once')).toBeNull();
 
       expect(checks()).toEqual([]);
-      const { nextCheckAt, nextCheckReason } = service.getMonitor(monitor.id);
-      expect(nextCheckAt!.getTime()).toBeGreaterThan(Date.now() + 9 * 60_000);
-      expect(nextCheckReason).toBe('Game over');
+      expect(service.getMonitor(monitor.id)).toMatchObject({
+        nextCheckAt: due,
+        nextCheckReason: 'Game over',
+      });
+      const [key, at] = cronJobs.registerCronJob.mock.calls[0];
+      expect(key).toBe(`monitor-once:${monitor.id}`);
+      expect((at as Date).getTime()).toBeGreaterThan(Date.now() + 9 * 60_000);
+    });
+
+    it('drops one over an hour late and logs it as skipped', async () => {
+      const monitor = create();
+      pending(monitor.id, new Date(Date.now() - 61 * 60_000));
+      busy(monitor.chatId);
+
+      expect((await runner.runMonitorCheck(monitor.id, 'once'))?.status).toBe(
+        'skipped',
+      );
+
+      expect(checks()).toEqual([
+        expect.objectContaining({
+          trigger: 'once',
+          status: 'skipped',
+          skipReason: 'main chat busy',
+          oneOffReason: 'Game over',
+        }),
+      ]);
+      expect(service.getMonitor(monitor.id).nextCheckAt).toBeNull();
     });
 
     it('does nothing when none is pending', async () => {

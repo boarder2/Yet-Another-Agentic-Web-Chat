@@ -1,6 +1,6 @@
 import db from '@/lib/db';
 import { monitorChecks, monitors } from '@/lib/db/schema';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import {
   registerCronJob,
   unregisterCronJob,
@@ -28,15 +28,19 @@ export function registerMonitor(monitor: Monitor) {
 /**
  * (Re)start the job for the monitor's pending one-off check, or stop it when
  * none is pending. One already due — missed while the server was down — runs
- * at once.
+ * at once. `at` fires it at another time (a retry) without moving its
+ * `nextCheckAt`.
  */
-export function registerOneOffCheck(monitor: Monitor) {
-  if (monitor.status !== 'active' || !monitor.nextCheckAt)
+export function registerOneOffCheck(
+  monitor: Monitor,
+  at = monitor.nextCheckAt,
+) {
+  if (monitor.status !== 'active' || !at)
     return unregisterCronJob(oneOffKey(monitor.id));
   registerCronJob(
     oneOffKey(monitor.id),
     // The cron library refuses a Date in the past.
-    new Date(Math.max(monitor.nextCheckAt.getTime(), Date.now() + 1000)),
+    new Date(Math.max(at.getTime(), Date.now() + 1000)),
     null,
     'monitors',
     () => runMonitorCheck(monitor.id, 'once'),
@@ -51,9 +55,10 @@ export function unregisterMonitor(monitorId: string) {
 const INTERRUPTED = 'interrupted by restart';
 
 /**
- * Fail checks a previous process left running. Their check chats carry the
- * ordinary active-run markers, which the scheduler's boot sweep has already
- * cleared by the time this runs.
+ * Fail checks a previous process left running, and put an interrupted one-off
+ * check back as pending (due at once) unless another took its place. Their
+ * check chats carry the ordinary active-run markers, which the scheduler's
+ * boot sweep has already cleared by the time this runs.
  */
 export function sweepInterruptedChecks() {
   db.transaction((tx) => {
@@ -61,9 +66,24 @@ export function sweepInterruptedChecks() {
       .update(monitorChecks)
       .set({ status: 'error', error: INTERRUPTED, finishedAt: new Date() })
       .where(eq(monitorChecks.status, 'running'))
-      .returning({ monitorId: monitorChecks.monitorId })
+      .returning()
       .all();
     if (running.length === 0) return;
+    for (const check of running.filter((c) => c.trigger === 'once'))
+      tx.update(monitors)
+        .set({
+          nextCheckAt: check.startedAt,
+          nextCheckReason: check.oneOffReason,
+        })
+        .where(
+          and(
+            eq(monitors.id, check.monitorId),
+            eq(monitors.status, 'active'),
+            eq(monitors.oneOffChecks, true),
+            isNull(monitors.nextCheckAt),
+          ),
+        )
+        .run();
     tx.update(monitors)
       .set({ lastCheckStatus: 'error', lastCheckError: INTERRUPTED })
       .where(

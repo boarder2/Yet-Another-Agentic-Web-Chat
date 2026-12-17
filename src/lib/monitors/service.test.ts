@@ -807,4 +807,44 @@ describe('sweepInterruptedChecks', () => {
       lastCheckError: 'interrupted by restart',
     });
   });
+  it('puts an interrupted one-off check back as pending', () => {
+    const monitor = create();
+    const other = create();
+    for (const id of [monitor.id, other.id])
+      testDb
+        .update(schema.monitors)
+        .set({ oneOffChecks: true })
+        .where(eq(schema.monitors.id, id))
+        .run();
+    const startedAt = new Date('2026-12-20T21:30:00Z');
+    for (const id of [monitor.id, other.id])
+      testDb
+        .insert(schema.monitorChecks)
+        .values({
+          monitorId: id,
+          trigger: 'once',
+          status: 'running',
+          oneOffReason: 'Game over',
+          startedAt,
+        })
+        .run();
+    // The interrupted check already scheduled its successor.
+    const later = new Date('2026-12-21T21:30:00Z');
+    testDb
+      .update(schema.monitors)
+      .set({ nextCheckAt: later, nextCheckReason: 'Next game' })
+      .where(eq(schema.monitors.id, other.id))
+      .run();
+
+    scheduler.sweepInterruptedChecks();
+
+    expect(service.getMonitor(monitor.id)).toMatchObject({
+      nextCheckAt: startedAt,
+      nextCheckReason: 'Game over',
+    });
+    expect(service.getMonitor(other.id)).toMatchObject({
+      nextCheckAt: later,
+      nextCheckReason: 'Next game',
+    });
+  });
 });

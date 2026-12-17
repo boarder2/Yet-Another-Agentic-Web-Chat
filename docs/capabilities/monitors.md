@@ -88,9 +88,9 @@ See [Models and providers](./models-and-providers.md).
 
 ## Limits
 
-- Checks run on in-process cron jobs while YAAWC is running. Cadence fires missed while the server is down are not run later; a one-off check that came due while it was down runs once at startup.
+- Checks run on in-process cron jobs while YAAWC is running. Cadence fires missed while the server is down are not run later; a one-off check that came due while it was down runs once at startup, as does one that was running when the server stopped.
 - One check per monitor runs at a time. A scheduled fire during a running check is dropped without a log entry.
-- A check is skipped, and logged as Skipped with "main chat busy", while the main chat has a run in progress or waiting for approval. A one-off check is not skipped: while the main chat is busy or another check runs, it waits 10 minutes and tries again.
+- A check is skipped, and logged as Skipped with "main chat busy", while the main chat has a run in progress or waiting for approval. A one-off check is not skipped at once: while the main chat is busy or another check runs, it tries again every 10 minutes. One still blocked an hour after its time is dropped and logged as Skipped.
 - Checks are headless. They cannot ask questions, execute code, or create or edit workspace files, and they get only the MCP tools set to auto-run. They do not use memory, personalization, or persona prompts. Artifacts a check creates belong to the main chat (or the workspace).
 - A check reads only the most recent part of the main chat, up to about a quarter of the Chat model's context window; storage is how a monitor keeps longer-term state.
 - Storage files follow the workspace-file limits (10 MB per upload; bounded agent edits).

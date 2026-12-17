@@ -320,8 +320,6 @@ export function revertRevision(monitorId: string, revision: number): Monitor {
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
-/** How long a one-off check that found its monitor busy waits to try again. */
-const ONE_OFF_RETRY_MS = 10 * MINUTE_MS;
 
 function setNextCheck(
   monitorId: string,
@@ -395,13 +393,6 @@ export function scheduleOneOffCheck(
 /** Cancel the monitor's pending one-off check, if any. */
 export function clearOneOffCheck(monitorId: string): Monitor {
   return setNextCheck(monitorId, { nextCheckAt: null, nextCheckReason: null });
-}
-
-/** Push a due one-off check back while its monitor is busy. */
-export function deferOneOffCheck(monitorId: string): Monitor {
-  return setNextCheck(monitorId, {
-    nextCheckAt: new Date(Date.now() + ONE_OFF_RETRY_MS),
-  });
 }
 
 /**

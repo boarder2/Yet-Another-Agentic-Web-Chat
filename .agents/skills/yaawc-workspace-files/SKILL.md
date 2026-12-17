@@ -57,7 +57,7 @@ Routes under `src/app/api/workspaces/` provide workspace CRUD/archive and file l
 - Save against the draft's base SHA.
 - On 409, refetch the winner; an explicit overwrite retries against that newly observed SHA.
 
-The UI treats detected binary files as read/download-only. Preserve that boundary; agent/API replacement paths require extra care because extraction and the current NUL sniff do not by themselves prove bytes are safely editable text. The raw route serves the stored MIME inline today, so HTML/SVG handling is an active-content security boundary. Keep UI data access in TanStack Query hooks via `apiFetch` and `qk`.
+The UI treats detected binary files as read/download-only. Preserve that boundary; agent/API replacement paths require extra care because extraction and the current NUL sniff do not by themselves prove bytes are safely editable text. The raw route serves the stored MIME inline under the artifact sandbox CSP plus `nosniff`, so HTML/SVG opened directly runs off-origin with no network; keep that header on any new raw path. Keep UI data access in TanStack Query hooks via `apiFetch` and `qk`.
 
 ## Lifecycle
 

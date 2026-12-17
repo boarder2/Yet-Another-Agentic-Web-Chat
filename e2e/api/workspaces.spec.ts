@@ -5,6 +5,7 @@ import {
   seedSystemPrompt,
   fileSha,
 } from '../utils/seed';
+import { ARTIFACT_CSP_HEADER } from '../../src/lib/artifacts/csp';
 
 // ---------------------------------------------------------------------------
 // GET /api/workspaces
@@ -318,6 +319,8 @@ test.describe('GET /api/workspaces/[id]/files/[fileId]', () => {
     expect(res.status()).toBe(200);
     // Content-Type should reflect the file's mime
     expect(res.headers()['content-type']).toBe('text/plain');
+    expect(res.headers()['content-security-policy']).toBe(ARTIFACT_CSP_HEADER);
+    expect(res.headers()['x-content-type-options']).toBe('nosniff');
     // Body should be the raw bytes
     const body = await res.body();
     expect(body.toString('utf8')).toBe('raw-bytes-content');

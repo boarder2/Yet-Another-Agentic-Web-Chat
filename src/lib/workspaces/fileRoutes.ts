@@ -11,6 +11,7 @@ import {
 } from './files';
 import { hasNulByte } from './paths';
 import type { FileScope } from './types';
+import { ARTIFACT_CSP_HEADER } from '@/lib/artifacts/csp';
 
 /**
  * Route handlers shared by every file scope's routes. `resolveScope` maps the
@@ -109,10 +110,14 @@ export function fileItemRoutes(resolveScope: ResolveScope) {
       if (!result) return notFound();
       const wantBytes = req.nextUrl.searchParams.get('raw') === 'true';
       if (wantBytes) {
+        // Stored bytes can be agent-written HTML/SVG; the artifact sandbox keeps
+        // them off this origin and off the network when opened directly.
         return new NextResponse(result.bytes as unknown as BodyInit, {
           headers: {
             'content-type': result.row.mime ?? 'application/octet-stream',
             'content-disposition': `inline; filename="${encodeURIComponent(result.row.name)}"`,
+            'content-security-policy': ARTIFACT_CSP_HEADER,
+            'x-content-type-options': 'nosniff',
           },
         });
       }

@@ -10,6 +10,9 @@ const state: MonitorPromptState = {
   timezone: 'UTC',
   lastCheckAt: new Date('2026-03-01T09:00:00Z'),
   lastUpdateAt: null,
+  oneOffChecks: false,
+  nextCheckAt: null,
+  nextCheckReason: null,
   files: [
     {
       name: 'state.md',
@@ -35,6 +38,27 @@ describe('buildMonitorSection', () => {
     );
     expect(section).toContain('set_check_outcome');
     expect(section).not.toContain('first check');
+    expect(section).toContain('- One-off checks: off');
+    expect(section).not.toContain('schedule_one_off_check');
+  });
+
+  it('shows a pending one-off check and how to schedule them when on', () => {
+    const section = buildMonitorSection(
+      {
+        ...state,
+        oneOffChecks: true,
+        nextCheckAt: new Date('2026-03-03T03:30:00Z'),
+        nextCheckReason: 'After the game',
+      },
+      'check',
+      clock,
+    );
+
+    expect(section).toContain(
+      '- One-off checks: on; next at 2026-03-02T22:30:00-05:00 (After the game)',
+    );
+    expect(section).toContain('### One-off checks');
+    expect(section).toContain('or it is read in UTC.');
   });
 
   it('asks a first check for a baseline', () => {

@@ -286,6 +286,130 @@ describe('revertRevision', () => {
   });
 });
 
+describe('one-off checks', () => {
+  // Whole seconds: timestamps are stored at second precision.
+  const NOW = new Date('2026-12-17T12:00:00Z');
+  const HOUR = 3600_000;
+  const at = (ms: number) => new Date(NOW.getTime() + ms);
+  const enabled = () => {
+    const monitor = create();
+    return service.applyMonitorChange(
+      monitor.id,
+      { oneOffChecks: true },
+      userEdit,
+    );
+  };
+  const onceKey = (id: string) => `monitor-once:${id}`;
+  const ranOnce = (monitorId: string, startedAt: Date, trigger = 'once') =>
+    testDb
+      .insert(schema.monitorChecks)
+      .values({
+        monitorId,
+        trigger: trigger as 'once',
+        status: 'silent',
+        startedAt,
+      })
+      .run();
+
+  it('schedules one pending check and registers a one-shot job for it', () => {
+    const monitor = enabled();
+    const when = at(HOUR);
+
+    const updated = service.scheduleOneOffCheck(
+      monitor.id,
+      when,
+      'After the game',
+      NOW,
+    );
+
+    expect(updated).toMatchObject({
+      nextCheckAt: when,
+      nextCheckReason: 'After the game',
+    });
+    expect(cronJobs.registerCronJob).toHaveBeenLastCalledWith(
+      onceKey(monitor.id),
+      expect.any(Date),
+      null,
+      'monitors',
+      expect.any(Function),
+    );
+  });
+
+  it('refuses when off or inactive, too soon, or too far ahead', () => {
+    const off = create();
+    expect(() =>
+      service.scheduleOneOffCheck(off.id, at(HOUR), 'x', NOW),
+    ).toThrow('One-off checks are off for this monitor.');
+
+    const monitor = enabled();
+    expect(() =>
+      service.scheduleOneOffCheck(monitor.id, at(14 * 60_000), 'x', NOW),
+    ).toThrow('at least 15 minutes ahead');
+    expect(() =>
+      service.scheduleOneOffCheck(monitor.id, at(31 * 24 * HOUR), 'x', NOW),
+    ).toThrow('within 30 days');
+
+    service.applyMonitorChange(monitor.id, { status: 'paused' }, userEdit);
+    expect(() =>
+      service.scheduleOneOffCheck(monitor.id, at(HOUR), 'x', NOW),
+    ).toThrow('The monitor is paused.');
+  });
+
+  it('allows at most 24 one-off checks in any 24 hours', () => {
+    const monitor = enabled();
+    // A scheduled check never counts toward the limit.
+    ranOnce(monitor.id, at(-3 * HOUR), 'cron');
+    for (let i = 0; i < 24; i++)
+      ranOnce(monitor.id, at(-2 * HOUR + i * 60_000));
+
+    expect(() =>
+      service.scheduleOneOffCheck(monitor.id, at(HOUR), 'x', NOW),
+    ).toThrow(
+      'At most 24 one-off checks run in any 24 hours; the earliest allowed time is 2026-12-18T10:00:00+00:00.',
+    );
+    expect(
+      service.scheduleOneOffCheck(monitor.id, at(22 * HOUR), 'x', NOW)
+        .nextCheckAt,
+    ).toEqual(at(22 * HOUR));
+  });
+
+  it('drops a pending check on cancel, pause, or turning them off', () => {
+    const monitor = enabled();
+    const schedule = () =>
+      service.scheduleOneOffCheck(monitor.id, at(HOUR), 'x', NOW);
+
+    schedule();
+    expect(service.clearOneOffCheck(monitor.id).nextCheckAt).toBeNull();
+    expect(cronJobs.unregisterCronJob).toHaveBeenLastCalledWith(
+      onceKey(monitor.id),
+    );
+
+    schedule();
+    service.applyMonitorChange(monitor.id, { status: 'paused' }, userEdit);
+    expect(service.getMonitor(monitor.id)).toMatchObject({
+      nextCheckAt: null,
+      nextCheckReason: null,
+    });
+
+    service.applyMonitorChange(monitor.id, { status: 'active' }, userEdit);
+    schedule();
+    service.applyMonitorChange(monitor.id, { oneOffChecks: false }, userEdit);
+    expect(service.getMonitor(monitor.id).nextCheckAt).toBeNull();
+  });
+
+  it('keeps the opt-in in revisions, so undo restores it', () => {
+    const monitor = enabled();
+    service.applyMonitorChange(monitor.id, { oneOffChecks: false }, userEdit);
+
+    expect(revisions(monitor.id).map((r) => r.oneOffChecks)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    expect(service.revertRevision(monitor.id, 3).oneOffChecks).toBe(true);
+  });
+});
+
 describe('resolveProposal', () => {
   it('applies an accepted proposal as a user change', () => {
     const monitor = create();

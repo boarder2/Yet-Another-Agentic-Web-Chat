@@ -1078,6 +1078,15 @@ export class AgentStreamDriver {
       // `status` is the widget's own lifecycle field.
       if (typeof input.status === 'string') attrs.monitorStatus = input.status;
       if (typeof input.prompt === 'string') attrs.promptChanged = true;
+      if (typeof input.oneOffChecks === 'boolean')
+        attrs.oneOffChecks = input.oneOffChecks;
+    }
+    if (toolName === 'schedule_one_off_check') {
+      if (typeof input.reason === 'string')
+        attrs.query = input.reason.slice(0, TOOL_ARG_MAX_LENGTH);
+      if (input.action === 'cancel') attrs.action = 'cancel';
+      else if (typeof input.at === 'string')
+        attrs.checkAt = input.at.slice(0, TOOL_ARG_MAX_LENGTH);
     }
     if (toolName === 'set_check_outcome') {
       if (typeof input.outcome === 'string') attrs.outcome = input.outcome;

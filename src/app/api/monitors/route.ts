@@ -27,8 +27,15 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const body = await readBody(req);
-    const { title, prompt, cronExpression, timezone, chatModel, systemModel } =
-      parseMonitorEdit(body);
+    const {
+      title,
+      prompt,
+      cronExpression,
+      timezone,
+      oneOffChecks,
+      chatModel,
+      systemModel,
+    } = parseMonitorEdit(body);
     if (
       title === undefined ||
       prompt === undefined ||
@@ -52,6 +59,7 @@ export async function POST(req: NextRequest) {
       prompt,
       cronExpression,
       timezone: timezone ?? getRequestClock(req).timeZone,
+      oneOffChecks,
       chatModel,
       systemModel: systemModel ?? null,
       workspaceId,

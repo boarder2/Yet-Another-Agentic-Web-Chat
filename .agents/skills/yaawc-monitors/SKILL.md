@@ -9,9 +9,9 @@ A monitor is a natural-language prompt plus a cron cadence, with a long-lived **
 
 ## Data model
 
-- `monitors`: settings (`prompt`, `cronExpression`, `timezone`, `status` `active|paused|completed`, `statusReason`), `title`, stored `chatModel`/`systemModel` refs, nullable `workspaceId`, `chatId` (main chat), `revision`, and `lastCheck*`/`lastUpdateAt`.
-- `monitor_revisions`: a snapshot of the four settings per applied change, with `actor` (`user|agent`), `source` (`create|ui|chat_approval|check_auto|interactive_auto|proposal_accept|undo`), reason, and check id. Kept for the monitor's life.
-- `monitor_checks`: one row per check — `trigger` (`cron|manual|create`), `status` (`running|silent|update|skipped|error`), outcome reason, `noOutcome`, skip reason, error, model stats, `filesChanged`, and the check chat id (none when skipped).
+- `monitors`: settings (`prompt`, `cronExpression`, `timezone`, `status` `active|paused|completed`, `oneOffChecks`), `statusReason`, the pending one-off check (`nextCheckAt`/`nextCheckReason`, runtime state outside revisions), `title`, stored `chatModel`/`systemModel` refs, nullable `workspaceId`, `chatId` (main chat), `revision`, and `lastCheck*`/`lastUpdateAt`.
+- `monitor_revisions`: a snapshot of the five settings per applied change, with `actor` (`user|agent`), `source` (`create|ui|chat_approval|check_auto|interactive_auto|proposal_accept|undo`), reason, and check id. Kept for the monitor's life.
+- `monitor_checks`: one row per check — `trigger` (`cron|once|manual|create`), `status` (`running|silent|update|skipped|error`), outcome reason, `noOutcome`, skip reason, error, model stats, `filesChanged`, and the check chat id (none when skipped).
 - `monitor_proposals`: a change a check may not apply, with `baseRevision` and `status` (`pending|accepted|declined|stale`). Independent of `approval_requests`, which need a live thread.
 - `chats.monitorId` + `monitorRole` (`main|check`) mark a monitor's chats. Storage is `workspace_files` rows scoped `{ kind: 'chat', id: mainChatId }` — see `yaawc-workspace-files`.
 
@@ -25,18 +25,20 @@ The outcome is held in memory (`outcome.ts`) and taken after the run; none means
 
 Cron: `scheduler.ts` registers active monitors through the shared `scheduledTasks/cronJobs.ts` registry (`waitForCompletion`); `registerMonitor` unregisters any non-active monitor. `initMonitorScheduler` runs from `initScheduler`.
 
+One-off checks: `registerOneOffCheck` keeps a second, Date-based job (`monitor-once:<id>`) in step with `nextCheckAt`; one already due at boot runs at once. A `once` fire claims through `beginCheck` like cron, clears `nextCheckAt` as it starts, and on a busy monitor (check running or main chat live) is deferred 10 minutes instead of recorded `skipped`. `scheduleOneOffCheck` (service) enforces opt-in, active status, 15 min–30 days lead, and at most 24 `once` checks in the 24 hours before the requested time (limits in `oneOff.ts`); with one pending at a time, the bound holds at fire time. Any applied change that leaves the monitor non-active or opted out clears the pending check.
+
 ## Change rules and the service
 
-`changes.ts` is pure: `monitorChangeError` validates; `classifyMonitorChange` returns `unchanged`, `reducing` (only pause/complete and/or a cadence that `cadence.ts` `isCadenceReduction` accepts — strictly fewer fires and no smaller minimum gap over 30 days, same timezone), or `non_reducing` (prompt, timezone, resume, any other cadence, or any mix).
+`changes.ts` is pure: `monitorChangeError` validates; `classifyMonitorChange` returns `unchanged`, `reducing` (only pause/complete, `oneOffChecks` off, and/or a cadence that `cadence.ts` `isCadenceReduction` accepts — strictly fewer fires and no smaller minimum gap over 30 days, same timezone), or `non_reducing` (prompt, timezone, resume, `oneOffChecks` on, any other cadence, or any mix).
 
 Every write goes through `service.ts` (synchronous better-sqlite3 transactions; read-then-write ones use `behavior: 'immediate'`): `createMonitor`, `applyMonitorChange` (validate, optional `expectedRevision`, bump `revision`, insert revision, re-register cron), `editMonitor` (UI: settings → one `ui` revision; title/models in place), `revertRevision` (latest only; restores the predecessor as an `undo` revision), `resolveProposal` (accept at a moved revision commits `stale` then throws), `deleteMonitor`, `detachWorkspaceMonitors`. Typed errors `MonitorNotFoundError`/`MonitorValidationError`/`MonitorConflictError` map to 404/400/409 in `http.ts`.
 
 ## Tools and prompt
 
-- `monitorTools(mode)` — appended by `SimplifiedAgent` when the run config has `monitor`: the `monitor_*` storage family (always auto-accepted, CAS), `change_monitor`, and in checks `set_check_outcome` (once per check).
+- `monitorTools(mode)` — appended by `SimplifiedAgent` when the run config has `monitor`: the `monitor_*` storage family (always auto-accepted, CAS), `change_monitor`, `schedule_one_off_check` (schedule/cancel; refused unless opted in; `at` without an offset reads in the monitor's timezone), and in checks `set_check_outcome` (once per check).
 - `change_monitor`: `reducing` applies as `check_auto`/`interactive_auto` and posts a notice; `non_reducing` in a check creates a proposal; in an interactive main-chat turn it interrupts with `monitor_change` (`op: 'change'`, snapshot `{ revision }`) and applies as `chat_approval` after accept. Validation problems are tool results.
 - `manage_monitors` (`ALWAYS_ON_TOOLS`): `list` and `create`, refused without an interactive session/emitter and in private chats. Create interrupts with `monitor_change` `op: 'create'` (no snapshot), inherits the launching chat's models (`src/lib/chat/chatModelRefs.ts`) and workspace, and starts the first check.
-- `buildMonitorSection` (`src/lib/prompts/simplifiedAgent/monitor.ts`) renders the prompt, cadence, times, storage index, and mode guidance — see `yaawc-prompt-system`. The check's user message only names the monitor, so prompt edits apply without rewriting history.
+- `buildMonitorSection` (`src/lib/prompts/simplifiedAgent/monitor.ts`) renders the prompt, cadence, times, one-off check state, storage index, and mode guidance (one-off guidance only when opted in) — see `yaawc-prompt-system`. The check's user message only names the monitor, so prompt edits apply without rewriting history.
 
 ## Main-chat envelopes
 
@@ -52,7 +54,7 @@ Check chats are filtered by `notCheckChat` (`src/lib/db/chatSearch.ts`) from `/a
 
 ## API
 
-`/api/monitors` (list/create with `runFirstCheck`, default timezone from the request clock), `[id]` (GET/PATCH/DELETE), `[id]/check`, `[id]/checks`, `[id]/revisions`, `[id]/revisions/[rev]/revert`, `[id]/proposals/[pid]`. Storage is served at `/api/chats/[id]/files…` for main chats only. Hooks in `src/lib/hooks/api/useMonitors.ts`; keys `qk.monitor*`.
+`/api/monitors` (list/create with `runFirstCheck`, default timezone from the request clock), `[id]` (GET/PATCH/DELETE), `[id]/check`, `[id]/checks`, `[id]/revisions`, `[id]/revisions/[rev]/revert`, `[id]/proposals/[pid]`, `[id]/next-check` (DELETE cancels the pending one-off check). Storage is served at `/api/chats/[id]/files…` for main chats only. Hooks in `src/lib/hooks/api/useMonitors.ts`; keys `qk.monitor*`.
 
 ## Verification
 

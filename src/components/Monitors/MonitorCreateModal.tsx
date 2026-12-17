@@ -21,6 +21,7 @@ function initialDraft(): MonitorDraft {
     prompt: '',
     cron: '0 9 * * *',
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    oneOffChecks: false,
     ...selectionToRefs(captureCurrentSelection(), {
       chatModel: null,
       systemModel: null,

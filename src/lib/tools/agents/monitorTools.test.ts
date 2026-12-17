@@ -21,6 +21,7 @@ import {
   type AgentMonitorConfig,
 } from '@/lib/search/agentRunConfig';
 import { clockInZone } from '@/lib/clock';
+import { DateTime } from 'luxon';
 
 const interrupt = vi.fn();
 const startMonitorCheck = vi.fn();
@@ -150,6 +151,54 @@ describe('set_check_outcome', () => {
         reason: 'x',
       }),
     ).toMatch(/^Error: .*only available during a monitor check/);
+  });
+});
+
+describe('schedule_one_off_check', () => {
+  it('refuses while one-off checks are off', async () => {
+    const monitor = create();
+
+    expect(
+      await invoke(
+        tools.scheduleOneOffCheckTool,
+        { action: 'schedule', at: '2099-01-01T00:00', reason: 'x' },
+        checkMode(monitor.id, monitor.chatId),
+      ),
+    ).toBe('Error: One-off checks are off for this monitor.');
+  });
+
+  it("reads a time without an offset in the monitor's zone, and cancels", async () => {
+    const monitor = service.applyMonitorChange(
+      create().id,
+      { oneOffChecks: true, timezone: 'America/New_York' },
+      { actor: 'user', source: 'ui', reason: null, checkId: null },
+    );
+    const local = DateTime.now()
+      .setZone('America/New_York')
+      .plus({ days: 1 })
+      .set({ hour: 22, minute: 30, second: 0, millisecond: 0 });
+    const config = checkMode(monitor.id, monitor.chatId);
+
+    const result = await invoke(
+      tools.scheduleOneOffCheckTool,
+      {
+        action: 'schedule',
+        at: local.toFormat("yyyy-MM-dd'T'HH:mm"),
+        reason: 'After the game',
+      },
+      config,
+    );
+
+    expect(result).toContain(
+      `scheduled for ${local.toISO({ suppressMilliseconds: true })} (America/New_York)`,
+    );
+    expect(service.getMonitor(monitor.id)).toMatchObject({
+      nextCheckAt: local.toJSDate(),
+      nextCheckReason: 'After the game',
+    });
+
+    await invoke(tools.scheduleOneOffCheckTool, { action: 'cancel' }, config);
+    expect(service.getMonitor(monitor.id).nextCheckAt).toBeNull();
   });
 });
 
@@ -554,6 +603,7 @@ describe('manage_monitors', () => {
         prompt: 'Report a new launch date.',
         cronExpression: '0 9 * * *',
         timezone: 'America/Chicago',
+        oneOffChecks: false,
         cadence: 'daily 09:00',
         chatModel,
         systemModel,

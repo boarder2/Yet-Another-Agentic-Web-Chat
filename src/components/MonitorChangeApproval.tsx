@@ -66,6 +66,7 @@ export function MonitorChangeApproval({
             to: {
               cronExpression: approval.cronExpression,
               timezone: approval.timezone,
+              ...(approval.oneOffChecks && { oneOffChecks: true }),
               prompt: approval.prompt,
             },
           }}

@@ -705,7 +705,14 @@ export const monitors = sqliteTable(
       .notNull()
       .default('active'),
     statusReason: text('status_reason'),
+    // Lets the agent schedule one-off checks beyond the cadence.
+    oneOffChecks: integer('one_off_checks', { mode: 'boolean' })
+      .notNull()
+      .default(false),
     revision: integer('revision').notNull().default(1),
+    // The pending one-off check: runtime state, not a revisioned setting.
+    nextCheckAt: integer('next_check_at', { mode: 'timestamp' }),
+    nextCheckReason: text('next_check_reason'),
     lastCheckAt: integer('last_check_at', { mode: 'timestamp' }),
     lastCheckStatus: text('last_check_status', { enum: CHECK_OUTCOMES }),
     lastCheckError: text('last_check_error'),
@@ -737,6 +744,9 @@ export const monitorRevisions = sqliteTable(
     cronExpression: text('cron_expression').notNull(),
     timezone: text('timezone').notNull(),
     status: text('status', { enum: MONITOR_STATUSES }).notNull(),
+    oneOffChecks: integer('one_off_checks', { mode: 'boolean' })
+      .notNull()
+      .default(false),
     actor: text('actor', { enum: ['user', 'agent'] }).notNull(),
     source: text('source', {
       enum: [
@@ -773,7 +783,9 @@ export const monitorChecks = sqliteTable(
       .$defaultFn(() => crypto.randomUUID()),
     monitorId: text('monitor_id').notNull(),
     chatId: text('chat_id'),
-    trigger: text('trigger', { enum: ['cron', 'manual', 'create'] }).notNull(),
+    trigger: text('trigger', {
+      enum: ['cron', 'manual', 'create', 'once'],
+    }).notNull(),
     status: text('status', {
       enum: ['running', ...CHECK_OUTCOMES],
     }).notNull(),

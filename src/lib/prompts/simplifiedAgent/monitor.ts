@@ -10,6 +10,9 @@ export interface MonitorPromptState {
   timezone: string;
   lastCheckAt: Date | null;
   lastUpdateAt: Date | null;
+  oneOffChecks: boolean;
+  nextCheckAt: Date | null;
+  nextCheckReason: string | null;
   files: Array<{ name: string; size: number; updatedAt: Date }>;
 }
 
@@ -33,6 +36,9 @@ const FIRST_CHECK_GUIDANCE =
 const INTERACTIVE_GUIDANCE = `### This conversation
 The user is talking to the monitor in its chat. Answer them, using storage and research as needed. Change the monitor's prompt, cadence, timezone, or status only through \`change_monitor\`: slowing down, pausing, or completing apply at once; any other change needs the user's approval.`;
 
+const oneOffGuidance = (timezone: string) => `### One-off checks
+Besides the cadence, \`schedule_one_off_check\` runs one check at a set time. Use it when what the monitor waits for happens at a known time, for example shortly after a scheduled event should have ended, rather than changing the cadence. One is pending at a time; scheduling replaces it. Keep the times you rely on (such as the event schedule) in storage, and once a check has handled an event, schedule the next one. Give \`at\` with an offset, or it is read in ${timezone}.`;
+
 /** Prompt section for a turn that belongs to a monitor. */
 export function buildMonitorSection(
   state: MonitorPromptState,
@@ -48,10 +54,17 @@ export function buildMonitorSection(
               `- \`${f.name}\` — ${f.size} bytes, updated ${readAt(f.updatedAt, clock)}`,
           )
           .join('\n');
-  const guidance =
-    mode === 'check'
+  const guidance = [
+    ...(mode === 'check'
       ? [CHECK_GUIDANCE, ...(state.lastCheckAt ? [] : [FIRST_CHECK_GUIDANCE])]
-      : [INTERACTIVE_GUIDANCE];
+      : [INTERACTIVE_GUIDANCE]),
+    ...(state.oneOffChecks ? [oneOffGuidance(state.timezone)] : []),
+  ];
+  const oneOff = !state.oneOffChecks
+    ? 'off'
+    : state.nextCheckAt
+      ? `on; next at ${readAt(state.nextCheckAt, clock)} (${state.nextCheckReason})`
+      : 'on; none pending';
 
   return [
     `## Monitor\n\nYou are the topic monitor "${state.title}". Its prompt:\n\n<monitor_prompt>\n${state.prompt}\n</monitor_prompt>`,
@@ -60,6 +73,7 @@ export function buildMonitorSection(
       `- Now: ${localIsoString(clock)}`,
       `- Last check: ${readAt(state.lastCheckAt, clock)}`,
       `- Last update posted: ${readAt(state.lastUpdateAt, clock)}`,
+      `- One-off checks: ${oneOff}`,
     ].join('\n'),
     `### Storage\nThe monitor's own files, kept across checks and conversations (\`monitor_ls\`, \`monitor_read\`, \`monitor_grep\`, \`monitor_create_file\`, \`monitor_edit\`, \`monitor_delete_file\`). Writes take the sha256 you last saw and fail if the file changed since.\n\n${storage}`,
     ...guidance,

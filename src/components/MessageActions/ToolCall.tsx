@@ -215,6 +215,8 @@ export const ToolCall = ({
   enabled,
   monitorStatus,
   promptChanged,
+  oneOffChecks,
+  checkAt,
   outcome,
   children,
 }: {
@@ -252,6 +254,8 @@ export const ToolCall = ({
   enabled?: string | boolean;
   monitorStatus?: string;
   promptChanged?: boolean;
+  oneOffChecks?: boolean;
+  checkAt?: string;
   outcome?: string;
   children?: React.ReactNode;
 }) => {
@@ -355,6 +359,7 @@ export const ToolCall = ({
       case 'manage_monitors':
       case 'change_monitor':
       case 'set_check_outcome':
+      case 'schedule_one_off_check':
         return <Radar size={16} className="text-accent" />;
       default:
         return <Settings size={16} className="text-fg-muted" />;
@@ -780,6 +785,11 @@ export const ToolCall = ({
               New prompt
             </ArgChip>
           )}
+          {oneOffChecks !== undefined && (
+            <ArgChip bordered mono={false}>
+              One-off checks {oneOffChecks ? 'on' : 'off'}
+            </ArgChip>
+          )}
           {query && (
             <ArgChip wide mono={false}>
               {decodeHtmlEntities(query)}
@@ -789,6 +799,25 @@ export const ToolCall = ({
             <Badge tone={result.tone} className="ml-2">
               {result.label}
             </Badge>
+          )}
+        </>
+      );
+    }
+
+    if (type === 'schedule_one_off_check') {
+      return (
+        <>
+          <span className="mr-2">{getIcon(type)}</span>
+          <span>
+            {action === 'cancel'
+              ? 'Cancelling one-off check'
+              : 'Scheduling one-off check:'}
+          </span>
+          {checkAt && <ArgChip bordered>{checkAt}</ArgChip>}
+          {query && (
+            <ArgChip wide mono={false}>
+              {decodeHtmlEntities(query)}
+            </ArgChip>
           )}
         </>
       );

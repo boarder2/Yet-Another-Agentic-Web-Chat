@@ -132,6 +132,7 @@ export interface MonitorSettingsPatch {
   cronExpression?: string;
   timezone?: string;
   status?: string;
+  oneOffChecks?: boolean;
 }
 
 /** A monitor change the agent applied itself. `id` is `<monitorId>:<revision>`. */

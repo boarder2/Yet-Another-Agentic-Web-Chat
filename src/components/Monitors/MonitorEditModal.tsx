@@ -26,6 +26,7 @@ const draftOf = (m: Monitor): MonitorDraft => ({
   prompt: m.prompt,
   cron: m.cronExpression,
   timezone: m.timezone,
+  oneOffChecks: m.oneOffChecks,
   chatModel: m.chatModel,
   systemModel: m.systemModel,
 });

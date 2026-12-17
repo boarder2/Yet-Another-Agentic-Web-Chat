@@ -40,12 +40,16 @@ export function parseMonitorEdit(body: Record<string, unknown>): MonitorEdit {
     !STATUSES.includes(status as (typeof STATUSES)[number])
   )
     throw new MonitorValidationError(`Invalid status: ${String(status)}`);
+  const { oneOffChecks } = body;
+  if (oneOffChecks !== undefined && typeof oneOffChecks !== 'boolean')
+    throw new MonitorValidationError('oneOffChecks must be a boolean.');
   const edit: MonitorEdit = {
     title: optionalString(body, 'title'),
     prompt: optionalString(body, 'prompt'),
     cronExpression: optionalString(body, 'cron')?.trim(),
     timezone: optionalString(body, 'timezone')?.trim(),
     status: status as MonitorEdit['status'],
+    oneOffChecks,
     chatModel: body.chatModel === undefined ? undefined : model(body.chatModel),
     systemModel:
       body.systemModel === undefined || body.systemModel === null

@@ -5,10 +5,12 @@ import ModelPicker from '@/components/models/ModelPicker';
 import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import Textarea from '@/components/ui/Textarea';
+import SettingToggleRow from '@/components/ui/SettingToggleRow';
 import { refsToSelection, selectionToRefs } from '@/lib/models/presets';
 import type { MonitorDraft } from '@/lib/monitors/display';
+import { ONE_OFF_CHECKS_PER_DAY } from '@/lib/monitors/oneOff';
 
-/** Title, prompt, cadence, timezone, and models — shared by create and edit. */
+/** Title, prompt, cadence, timezone, one-off checks, and models — shared by create and edit. */
 export default function MonitorFields({
   draft,
   onChange,
@@ -55,6 +57,12 @@ export default function MonitorFields({
           required
         />
       </Field>
+      <SettingToggleRow
+        label="Agent-scheduled one-off checks"
+        description={`Lets the monitor add checks at specific times beyond the cadence, such as right after each game. Up to ${ONE_OFF_CHECKS_PER_DAY} a day, each a full model run.`}
+        checked={draft.oneOffChecks}
+        onChange={(oneOffChecks) => onChange({ oneOffChecks })}
+      />
       <Field grouped label="Models">
         <ModelPicker
           value={refsToSelection(draft.chatModel, draft.systemModel)}

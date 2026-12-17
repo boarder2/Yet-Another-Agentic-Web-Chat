@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { DateTime } from 'luxon';
 import { interrupt } from '@langchain/langgraph';
+import { localIsoString } from '@/lib/clock';
 import { defineTool } from '@/lib/tools/defineTool';
 import { fileTools, monitorFamily } from '@/lib/tools/workspace';
 import {
@@ -12,12 +14,19 @@ import {
 import { describeCronExpression } from '@/lib/scheduledTasks/presets';
 import {
   applyMonitorChange,
+  clearOneOffCheck,
   createMonitor,
   createProposal,
   getMonitor,
   listMonitors,
+  scheduleOneOffCheck,
   type Monitor,
 } from '@/lib/monitors/service';
+import {
+  ONE_OFF_CHECKS_PER_DAY,
+  ONE_OFF_MAX_LEAD_DAYS,
+  ONE_OFF_MIN_LEAD_MINUTES,
+} from '@/lib/monitors/oneOff';
 import { startMonitorCheck } from '@/lib/monitors/runner';
 import { monitorChatHref } from '@/lib/monitors/display';
 import { resolveChatModelRefs } from '@/lib/chat/chatModelRefs';
@@ -152,10 +161,11 @@ export const changeMonitorTool = defineTool(
         cronExpression: input.cron?.trim(),
         timezone: input.timezone?.trim(),
         status: input.status,
+        oneOffChecks: input.oneOffChecks,
       }).filter(([, value]) => value !== undefined),
     );
     if (Object.keys(changes).length === 0) {
-      return 'Error: specify at least one of prompt, cron, timezone, or status.';
+      return 'Error: specify at least one of prompt, cron, timezone, status, or oneOffChecks.';
     }
     if (!input.reason.trim()) return 'Error: give a reason for the change.';
     const invalid = monitorChangeError(changes);
@@ -209,7 +219,7 @@ export const changeMonitorTool = defineTool(
   {
     name: 'change_monitor',
     description:
-      "Change this monitor's prompt, cadence, timezone, or status. Slowing the cadence (same timezone), pausing, or completing applies at once and notifies the user, who can undo it. Any other change needs the user's approval.",
+      "Change this monitor's prompt, cadence, timezone, status, or whether it may schedule one-off checks. Slowing the cadence (same timezone), pausing, completing, or turning one-off checks off applies at once and notifies the user, who can undo it. Any other change needs the user's approval.",
     schema: z.object({
       prompt: z.string().optional().describe('The new monitor prompt.'),
       cron: z
@@ -226,7 +236,67 @@ export const changeMonitorTool = defineTool(
         .describe(
           '"paused" stops checks for now, "completed" when the monitor has served its purpose, "active" resumes.',
         ),
+      oneOffChecks: z
+        .boolean()
+        .optional()
+        .describe(
+          'Whether the monitor may schedule one-off checks at specific times beyond its cadence.',
+        ),
       reason: z.string().describe('Why, in one sentence; shown to the user.'),
+    }),
+  },
+);
+
+export const scheduleOneOffCheckTool = defineTool(
+  async ({ action, at, reason }, runtime): Promise<string> => {
+    const config = runtime.context.monitor;
+    if (!config) {
+      return 'Error: schedule_one_off_check is only available in a monitor chat or check.';
+    }
+    let monitor: Monitor;
+    try {
+      if (action === 'cancel') {
+        clearOneOffCheck(config.id);
+        return 'No one-off check is pending now.';
+      }
+      monitor = getMonitor(config.id);
+      if (!at?.trim() || !reason?.trim()) {
+        return 'Error: at and reason are required to schedule.';
+      }
+      const when = DateTime.fromISO(at.trim(), { zone: monitor.timezone });
+      if (!when.isValid) return `Error: invalid time: ${at}`;
+      monitor = scheduleOneOffCheck(config.id, when.toJSDate(), reason.trim());
+    } catch (err) {
+      return `Error: ${err instanceof Error ? err.message : String(err)}`;
+    }
+    const local = localIsoString({
+      now: monitor.nextCheckAt!.toISOString(),
+      timeZone: monitor.timezone,
+    });
+    return `One-off check scheduled for ${local} (${monitor.timezone}). It runs in addition to the cadence; scheduling another replaces it.`;
+  },
+  {
+    name: 'schedule_one_off_check',
+    description:
+      'Schedule a single check of this monitor at a specific time, in addition to its cadence — for example shortly after an event the monitor is waiting on ends. ' +
+      `One pending at a time: scheduling replaces any earlier one. At least ${ONE_OFF_MIN_LEAD_MINUTES} minutes and at most ${ONE_OFF_MAX_LEAD_DAYS} days ahead, and at most ${ONE_OFF_CHECKS_PER_DAY} one-off checks in any 24 hours. ` +
+      'Only works when the monitor has one-off checks turned on.',
+    schema: z.object({
+      action: z
+        .enum(['schedule', 'cancel'])
+        .describe('"schedule" a one-off check, or "cancel" the pending one.'),
+      at: z
+        .string()
+        .optional()
+        .describe(
+          'ISO 8601 time; without an offset it is read in the monitor\'s timezone, e.g. "2026-12-20T22:30". Required to schedule.',
+        ),
+      reason: z
+        .string()
+        .optional()
+        .describe(
+          'Why then, in one sentence; shown to the user. Required to schedule.',
+        ),
     }),
   },
 );
@@ -275,6 +345,7 @@ export const manageMonitorsTool = defineTool(
     const prompt = input.prompt ?? '';
     const cronExpression = input.cron?.trim() ?? '';
     const timezone = input.timezone?.trim() || clock.timeZone;
+    const oneOffChecks = input.oneOffChecks ?? false;
     if (!title || !prompt.trim() || !cronExpression) {
       return 'Error: title, prompt, and cron are required for create.';
     }
@@ -290,6 +361,7 @@ export const manageMonitorsTool = defineTool(
       prompt,
       cronExpression,
       timezone,
+      oneOffChecks,
       ...models,
       workspaceId,
     };
@@ -351,6 +423,12 @@ export const manageMonitorsTool = defineTool(
         .describe(
           'IANA timezone for the cadence, e.g. "Europe/Berlin". Defaults to the user\'s current timezone.',
         ),
+      oneOffChecks: z
+        .boolean()
+        .optional()
+        .describe(
+          'Let the monitor schedule one-off checks at specific times beyond its cadence, for events at irregular times (e.g. checking a score after each game). Pair it with a slow cadence as a fallback. Default false.',
+        ),
     }),
   },
 );
@@ -363,4 +441,5 @@ export const monitorTools = (mode: AgentMonitorConfig['mode']) => [
   ),
   ...(mode === 'check' ? [setCheckOutcomeTool] : []),
   changeMonitorTool,
+  scheduleOneOffCheckTool,
 ];

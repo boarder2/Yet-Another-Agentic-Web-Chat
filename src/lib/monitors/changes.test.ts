@@ -11,6 +11,7 @@ const CURRENT: MonitorSettings = {
   cronExpression: '0 * * * *',
   timezone: 'UTC',
   status: 'active',
+  oneOffChecks: false,
 };
 const PAUSED: MonitorSettings = { ...CURRENT, status: 'paused' };
 
@@ -25,7 +26,14 @@ describe('classifyMonitorChange', () => {
       { status: 'paused', cronExpression: '0 9 * * *' },
       'reducing',
     ],
+    [
+      'one-off checks off',
+      { ...CURRENT, oneOffChecks: true },
+      { oneOffChecks: false },
+      'reducing',
+    ],
     ['resume', PAUSED, { status: 'active' }, 'non_reducing'],
+    ['one-off checks on', CURRENT, { oneOffChecks: true }, 'non_reducing'],
     ['prompt edit', CURRENT, { prompt: 'Watch the recall' }, 'non_reducing'],
     [
       'faster cadence',

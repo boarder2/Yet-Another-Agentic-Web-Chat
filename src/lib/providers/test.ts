@@ -358,6 +358,21 @@ class FakeChatModel extends BaseChatModel {
       );
       return;
     }
+    // `schedule` schedules a one-off check at the time on a `SCHEDULE:<at>`
+    // line in the monitor prompt.
+    const scheduleAt = /SCHEDULE:(\S+)/.exec(systemText(messages))?.[1];
+    if (
+      this.modelName.includes('monitor-schedule') &&
+      scheduleAt !== undefined &&
+      !hasToolResult
+    ) {
+      yield lifecycleToolChunk(
+        'schedule_one_off_check',
+        { action: 'schedule', at: scheduleAt, reason: 'Scripted schedule.' },
+        'test-monitor-schedule-1',
+      );
+      return;
+    }
 
     // Artifact flows, scripted by the prompt. `artifact-multi` creates on the
     // first call and edits what it just created on the second, which is how a
@@ -644,7 +659,8 @@ class FakeChatModel extends BaseChatModel {
     } else if (
       this.modelName.includes('artifact-read') ||
       this.modelName.includes('monitor-change') ||
-      this.modelName.includes('monitor-create')
+      this.modelName.includes('monitor-create') ||
+      this.modelName.includes('monitor-schedule')
     ) {
       // Echo the tool result so specs can assert on it: the version and
       // content read_artifact resolved, a monitor tool's outcome, or an error.
@@ -1069,6 +1085,12 @@ export async function loadTestChatModels(): Promise<Record<string, ChatModel>> {
       displayName: 'Test (monitor change)',
       model: new FakeChatModel({
         modelName: 'test-monitor-change',
+      }) as unknown as BaseChatModel,
+    },
+    'test-monitor-schedule': {
+      displayName: 'Test (monitor schedule)',
+      model: new FakeChatModel({
+        modelName: 'test-monitor-schedule',
       }) as unknown as BaseChatModel,
     },
     'test-monitor-create': {

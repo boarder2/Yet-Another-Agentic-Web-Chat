@@ -1,7 +1,12 @@
 import { test, expect } from '../fixtures';
 import { uniq } from '../utils/helpers';
 import { composerPopover } from '../utils/composerPopover';
-import { postMonitor, readMonitor, waitForMonitorCheck } from '../utils/seed';
+import {
+  oneOffCheckTime,
+  postMonitor,
+  readMonitor,
+  waitForMonitorCheck,
+} from '../utils/seed';
 import type { APIRequestContext } from '@playwright/test';
 
 const UPDATE_TEXT = 'Deterministic monitor update: something new happened.';
@@ -11,10 +16,12 @@ async function checkedMonitor(
   request: APIRequestContext,
   chatModel: string,
   prompt?: string,
+  oneOffChecks?: boolean,
 ) {
   const created = await postMonitor(request, {
     chatModel,
     prompt,
+    oneOffChecks,
     runFirstCheck: true,
   });
   await waitForMonitorCheck(
@@ -118,6 +125,44 @@ test.describe('monitors', () => {
     await expect(bar).toContainText('Active');
     await expect(bar.getByRole('button', { name: 'Check now' })).toBeEnabled();
     expect(readMonitor(monitor.id).status).toBe('active');
+  });
+
+  test('a scheduled one-off check shows in the bar until cancelled', async ({
+    page,
+    request,
+  }) => {
+    const monitor = await checkedMonitor(
+      request,
+      'test-monitor-schedule',
+      `Report each final score.\nSCHEDULE:${oneOffCheckTime()}`,
+      true,
+    );
+    await page.goto(`/c/${monitor.chatId}`);
+    const next = page.locator('[data-monitor-next-check]');
+    await expect(next).toContainText(
+      /One-off check in (1 hour|\d+ minutes|2 hours): Scripted schedule\./,
+    );
+
+    await next.getByRole('button', { name: 'Cancel one-off check' }).click();
+    await expect(next).toHaveCount(0);
+
+    await page
+      .locator('[data-monitor-bar]')
+      .getByRole('button', { name: 'Edit' })
+      .click();
+    const dialog = page.getByRole('dialog');
+    const toggle = dialog.getByRole('switch', {
+      name: 'Agent-scheduled one-off checks',
+    });
+    await expect(toggle).toBeChecked();
+    await toggle.click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).toBeHidden();
+    await page
+      .locator('[data-monitor-bar]')
+      .getByRole('button', { name: 'Edit' })
+      .click();
+    await expect(dialog.getByText('One-off checks: On → Off')).toBeVisible();
   });
 
   test('the check log opens a read-only check transcript', async ({

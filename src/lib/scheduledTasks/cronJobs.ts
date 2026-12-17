@@ -19,23 +19,26 @@ export function getCronRegistry(): Registry {
   return globalThis.__scheduledTaskRegistry;
 }
 
-/** Start (or replace) the timezone-aware job under `key`. `label` prefixes its logs. */
+/**
+ * Start (or replace) the timezone-aware job under `key`: recurring for a cron
+ * expression, once for a future Date. `label` prefixes its logs.
+ */
 export function registerCronJob(
   key: string,
-  cronExpression: string,
+  cronTime: string | Date,
   timezone: string | null,
   label: string,
   run: () => Promise<unknown>,
 ) {
   const reg = getCronRegistry();
-  if (!validateCronExpression(cronExpression).valid) {
-    console.error(`[${label}] invalid cron for ${key}: ${cronExpression}`);
+  if (typeof cronTime === 'string' && !validateCronExpression(cronTime).valid) {
+    console.error(`[${label}] invalid cron for ${key}: ${cronTime}`);
     return;
   }
   reg.jobs.get(key)?.stop();
 
   const job = CronJob.from({
-    cronTime: cronExpression,
+    cronTime,
     onTick: async () => {
       try {
         await run();

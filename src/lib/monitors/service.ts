@@ -15,7 +15,8 @@ import {
   workspaceFiles,
   workspaces,
 } from '@/lib/db/schema';
-import { and, asc, desc, eq, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, lt, sql } from 'drizzle-orm';
+import { localIsoString } from '@/lib/clock';
 import { deleteChatWithOrphanCleanup } from '@/lib/retention/deleteChat';
 import type { ModelRef } from '@/lib/providers/resolveModels';
 import { describeCronExpression } from '@/lib/scheduledTasks/presets';
@@ -25,8 +26,17 @@ import {
   monitorChangeError,
   type MonitorChanges,
 } from './changes';
-import { registerMonitor, unregisterMonitor } from './scheduler';
+import {
+  registerMonitor,
+  registerOneOffCheck,
+  unregisterMonitor,
+} from './scheduler';
 import { compareMonitors, isChatUnread } from './view';
+import {
+  ONE_OFF_CHECKS_PER_DAY,
+  ONE_OFF_MAX_LEAD_DAYS,
+  ONE_OFF_MIN_LEAD_MINUTES,
+} from './oneOff';
 
 export type Monitor = typeof monitors.$inferSelect;
 type Revision = typeof monitorRevisions.$inferSelect;
@@ -86,6 +96,7 @@ function insertRevision(
       cronExpression: monitor.cronExpression,
       timezone: monitor.timezone,
       status: monitor.status,
+      oneOffChecks: monitor.oneOffChecks,
       actor: ctx.actor,
       source: ctx.source,
       reason: ctx.reason,
@@ -100,6 +111,7 @@ export function createMonitor(input: {
   prompt: string;
   cronExpression: string;
   timezone: string;
+  oneOffChecks?: boolean;
   chatModel: ModelRef;
   systemModel: ModelRef | null;
   workspaceId: string | null;
@@ -164,6 +176,7 @@ function writeChange(
   const diff = effectiveChanges(current, changes);
   if (Object.keys(diff).length === 0)
     throw new MonitorValidationError('No changes to apply.');
+  const next = { ...current, ...diff };
 
   const updated = tx
     .update(monitors)
@@ -171,6 +184,11 @@ function writeChange(
       ...diff,
       ...(diff.status && {
         statusReason: diff.status === 'active' ? null : ctx.reason,
+      }),
+      // A pending one-off check does not survive what would refuse scheduling it.
+      ...((next.status !== 'active' || !next.oneOffChecks) && {
+        nextCheckAt: null,
+        nextCheckReason: null,
       }),
       revision: current.revision + 1,
       updatedAt: new Date(),
@@ -288,6 +306,7 @@ export function revertRevision(monitorId: string, revision: number): Monitor {
       cronExpression: previous.cronExpression,
       timezone: previous.timezone,
       status: previous.status,
+      oneOffChecks: previous.oneOffChecks,
     },
     {
       actor: 'user',
@@ -297,6 +316,92 @@ export function revertRevision(monitorId: string, revision: number): Monitor {
       expectedRevision: revision,
     },
   );
+}
+
+const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
+/** How long a one-off check that found its monitor busy waits to try again. */
+const ONE_OFF_RETRY_MS = 10 * MINUTE_MS;
+
+function setNextCheck(
+  monitorId: string,
+  values: Pick<Monitor, 'nextCheckAt'> &
+    Partial<Pick<Monitor, 'nextCheckReason'>>,
+): Monitor {
+  const updated = db
+    .update(monitors)
+    .set(values)
+    .where(eq(monitors.id, monitorId))
+    .returning()
+    .get();
+  if (!updated) throw new MonitorNotFoundError();
+  registerOneOffCheck(updated);
+  return updated;
+}
+
+/**
+ * Set the monitor's pending one-off check, replacing any other. Refused unless
+ * the monitor is active with one-off checks on, `at` is 15 minutes to 30 days
+ * ahead, and fewer than `ONE_OFF_CHECKS_PER_DAY` one-off checks ran in the 24
+ * hours before it. With one pending at a time, that bound holds when it runs.
+ */
+export function scheduleOneOffCheck(
+  monitorId: string,
+  at: Date,
+  reason: string,
+  now = new Date(),
+): Monitor {
+  const monitor = getMonitor(monitorId);
+  if (monitor.status !== 'active')
+    throw new MonitorValidationError(`The monitor is ${monitor.status}.`);
+  if (!monitor.oneOffChecks)
+    throw new MonitorValidationError(
+      'One-off checks are off for this monitor.',
+    );
+  const lead = at.getTime() - now.getTime();
+  if (Number.isNaN(lead))
+    throw new MonitorValidationError('Invalid one-off check time.');
+  if (lead < ONE_OFF_MIN_LEAD_MINUTES * MINUTE_MS)
+    throw new MonitorValidationError(
+      `A one-off check must be at least ${ONE_OFF_MIN_LEAD_MINUTES} minutes ahead.`,
+    );
+  if (lead > ONE_OFF_MAX_LEAD_DAYS * DAY_MS)
+    throw new MonitorValidationError(
+      `A one-off check must be within ${ONE_OFF_MAX_LEAD_DAYS} days.`,
+    );
+  const recent = db
+    .select({ startedAt: monitorChecks.startedAt })
+    .from(monitorChecks)
+    .where(
+      and(
+        eq(monitorChecks.monitorId, monitorId),
+        eq(monitorChecks.trigger, 'once'),
+        gt(monitorChecks.startedAt, new Date(at.getTime() - DAY_MS)),
+      ),
+    )
+    .orderBy(asc(monitorChecks.startedAt))
+    .all();
+  if (recent.length >= ONE_OFF_CHECKS_PER_DAY) {
+    const earliest =
+      recent[recent.length - ONE_OFF_CHECKS_PER_DAY].startedAt.getTime() +
+      DAY_MS;
+    throw new MonitorValidationError(
+      `At most ${ONE_OFF_CHECKS_PER_DAY} one-off checks run in any 24 hours; the earliest allowed time is ${localIsoString({ now: new Date(earliest).toISOString(), timeZone: monitor.timezone })}.`,
+    );
+  }
+  return setNextCheck(monitorId, { nextCheckAt: at, nextCheckReason: reason });
+}
+
+/** Cancel the monitor's pending one-off check, if any. */
+export function clearOneOffCheck(monitorId: string): Monitor {
+  return setNextCheck(monitorId, { nextCheckAt: null, nextCheckReason: null });
+}
+
+/** Push a due one-off check back while its monitor is busy. */
+export function deferOneOffCheck(monitorId: string): Monitor {
+  return setNextCheck(monitorId, {
+    nextCheckAt: new Date(Date.now() + ONE_OFF_RETRY_MS),
+  });
 }
 
 /**

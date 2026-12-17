@@ -7,6 +7,7 @@ A monitor is a standing prompt plus a cron cadence. On each scheduled check the 
 Each monitor has:
 
 - A **prompt** saying what to watch and what is worth reporting, a cron **cadence**, and an IANA **timezone** for that cadence.
+- An optional **one-off checks** setting that lets the agent add checks at specific times; see [One-off checks](#one-off-checks).
 - A **main chat** where updates, notices, and proposals land. You can talk to the monitor there like any chat: ask follow-ups, request changes, or have it reorganize what it tracks.
 - **Monitor storage**: the monitor's own files, which it reads and keeps current across checks and conversations, for example a summary of the current state and the items already reported.
 - A **check log** with the full transcript of every check, kept separately from the main chat.
@@ -19,6 +20,16 @@ A **check** is one background execution of the monitor. It reads storage and the
 
 The first check after creation establishes a baseline in storage and posts a concise current-state update.
 
+## One-off checks
+
+Some monitors wait for events at irregular times, such as a team's games. With **Agent-scheduled one-off checks** turned on, the agent can schedule a single check at a specific time in addition to the cadence. For example, it can find the schedule, keep it in storage, and after each game schedule a check for shortly after the next one ends. Pair it with a slow cadence, such as weekly, as a fallback in case no one-off check is pending.
+
+- At most one one-off check is pending per monitor; scheduling another replaces it. The agent schedules them from a check or from a conversation in the main chat, without asking you.
+- A one-off check must be at least 15 minutes and at most 30 days ahead. At most 24 one-off checks run per monitor in any 24 hours; the agent is told the earliest allowed time when it would exceed that. Each one-off check is a full model run, like any check.
+- The monitor bar shows the pending one-off check, with its reason and a button that cancels it. The check log labels these checks **One-off**.
+- The setting is off by default. Turn it on in **New monitor** or **Edit**; an agent creating a monitor from chat can include it in the approval. A check can turn it off without asking (with a notice); turning it on from chat needs your approval, and a check can only propose it.
+- Pausing or completing the monitor, or turning the setting off, cancels the pending one-off check. Resuming does not restore it.
+
 ## Create a monitor
 
 On the Monitors page, choose **New monitor** and set a title, prompt, cadence (preset or custom cron), timezone (defaults to your browser's), models (default to the composer's current selection), and an optional workspace. **Run the first check now** is on by default; turn it off to wait for the first scheduled check.
@@ -27,11 +38,11 @@ In an interactive chat, ask the agent to keep an eye on something. Its monitor t
 
 ## Use the main chat
 
-The main chat shows a monitor bar with the status, cadence and timezone, and the last check's time and result. Its actions:
+The main chat shows a monitor bar with the status, cadence and timezone, the last check's time and result, and any pending one-off check. Its actions:
 
 - **Check now** starts a check immediately. It is disabled while a check runs or while the monitor is paused or completed.
 - **Pause** / **Resume** stops or restarts scheduled checks.
-- **Edit** changes the title, prompt, cadence, timezone, and models, and lists every applied change with who made it and why. A monitor's workspace cannot be changed after creation.
+- **Edit** changes the title, prompt, cadence, timezone, one-off checks setting, and models, and lists every applied change with who made it and why. A monitor's workspace cannot be changed after creation.
 - **Files** opens monitor storage, where you can view, edit, upload, and delete files. Saves use the same conflict protection as workspace files: if the agent changed a file since you opened it, the save fails instead of overwriting.
 - **Check log** lists the monitor's checks; see [Check log and unread state](#check-log-and-unread-state).
 
@@ -47,6 +58,8 @@ The agent changes a monitor only through its change tool. What happens depends o
 | Faster or re-timed cadence, new timezone          | Proposal               | Approval in chat            | Applies                           |
 | New prompt                                        | Proposal               | Approval in chat            | Applies                           |
 | Resume a paused or completed monitor              | Proposal               | Approval in chat            | Applies                           |
+| Turn one-off checks off                           | Applies, with a notice | Applies, with a notice      | Applies                           |
+| Turn one-off checks on                            | Proposal               | Approval in chat            | Applies                           |
 
 A cadence counts as slower only when it fires strictly fewer times over the next 30 days and never fires closer together than before. A change that mixes a slowing change with any other change is treated as a whole as needing you.
 
@@ -56,7 +69,7 @@ A cadence counts as slower only when it fires strictly fewer times over the next
 
 ## Check log and unread state
 
-The check log lists every check, newest first, with its time, outcome (Running, Silent, Update, Skipped, or Error), trigger (Scheduled, Check now, or First check), tokens used, storage files changed, and the reason for its outcome, skip, or error. Selecting a check opens its transcript read-only; a transcript cannot be continued.
+The check log lists every check, newest first, with its time, outcome (Running, Silent, Update, Skipped, or Error), trigger (Scheduled, One-off, Check now, or First check), tokens used, storage files changed, and the reason for its outcome, skip, or error. Selecting a check opens its transcript read-only; a transcript cannot be continued.
 
 Every update, notice, and proposal marks the main chat unread. The Monitors page lists unread monitors first, with an unread dot, status, cadence, last check, and workspace. On desktop the Monitors entry in the sidebar rail shows a count of unread monitors. On mobile, the bottom bar has no Monitors entry: main chats appear in History with a **Monitor** tag that opens the Monitors page, and they count toward History's unread badge.
 
@@ -75,9 +88,9 @@ See [Models and providers](./models-and-providers.md).
 
 ## Limits
 
-- Checks run on in-process cron jobs while YAAWC is running. Fires missed while the server is down are not run later.
+- Checks run on in-process cron jobs while YAAWC is running. Cadence fires missed while the server is down are not run later; a one-off check that came due while it was down runs once at startup.
 - One check per monitor runs at a time. A scheduled fire during a running check is dropped without a log entry.
-- A check is skipped, and logged as Skipped with "main chat busy", while the main chat has a run in progress or waiting for approval.
+- A check is skipped, and logged as Skipped with "main chat busy", while the main chat has a run in progress or waiting for approval. A one-off check is not skipped: while the main chat is busy or another check runs, it waits 10 minutes and tries again.
 - Checks are headless. They cannot ask questions, execute code, or create or edit workspace files, and they get only the MCP tools set to auto-run. They do not use memory, personalization, or persona prompts. Artifacts a check creates belong to the main chat (or the workspace).
 - A check reads only the most recent part of the main chat, up to about a quarter of the Chat model's context window; storage is how a monitor keeps longer-term state.
 - Storage files follow the workspace-file limits (10 MB per upload; bounded agent edits).

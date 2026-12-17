@@ -11,14 +11,17 @@ import {
   Play,
   Radar,
   RefreshCw,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, buttonClasses } from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
+import { IconButton } from '@/components/ui/IconButton';
 import MonitorEditModal from './MonitorEditModal';
 import MonitorFilesModal from './MonitorFilesModal';
 import {
   useCheckMonitorNow,
+  useClearNextCheck,
   useUpdateMonitor,
   type Monitor,
 } from '@/lib/hooks/api/useMonitors';
@@ -62,6 +65,41 @@ export function LastCheck({ monitor }: { monitor: Monitor }) {
       ago
       {monitor.lastCheckStatus && `, ${LAST_CHECK[monitor.lastCheckStatus]}`}
       {monitor.lastCheckError && `: ${monitor.lastCheckError}`}
+    </span>
+  );
+}
+
+/** The pending one-off check, with its reason and a way to cancel it. */
+function NextCheck({
+  monitor,
+  onError,
+}: {
+  monitor: Monitor;
+  onError: (err: Error) => void;
+}) {
+  const clear = useClearNextCheck();
+  if (!monitor.nextCheckAt) return null;
+  const at = new Date(monitor.nextCheckAt);
+  return (
+    <span
+      data-monitor-next-check
+      className="flex min-w-0 items-center gap-1"
+      title={`${at.toLocaleString()}: ${monitor.nextCheckReason ?? ''}`}
+    >
+      <span className="truncate">
+        {at > new Date()
+          ? `One-off check in ${formatTimeDifference(new Date(), at)}`
+          : 'One-off check due'}
+        {monitor.nextCheckReason && `: ${monitor.nextCheckReason}`}
+      </span>
+      <IconButton
+        icon={X}
+        iconSize={12}
+        label="Cancel one-off check"
+        className="p-0.5"
+        loading={clear.isPending}
+        onClick={() => clear.mutate(monitor.id, { onError })}
+      />
     </span>
   );
 }
@@ -113,6 +151,7 @@ export default function MonitorChatBar({
             {monitor.cadence} ({monitor.timezone})
           </span>
           <LastCheck monitor={monitor} />
+          <NextCheck monitor={monitor} onError={onError} />
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <span title={blocker ?? undefined}>

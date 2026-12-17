@@ -101,6 +101,12 @@ describe('monitor display helpers', () => {
     expect(
       noticeHeadline({ from: { status: 'paused' }, to: { status: 'active' } }),
     ).toBe('Monitor resumed');
+    expect(
+      noticeHeadline({
+        from: { oneOffChecks: true },
+        to: { oneOffChecks: false },
+      }),
+    ).toBe('Monitor one-off checks turned off');
     expect(noticeHeadline({ from: {}, to: {} })).toBe('Monitor changed');
   });
 
@@ -109,16 +115,21 @@ describe('monitor display helpers', () => {
       cronExpression: '0 9 * * *',
       timezone: 'UTC',
       status: 'active' as const,
+      oneOffChecks: false,
       prompt: 'a',
     };
     expect(revisionChanges(previous, undefined)).toEqual([]);
     expect(revisionChanges(previous, previous)).toEqual([]);
     expect(
       revisionChanges(
-        { ...previous, status: 'completed', prompt: 'b' },
+        { ...previous, status: 'completed', oneOffChecks: true, prompt: 'b' },
         previous,
       ),
-    ).toEqual(['Status: Active → Completed', 'Prompt edited']);
+    ).toEqual([
+      'Status: Active → Completed',
+      'One-off checks: Off → On',
+      'Prompt edited',
+    ]);
   });
 
   it('only lets the latest notice undo', () => {
@@ -133,6 +144,7 @@ describe('monitor display helpers', () => {
       prompt: 'P',
       cron: '0 9 * * *',
       timezone: 'UTC',
+      oneOffChecks: false,
       chatModel: { provider: 'p', name: 'm' },
       systemModel: null,
     };
@@ -147,10 +159,12 @@ describe('monitor display helpers', () => {
       draftChanges(saved, {
         ...saved,
         cron: ' 0 10 * * * ',
+        oneOffChecks: true,
         systemModel: { provider: 'p', name: 's' },
       }),
     ).toEqual({
       cron: '0 10 * * *',
+      oneOffChecks: true,
       systemModel: { provider: 'p', name: 's' },
     });
   });

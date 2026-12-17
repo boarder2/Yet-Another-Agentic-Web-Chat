@@ -26,7 +26,13 @@ import {
   runHeadlessTurn,
   titleTimestamp,
 } from '@/lib/runs/headlessRun';
-import { getMonitor, MonitorNotFoundError, type Monitor } from './service';
+import {
+  clearOneOffCheck,
+  deferOneOffCheck,
+  getMonitor,
+  MonitorNotFoundError,
+  type Monitor,
+} from './service';
 import { takeCheckOutcome } from './outcome';
 import { postToMainChat } from './mainChat';
 
@@ -104,8 +110,9 @@ function finishCheck(
 
 /**
  * Claim and record a check, synchronously so callers learn at once whether it
- * runs. Returns null when a cron fire has nothing to do; throws for a refused
- * user-started check.
+ * runs. Returns null when a scheduled fire (cron or one-off) has nothing to
+ * do; throws for a refused user-started check. A one-off check that finds the
+ * monitor busy is deferred rather than skipped: it waits for a specific event.
  */
 function beginCheck(
   monitorId: string,
@@ -114,20 +121,23 @@ function beginCheck(
   | { monitor: Monitor; checkId: string; chatId: string }
   | { checkId: string; status: 'skipped' }
   | null {
-  const cron = trigger === 'cron';
+  const once = trigger === 'once';
+  const scheduled = once || trigger === 'cron';
   let monitor: Monitor;
   try {
     monitor = getMonitor(monitorId);
   } catch (err) {
-    if (cron && err instanceof MonitorNotFoundError) return null;
+    if (scheduled && err instanceof MonitorNotFoundError) return null;
     throw err;
   }
   if (monitor.status !== 'active') {
-    if (cron) return null;
+    if (scheduled) return null;
     throw new MonitorCheckUnavailableError(`The monitor is ${monitor.status}.`);
   }
+  if (once && !monitor.nextCheckAt) return null;
   if (running.has(monitorId)) {
-    if (cron) return null;
+    if (once) deferOneOffCheck(monitorId);
+    if (scheduled) return null;
     throw new MonitorCheckUnavailableError('A check is already running.');
   }
 
@@ -137,6 +147,10 @@ function beginCheck(
     .where(eq(chats.id, monitor.chatId))
     .get();
   if (mainChat?.activeRunMessageId) {
+    if (once) {
+      deferOneOffCheck(monitorId);
+      return null;
+    }
     const { id } = db
       .insert(monitorChecks)
       .values({
@@ -151,6 +165,7 @@ function beginCheck(
     return { checkId: id, status: 'skipped' };
   }
 
+  if (once) clearOneOffCheck(monitorId);
   const chatId = crypto.randomUUID();
   const { id } = db
     .insert(monitorChecks)
@@ -295,7 +310,7 @@ async function executeCheck(
 }
 
 /**
- * Run one check and wait for it (the cron path). A cron fire with nothing to
+ * Run one check and wait for it (the scheduled path). A fire with nothing to
  * do returns null; a refused user-started check throws
  * `MonitorCheckUnavailableError` (or `MonitorNotFoundError`).
  */
@@ -315,7 +330,7 @@ export async function runMonitorCheck(
  */
 export function startMonitorCheck(
   monitorId: string,
-  trigger: Exclude<CheckTrigger, 'cron'>,
+  trigger: Exclude<CheckTrigger, 'cron' | 'once'>,
 ): { checkId: string; status: 'running' | 'skipped' } {
   const begun = beginCheck(monitorId, trigger)!;
   if (!('monitor' in begun)) return begun;

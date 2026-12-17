@@ -75,6 +75,7 @@ describe('SimplifiedAgent monitor turns', () => {
         'monitor_delete_file',
         'set_check_outcome',
         'change_monitor',
+        'schedule_one_off_check',
       ]),
     );
     expect(names(agentFor({ mode: 'interactive' }))).not.toContain(
@@ -82,7 +83,7 @@ describe('SimplifiedAgent monitor turns', () => {
     );
     expect(
       names(plain).filter((n) =>
-        /^monitor_|check_outcome|change_monitor/.test(n),
+        /^monitor_|check_outcome|change_monitor|one_off_check/.test(n),
       ),
     ).toEqual([]);
   });

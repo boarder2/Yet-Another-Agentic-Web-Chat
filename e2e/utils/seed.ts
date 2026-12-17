@@ -1010,6 +1010,13 @@ export function readMonitor(monitorId: string) {
   }));
 }
 
+/** An ISO time `hours` ahead, on a whole minute, for a scripted one-off check. */
+export function oneOffCheckTime(hours = 2): string {
+  const at = new Date(Date.now() + hours * 3600_000);
+  at.setUTCSeconds(0, 0);
+  return at.toISOString();
+}
+
 /** A cadence that never fires during a test run (Feb 29 only). */
 export const NEVER_CRON = '0 3 29 2 *';
 
@@ -1033,6 +1040,7 @@ export async function postMonitor(
     prompt?: string;
     workspaceId?: string;
     runFirstCheck?: boolean;
+    oneOffChecks?: boolean;
   } = {},
 ): Promise<CreatedMonitor> {
   const res = await request.post('/api/monitors', {
@@ -1047,6 +1055,7 @@ export async function postMonitor(
       },
       workspaceId: overrides.workspaceId,
       runFirstCheck: overrides.runFirstCheck ?? false,
+      oneOffChecks: overrides.oneOffChecks,
     },
   });
   expect(res.status()).toBe(201);

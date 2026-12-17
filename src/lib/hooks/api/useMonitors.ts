@@ -20,6 +20,8 @@ export interface MonitorSettings {
   cronExpression: string;
   timezone: string;
   status: MonitorStatus;
+  /** The agent may schedule one-off checks beyond the cadence. */
+  oneOffChecks: boolean;
 }
 
 export interface Monitor extends MonitorSettings {
@@ -32,6 +34,9 @@ export interface Monitor extends MonitorSettings {
   workspaceId: string | null;
   statusReason: string | null;
   revision: number;
+  /** The pending one-off check, if any. */
+  nextCheckAt: string | null;
+  nextCheckReason: string | null;
   lastCheckAt: string | null;
   lastCheckStatus: Exclude<CheckStatus, 'running'> | null;
   lastCheckError: string | null;
@@ -54,7 +59,7 @@ export interface MonitorCheck {
   chatId: string | null;
   /** False once the transcript has been purged (and for skipped checks). */
   chatExists: boolean;
-  trigger: 'cron' | 'manual' | 'create';
+  trigger: 'cron' | 'manual' | 'create' | 'once';
   status: CheckStatus;
   skipReason: string | null;
   error: string | null;
@@ -112,6 +117,7 @@ export interface MonitorEditInput {
   cron?: string;
   timezone?: string;
   status?: MonitorStatus;
+  oneOffChecks?: boolean;
   chatModel?: ModelRef;
   systemModel?: ModelRef | null;
 }
@@ -289,6 +295,18 @@ export function useCheckMonitorNow() {
     mutationFn: (id: string) =>
       apiFetch<StartedCheck>(`/api/monitors/${id}/check`, { method: 'POST' }),
     // A 409 means the cached state is behind, so refresh either way.
+    onSettled: (_data, _error, id) => invalidate(id),
+  });
+}
+
+/** Cancel the pending one-off check. */
+export function useClearNextCheck() {
+  const invalidate = useInvalidateMonitor();
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiFetch<{ monitor: Monitor }>(`/api/monitors/${id}/next-check`, {
+        method: 'DELETE',
+      }),
     onSettled: (_data, _error, id) => invalidate(id),
   });
 }

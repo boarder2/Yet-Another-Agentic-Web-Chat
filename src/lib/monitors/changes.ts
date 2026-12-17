@@ -14,6 +14,8 @@ export interface MonitorSettings {
   cronExpression: string;
   timezone: string;
   status: MonitorStatus;
+  /** The agent may schedule one-off checks beyond the cadence. */
+  oneOffChecks: boolean;
 }
 
 export type MonitorChanges = Partial<MonitorSettings>;
@@ -36,6 +38,7 @@ export type MonitorChangeApprovalPayload =
       prompt: string;
       cronExpression: string;
       timezone: string;
+      oneOffChecks: boolean;
       /** Readable cadence. */
       cadence: string;
       chatModel: ModelRef;
@@ -72,10 +75,10 @@ export function effectiveChanges(
 }
 
 /**
- * How an agent-requested change may apply. `reducing` (pause/complete and/or a
- * strictly less frequent cadence in the same timezone) applies with a notice;
- * anything else, including a mix, needs the user. `unchanged` means nothing
- * would change.
+ * How an agent-requested change may apply. `reducing` (pause/complete, turning
+ * one-off checks off, and/or a strictly less frequent cadence in the same
+ * timezone) applies with a notice; anything else, including a mix, needs the
+ * user. `unchanged` means nothing would change.
  */
 export function classifyMonitorChange(
   current: MonitorSettings,
@@ -86,7 +89,7 @@ export function classifyMonitorChange(
   if (Object.keys(diff).length === 0) return 'unchanged';
   if (diff.prompt !== undefined || diff.timezone !== undefined)
     return 'non_reducing';
-  if (diff.status === 'active') return 'non_reducing';
+  if (diff.status === 'active' || diff.oneOffChecks) return 'non_reducing';
   if (
     diff.cronExpression !== undefined &&
     !isCadenceReduction(

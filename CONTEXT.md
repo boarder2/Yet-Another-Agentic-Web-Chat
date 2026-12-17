@@ -49,8 +49,12 @@ A monitor's user-facing chat (`monitorRole='main'`). It receives updates, notice
 _Avoid_: monitor feed, inbox chat
 
 **Check**:
-One headless execution of a monitor — scheduled, "Check now", or the first check after creation. Its outcome is `silent`, `update`, `skipped`, or `error`.
+One headless execution of a monitor — scheduled, one-off, "Check now", or the first check after creation. Its outcome is `silent`, `update`, `skipped`, or `error`.
 _Avoid_: poll, run (ambiguous with agent runs)
+
+**One-off check**:
+A single check the agent schedules at a specific time, beyond the monitor's cadence, when the monitor allows it. At most one is pending per monitor.
+_Avoid_: wake-up, follow-up check, scheduled check (that means a cadence check)
 
 **Check chat**:
 The hidden chat (`monitorRole='check'`) holding one check's full transcript; read-only and purged by monitor-check retention.

@@ -420,6 +420,57 @@ describe('runMonitorCheck', () => {
     );
   });
 
+  describe('one-off checks', () => {
+    const pending = (monitorId: string, nextCheckAt: Date | null) =>
+      testDb
+        .update(schema.monitors)
+        .set({ oneOffChecks: true, nextCheckAt, nextCheckReason: 'Game over' })
+        .where(eq(schema.monitors.id, monitorId))
+        .run();
+
+    it('runs a due one-off check and clears it', async () => {
+      const monitor = create();
+      pending(monitor.id, new Date(Date.now() - 60_000));
+      answer('Final: 3-2.', 'update');
+
+      const result = await runner.runMonitorCheck(monitor.id, 'once');
+
+      expect(result?.status).toBe('update');
+      expect(checks()).toEqual([
+        expect.objectContaining({ trigger: 'once', status: 'update' }),
+      ]);
+      expect(service.getMonitor(monitor.id)).toMatchObject({
+        nextCheckAt: null,
+        nextCheckReason: null,
+      });
+    });
+
+    it('defers instead of skipping while the main chat is busy', async () => {
+      const monitor = create();
+      pending(monitor.id, new Date(Date.now() - 60_000));
+      testDb
+        .update(schema.chats)
+        .set({ activeRunMessageId: 'u1' })
+        .where(eq(schema.chats.id, monitor.chatId))
+        .run();
+
+      expect(await runner.runMonitorCheck(monitor.id, 'once')).toBeNull();
+
+      expect(checks()).toEqual([]);
+      const { nextCheckAt, nextCheckReason } = service.getMonitor(monitor.id);
+      expect(nextCheckAt!.getTime()).toBeGreaterThan(Date.now() + 9 * 60_000);
+      expect(nextCheckReason).toBe('Game over');
+    });
+
+    it('does nothing when none is pending', async () => {
+      const monitor = create();
+      pending(monitor.id, null);
+
+      expect(await runner.runMonitorCheck(monitor.id, 'once')).toBeNull();
+      expect(checks()).toEqual([]);
+    });
+  });
+
   it('runs only active monitors', async () => {
     const monitor = create();
     service.applyMonitorChange(

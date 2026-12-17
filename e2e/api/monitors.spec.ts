@@ -4,6 +4,7 @@ import type { APIRequestContext } from '@playwright/test';
 import { test, expect } from '../fixtures/api';
 import {
   NEVER_CRON,
+  oneOffCheckTime,
   postMonitor,
   readMonitor,
   seedMonitorProposal,
@@ -201,6 +202,67 @@ test.describe('PATCH /api/monitors/[id]', () => {
       prompt: 'Watch the launch.',
       revision: 1,
     });
+  });
+});
+
+test.describe('one-off checks', () => {
+  test('the opt-in is a revisioned setting', async ({ request }) => {
+    const { monitor } = await postMonitor(request, { oneOffChecks: true });
+    expect(monitor).toMatchObject({ oneOffChecks: true, nextCheckAt: null });
+
+    expect(
+      (await patch(request, monitor.id, { oneOffChecks: 'yes' })).status(),
+    ).toBe(400);
+    const res = await patch(request, monitor.id, { oneOffChecks: false });
+    expect((await res.json()).monitor).toMatchObject({
+      oneOffChecks: false,
+      revision: 2,
+    });
+  });
+
+  test('a check schedules one, and cancelling clears it', async ({
+    request,
+  }) => {
+    const at = oneOffCheckTime();
+    const { monitor, check } = await postMonitor(request, {
+      chatModel: 'test-monitor-schedule',
+      prompt: `Report each final score.\nSCHEDULE:${at}`,
+      oneOffChecks: true,
+      runFirstCheck: true,
+    });
+    await waitForMonitorCheck(request, monitor.id, check!.checkId);
+
+    const read = await request.get(`/api/monitors/${monitor.id}`);
+    expect((await read.json()).monitor).toMatchObject({
+      nextCheckAt: at,
+      nextCheckReason: 'Scripted schedule.',
+    });
+
+    const cleared = await request.delete(
+      `/api/monitors/${monitor.id}/next-check`,
+    );
+    expect(cleared.status()).toBe(200);
+    expect((await cleared.json()).monitor).toMatchObject({
+      nextCheckAt: null,
+      nextCheckReason: null,
+    });
+    expect(
+      (await request.delete('/api/monitors/missing/next-check')).status(),
+    ).toBe(404);
+  });
+
+  test('a check cannot schedule one while they are off', async ({
+    request,
+  }) => {
+    const { monitor, check } = await postMonitor(request, {
+      chatModel: 'test-monitor-schedule',
+      prompt: `Report each final score.\nSCHEDULE:${oneOffCheckTime()}`,
+      runFirstCheck: true,
+    });
+    await waitForMonitorCheck(request, monitor.id, check!.checkId);
+
+    const read = await request.get(`/api/monitors/${monitor.id}`);
+    expect((await read.json()).monitor.nextCheckAt).toBeNull();
   });
 });
 

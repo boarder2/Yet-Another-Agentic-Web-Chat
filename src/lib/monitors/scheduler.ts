@@ -10,8 +10,9 @@ import { runMonitorCheck } from './runner';
 type Monitor = typeof monitors.$inferSelect;
 
 const jobKey = (monitorId: string) => `monitor:${monitorId}`;
+const oneOffKey = (monitorId: string) => `monitor-once:${monitorId}`;
 
-/** (Re)start an active monitor's job; any other status stops it. */
+/** (Re)start an active monitor's jobs; any other status stops them. */
 export function registerMonitor(monitor: Monitor) {
   if (monitor.status !== 'active') return unregisterMonitor(monitor.id);
   registerCronJob(
@@ -21,10 +22,30 @@ export function registerMonitor(monitor: Monitor) {
     'monitors',
     () => runMonitorCheck(monitor.id, 'cron'),
   );
+  registerOneOffCheck(monitor);
+}
+
+/**
+ * (Re)start the job for the monitor's pending one-off check, or stop it when
+ * none is pending. One already due — missed while the server was down — runs
+ * at once.
+ */
+export function registerOneOffCheck(monitor: Monitor) {
+  if (monitor.status !== 'active' || !monitor.nextCheckAt)
+    return unregisterCronJob(oneOffKey(monitor.id));
+  registerCronJob(
+    oneOffKey(monitor.id),
+    // The cron library refuses a Date in the past.
+    new Date(Math.max(monitor.nextCheckAt.getTime(), Date.now() + 1000)),
+    null,
+    'monitors',
+    () => runMonitorCheck(monitor.id, 'once'),
+  );
 }
 
 export function unregisterMonitor(monitorId: string) {
   unregisterCronJob(jobKey(monitorId));
+  unregisterCronJob(oneOffKey(monitorId));
 }
 
 const INTERRUPTED = 'interrupted by restart';

@@ -33,6 +33,7 @@ export const CHECK_TRIGGERS: Record<string, string> = {
   cron: 'Scheduled',
   manual: 'Check now',
   create: 'First check',
+  once: 'One-off',
 };
 
 export const REVISION_SOURCES: Record<string, string> = {
@@ -80,9 +81,12 @@ export interface ChangeRow {
   to: string;
 }
 
+const onOff = (value: boolean | undefined) =>
+  value === undefined ? undefined : value ? 'On' : 'Off';
+
 /**
- * The cadence, timezone, and status rows of a change; a prompt change is shown
- * as a diff instead. `cadence` holds readable cadences a caller already has.
+ * The cadence, timezone, status, and one-off check rows of a change; a prompt
+ * change is shown as a diff instead. `cadence` holds readable cadences a caller already has.
  */
 export function changeRows(
   { from, to }: { from: MonitorSettingsPatch; to: MonitorSettingsPatch },
@@ -104,6 +108,12 @@ export function changeRows(
       from: from.status && STATUS_LABELS[from.status],
       to: STATUS_LABELS[to.status] ?? to.status,
     });
+  if (to.oneOffChecks !== undefined)
+    rows.push({
+      label: 'One-off checks',
+      from: onOff(from.oneOffChecks),
+      to: onOff(to.oneOffChecks)!,
+    });
   return rows;
 }
 
@@ -121,6 +131,10 @@ export function noticeHeadline({
       `slowed from ${describeCronExpression(from.cronExpression ?? '')} to ${describeCronExpression(to.cronExpression)}`,
     );
   if (to.status) parts.push(to.status === 'active' ? 'resumed' : to.status);
+  if (to.oneOffChecks !== undefined)
+    parts.push(
+      `one-off checks turned ${onOff(to.oneOffChecks)!.toLowerCase()}`,
+    );
   return `Monitor ${parts.join(' and ') || 'changed'}`;
 }
 
@@ -147,6 +161,7 @@ const diff = (
   }),
   ...(a.timezone !== b.timezone && { timezone: b.timezone }),
   ...(a.status !== b.status && { status: b.status }),
+  ...(a.oneOffChecks !== b.oneOffChecks && { oneOffChecks: b.oneOffChecks }),
 });
 
 /**
@@ -170,6 +185,7 @@ export interface MonitorDraft {
   prompt: string;
   cron: string;
   timezone: string;
+  oneOffChecks: boolean;
   chatModel: Ref;
   systemModel: Ref;
 }
@@ -187,6 +203,9 @@ export function draftChanges(
     ...(draft.cron.trim() !== saved.cron && { cron: draft.cron.trim() }),
     ...(draft.timezone.trim() !== saved.timezone && {
       timezone: draft.timezone.trim(),
+    }),
+    ...(draft.oneOffChecks !== saved.oneOffChecks && {
+      oneOffChecks: draft.oneOffChecks,
     }),
     ...(!sameRef(draft.chatModel, saved.chatModel) && {
       chatModel: draft.chatModel,

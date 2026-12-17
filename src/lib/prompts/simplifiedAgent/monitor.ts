@@ -34,7 +34,8 @@ const FIRST_CHECK_GUIDANCE =
   'This is the first check: establish a baseline in storage and post a concise "current state" update.';
 
 const INTERACTIVE_GUIDANCE = `### This conversation
-The user is talking to the monitor in its chat. Answer them, using storage and research as needed. Change the monitor's prompt, cadence, timezone, or status only through \`change_monitor\`: slowing down, pausing, or completing apply at once; any other change needs the user's approval.`;
+The user is talking to the monitor in its chat. Answer them, using storage and research as needed. Change the monitor's prompt, cadence, timezone, or status only through \`change_monitor\`: slowing down, pausing, or completing apply at once; any other change needs the user's approval.
+Only the recent part of this chat is replayed to you or to checks. When the user states a lasting preference (for example what to report or ignore), propose it as a prompt change through \`change_monitor\`, or record it in storage, so it outlasts the conversation.`;
 
 const oneOffGuidance = (timezone: string) => `### One-off checks
 Besides the cadence, \`schedule_one_off_check\` runs one check at a set time. Use it when what the monitor waits for happens at a known time, for example shortly after a scheduled event should have ended, rather than changing the cadence. One is pending at a time; scheduling replaces it. Keep the times you rely on (such as the event schedule) in storage, and once a check has handled an event, schedule the next one. Give \`at\` with an offset, or it is read in ${timezone}.`;

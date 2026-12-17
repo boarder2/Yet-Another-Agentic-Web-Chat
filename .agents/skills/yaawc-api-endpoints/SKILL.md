@@ -46,7 +46,7 @@ POST /api/chat
     unresolvable pinned model = 400 with workspace-specific message)
   → validate model refs → resolveChatAndEmbedding() → request-local effective Chat/System refs + chatLlm, systemLlm, embedding
   → memory retrieval → handleHistorySave() → resolveSkillsForChat()
-  → buildHistoryFromDb() (compaction-aware)
+  → loadChatHistory() (compaction-aware; monitorChatHistory() bounds a monitor main chat)
   → new SimplifiedAgent + startRun() + attachRunHost() → searchAndAnswer() (fire-and-forget)
   → subscribe(run, 0, req.signal) → stream to client
 ```

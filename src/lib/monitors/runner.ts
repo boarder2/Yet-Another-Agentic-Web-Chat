@@ -8,12 +8,9 @@ import crypto from 'crypto';
 import { eq } from 'drizzle-orm';
 import db from '@/lib/db';
 import { chats, monitorChecks, monitors } from '@/lib/db/schema';
-import { getChatMessages } from '@/lib/db/queries';
-import { buildHistoryFromDb } from '@/lib/utils/buildHistory';
 import { appendWidget, stripWidgets } from '@/lib/widgets/envelope';
 import { clockInZone, localIsoString } from '@/lib/clock';
 import { resolveChatAndEmbedding } from '@/lib/providers/resolveModels';
-import { DEFAULT_CONTEXT_WINDOW } from '@/lib/models/presets';
 import { createAgentRunConfig } from '@/lib/search/agentRunConfig';
 import { buildWorkspaceSystemPromptSuffix } from '@/lib/workspaces/composeSystemPrompt';
 import { fileTools, workspaceFamily } from '@/lib/tools/workspace';
@@ -35,6 +32,7 @@ import {
 import { registerOneOffCheck } from './scheduler';
 import { takeCheckOutcome } from './outcome';
 import { postToMainChat } from './mainChat';
+import { monitorChatHistory } from './history';
 
 type Check = typeof monitorChecks.$inferSelect;
 export type CheckTrigger = Check['trigger'];
@@ -49,13 +47,6 @@ export class MonitorCheckUnavailableError extends Error {
   }
 }
 
-/**
- * Share of the chat model's context window the main chat's history may fill,
- * at compaction's ~4 characters per token. The rest stays free for the system
- * prompt, storage reads, and the check's own research.
- */
-const HISTORY_SHARE = 0.25;
-
 const MINUTE_MS = 60_000;
 /** How long a one-off check that found its monitor busy waits to try again. */
 const ONE_OFF_RETRY_MS = 10 * MINUTE_MS;
@@ -64,22 +55,6 @@ const ONE_OFF_MAX_DELAY_MS = 60 * MINUTE_MS;
 
 // Monitors with a check in flight in this process.
 const running = new Set<string>();
-
-/**
- * The main chat's most recent messages within the history budget. Rows with
- * nothing but widgets (notices, proposals) carry no text to replay.
- */
-async function mainChatHistory(chatId: string, contextWindow: number) {
-  const rows = (await getChatMessages(chatId)).filter((row) =>
-    stripWidgets(row.content).trim(),
-  );
-  let budget = contextWindow * HISTORY_SHARE * 4;
-  let start = rows.length;
-  while (start > 0 && rows[start - 1].content.length <= budget) {
-    budget -= rows[--start].content.length;
-  }
-  return buildHistoryFromDb(rows.slice(start));
-}
 
 /** Headless MCP tools within the monitor's scope: only the auto-run ones. */
 async function headlessMcpTools(workspaceId: string | null) {
@@ -291,9 +266,9 @@ async function executeCheck(
       },
       run,
       query,
-      history: await mainChatHistory(
+      history: await monitorChatHistory(
         monitor.chatId,
-        resolved.chatModelRef.contextWindowSize ?? DEFAULT_CONTEXT_WINDOW,
+        resolved.chatModelRef.contextWindowSize,
       ),
       extraTools: [
         ...(workspaceId

@@ -1,15 +1,15 @@
 import { cleanupCancelToken, registerCancelToken } from '@/lib/cancel-tokens';
 import db from '@/lib/db';
 import { chats, messages as messagesSchema, workspaces } from '@/lib/db/schema';
-import { getChatMessages, getCompactionRows } from '@/lib/db/queries';
 import { getFileDetails } from '@/lib/utils/files';
 import {
   getPersonaInstructionsOnly,
   getMethodologyInstructions,
 } from '@/lib/utils/prompts';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { BaseMessage, SystemMessage } from '@langchain/core/messages';
-import { buildHistoryFromDb } from '@/lib/utils/buildHistory';
+import { SystemMessage } from '@langchain/core/messages';
+import { loadChatHistory } from './history';
+import { monitorChatHistory } from '@/lib/monitors/history';
 import crypto from 'crypto';
 import { eq } from 'drizzle-orm';
 import { EventEmitter } from 'stream';
@@ -591,64 +591,18 @@ export async function startChatTurn(
     names: invokedSkillNames,
   });
 
-  // Read messages from DB (now includes the just-saved user message and
-  // any system rows persisted just above).
-  const dbMessages = await getChatMessages(message.chatId, {
-    includeSystem: true,
-  });
-
-  // Exclude the current user message from history: it will be added directly
-  // to the agent as the query/humanMsg parameter. Including it here as well
-  // would cause it to appear twice in the LLM message list, which is
-  // especially visible when compaction is active (the message ends up
-  // after the summary AND again as the final human turn).
-  const historyMessages = dbMessages.filter(
-    (m) => m.messageId !== humanMessageId,
-  );
-  console.log(
-    `[DEBUG][POST] historyMessages after excluding current user msg (${humanMessageId}): ${historyMessages.length} (was ${dbMessages.length})`,
-  );
-
-  // Apply compaction if the chat has been compacted — read the latest
-  // checkpoint from the messages table (single source of truth).
-  const compactionRows = await getCompactionRows(message.chatId);
-  const lastCheckpoint = compactionRows[compactionRows.length - 1];
-  const compactionSummary = lastCheckpoint?.content;
-  const compactionMeta = lastCheckpoint
-    ? (JSON.parse((lastCheckpoint.metadata as string) || '{}') as Record<
-        string,
-        unknown
-      >)
-    : {};
-  const compactedUpTo = compactionMeta.compactedUpTo as number | undefined;
-
-  let history: BaseMessage[];
-  // compactedUpTo must be a number (the auto-increment id). Legacy
-  // compactions stored a UUID messageId instead — skip those since a
-  // UUID/number comparison always produces NaN and drops all messages.
-  if (
-    compactionSummary &&
-    typeof compactedUpTo === 'number' &&
-    compactedUpTo >= 0
-  ) {
-    // Prepend summary as a system message
-    const summaryMsg = new SystemMessage(
-      `[Previous conversation summary — compressed older messages. The verbatim messages that follow are more recent and more authoritative. Prefer them when they conflict.]:\n${compactionSummary}`,
-    );
-    // Only include messages after the compaction point (id is auto-increment)
-    const compactedMessages = historyMessages.filter(
-      (m) => m.id > compactedUpTo,
-    );
-    console.log(
-      `[DEBUG][POST] Building history WITH compaction: compactedUpTo=${compactedUpTo}, totalDbMessages=${dbMessages.length}, historyMessages=${historyMessages.length}, keptMessages=${compactedMessages.length}, keptIds=[${compactedMessages.map((m) => m.id).join(',')}]`,
-    );
-    history = [summaryMsg, ...buildHistoryFromDb(compactedMessages)];
-  } else {
-    console.log(
-      `[DEBUG][POST] Building history WITHOUT compaction: totalDbMessages=${dbMessages.length}, historyMessages=${historyMessages.length}, compactionSummary=${!!compactionSummary}, compactedUpTo=${compactedUpTo}`,
-    );
-    history = buildHistoryFromDb(historyMessages);
-  }
+  // The current user message reaches the agent as the query, so replaying it
+  // in history would send it twice.
+  const history =
+    existingChat?.monitorRole === 'main'
+      ? await monitorChatHistory(
+          message.chatId,
+          body.chatModel?.contextWindowSize,
+          humanMessageId,
+        )
+      : await loadChatHistory(message.chatId, {
+          excludeMessageId: humanMessageId,
+        });
 
   // Build a stable thread_id for LangGraph checkpointing: messageId:startedAt
   // Using startedAt avoids collisions on regenerate/retry of the same user message.

@@ -99,7 +99,7 @@ describe('loadChatHistory', () => {
       budgetChars: 'sum'.length + 'second answer'.length,
     });
 
-    expect(history.map(([type]) => type)).toEqual(['system', 'ai']);
+    expect(history.map(([type]) => type)).toEqual(['system', 'human', 'ai']);
   });
 
   it('keeps only the summary when it fills the budget', async () => {
@@ -157,7 +157,17 @@ describe('loadChatHistory', () => {
     );
 
     expect(await contents({ budgetChars: 'second answer'.length })).toEqual([
+      ['human', '[The conversation so far:]'],
       ['ai', 'second answer'],
+    ]);
+  });
+
+  it('opens with a user turn when the chat starts with an update', async () => {
+    db.rows = [row(1, 'assistant', 'baseline update'), row(2, 'user', 'q')];
+
+    expect(await contents({ excludeMessageId: 'm2' })).toEqual([
+      ['human', '[The conversation so far:]'],
+      ['ai', 'baseline update'],
     ]);
   });
 });

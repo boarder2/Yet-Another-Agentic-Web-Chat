@@ -1,4 +1,8 @@
-import { BaseMessage, SystemMessage } from '@langchain/core/messages';
+import {
+  BaseMessage,
+  HumanMessage,
+  SystemMessage,
+} from '@langchain/core/messages';
 import { getChatMessages, getCompactionRows } from '@/lib/db/queries';
 import { buildHistoryFromDb } from '@/lib/utils/buildHistory';
 import { stripWidgets } from '@/lib/widgets/envelope';
@@ -65,6 +69,12 @@ export async function loadChatHistory(
   }
 
   const history = buildHistoryFromDb(rows);
+  // Monitor updates are assistant rows with no prompt, and the budget can drop
+  // the question before an answer; some providers (Gemini) reject a
+  // conversation that opens with the model.
+  if (history.length && !HumanMessage.isInstance(history[0])) {
+    history.unshift(new HumanMessage('[The conversation so far:]'));
+  }
   return summary
     ? [
         new SystemMessage(

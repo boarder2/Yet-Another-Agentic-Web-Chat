@@ -15,6 +15,7 @@ Persona prompts (DB systemPrompts type='persona', resolved by ID via getPersonaI
   + memory section + memory-tools instructions (when memoryEnabled)
   + workspace suffix
   + monitor section (only when the run config carries `monitor`)
+  + browser tab section (only when the run config carries `browserTab`)
   + skills section (only model-visible, non-invoked skills)
   + capability-grounding guidance (final for user-originated runs)
 ```
@@ -34,6 +35,7 @@ Read-only `Prompt` objects, selectable as personas by `id` (resolved in-memory, 
 - **Artifacts** (`artifactGuidance.ts`) — gated on `artifactsEnabled` (`!isPrivate`; never in `chat`/`firefoxAI`): static `## Artifacts` guidance + `buildArtifactRoster(artifacts, now)` — one entry per artifact (id, title, version, relative time; workspace-owned entries carry a read-before-edit warning). The agent self-fetches the roster via `listChatRoster(scope)` at prompt-build time (chat-created ∪ user-mentioned, scanned from persisted messages — can't drift from the transcript). `now` is a parameter for unit-testability.
 - **Monitor** — `buildMonitorSection(state, mode, clock)` (`monitor.ts`): the monitor's prompt, cadence, check/update times read in the run clock's zone, its one-off check state, its storage index, and mode guidance — a check must call `set_check_outcome` once and may only slow/pause/complete itself (scheduling one-off checks when opted in); an interactive turn changes the monitor through `change_monitor`. `SimplifiedAgent` loads the state via `getMonitorPromptState`. Monitor behavior: `yaawc-monitors`.
 - **Skills** — `buildSkillsPromptSection(modelVisibleSkills)` (`src/lib/skills/promptSection.ts`): `## Available Skills` with `read_skill` instructions; excludes `disableModelInvocation` and already-invoked skills. Explicit `/skill-name` invocations are forced into the current human turn by `buildInvokedSkillsContext()` and persisted for later turns.
+- **Browser tab** — `buildBrowserTabSection(tab, canReadPage)` (`browserTab.ts`): names the page the user is viewing from the browser extension (title JSON-quoted as data) so "this page" resolves; adds `read_page` guidance only when the run offers it. See `yaawc-browser-extension`.
 - **Capability grounding** — `buildCapabilityDocsGuidance()` (`src/lib/prompts/simplifiedAgent/capabilityDocsGuidance.ts`) is appended after persona, memory, workspace, and skills. It requires `search_yaawc_docs` for YAAWC claims, exact section citations, concise broad answers, fail-closed uncertainty, and safe coarse status. It is not appended to custom deep-research prompts.
 - **Methodology** — `methodologyInstructions` (resolved from `selectedMethodologyId` via `getMethodologyInstructions()`) overrides the Research Strategy section in webSearch/localResearch. Built-ins in `methodologyTemplates.ts`; custom in DB (`type='methodology'`).
 

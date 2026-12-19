@@ -7,6 +7,7 @@ export const CAPABILITY_DOC_FILENAMES = [
   'agent-capabilities.md',
   'artifacts-and-dashboards.md',
   'automation.md',
+  'browser-extension.md',
   'chat-and-research.md',
   'configuration.md',
   'files-and-workspaces.md',

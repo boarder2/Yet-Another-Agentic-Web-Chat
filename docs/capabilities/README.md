@@ -12,6 +12,7 @@ YAAWC is a self-hosted agentic web chat. It can research the web, work with loca
 | Artifacts, generated images, dashboards, and home widgets                 | [Artifacts and dashboards](./artifacts-and-dashboards.md)       |
 | Parameterized workflows and scheduled tasks                               | [Automation](./automation.md)                                   |
 | Monitors that check a topic on a schedule and post what changes           | [Monitors](./monitors.md)                                       |
+| Chatting about the current page from a Firefox sidebar                    | [Browser extension](./browser-extension.md)                     |
 | Personalization and long-term memory                                      | [Personalization and memory](./personalization-and-memory.md)   |
 | Chat, system, embedding, image, and search providers                      | [Models and providers](./models-and-providers.md)               |
 | Data storage, private sessions, retention, and external sharing           | [Privacy and data](./privacy-and-data.md)                       |

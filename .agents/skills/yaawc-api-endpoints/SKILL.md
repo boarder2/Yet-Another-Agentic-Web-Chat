@@ -28,6 +28,8 @@ description: Generic HTTP route conventions and /api/chat run flow; defer subsys
   imageCapable?: boolean;
   invokedSkills?: string[];
   panel?: PanelConfig;   // see yaawc-agent-panel
+  browserTab?: { url: string; title: string };  // browser-extension turns
+  pageCaptureId?: string;  // from POST /api/page-captures; 410 once expired
 }
 ```
 
@@ -103,6 +105,7 @@ Domain skills own their route contracts and failure semantics:
 - `/api/providers/openai-compatible/*` — named OpenAI-compatible provider CRUD/Test; headers are write-only and encrypted in `openai_compatible_providers`
 - `/api/uploads/images/*` — `yaawc-image-attachments`
 - `/api/settings` — `yaawc-settings-persistence`
+- `/api/page-captures` — `yaawc-browser-extension`
 
 Memory routes remain generic CRUD under `/api/memories/*`; preserve scoped filtering, paging, wipe-all semantics, and `/reindex` behavior.
 

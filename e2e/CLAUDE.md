@@ -63,6 +63,8 @@ The suite does **not** read the developer's root `config.toml`. `playwright.conf
 
 Compatible-provider API coverage starts a disposable loopback HTTP server for `/v1/models`. The provider URL is resolved by the YAAWC server process/container, so `127.0.0.1` in that fixture means the same test environment as the app server, not the browser.
 
+Browser-extension embed specs frame `/embed/chat` from a test parent page on the app's own origin: in test mode the embed accepts a `hello` from any parent origin instead of only `moz-extension:`.
+
 Capability-grounding coverage uses the four `test-docs-*` variants above. They exercise the real non-toggleable `search_yaawc_docs` system tool; do not replace these calls with a mocked route, network service, embedding lookup, or a user-selectable tool.
 
 ## Running Tests

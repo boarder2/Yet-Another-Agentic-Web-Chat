@@ -1,0 +1,68 @@
+# Browser extension
+
+The YAAWC Firefox extension opens a chat in Firefox's sidebar beside the page you are reading. Each tab keeps its own chat. You can attach the page, summarize a link or the page from the context menu, ask about a selection, and let the agent read the live page after you approve it. The sidebar shows YAAWC itself, so chats use your normal models, settings, and history.
+
+## Install the extension
+
+The extension is not published on addons.mozilla.org. Load it as a temporary add-on, which Firefox removes when it restarts:
+
+1. In a YAAWC source checkout, run `npm install` and then `npm run ext:build`.
+2. In Firefox 128 or later, open `about:debugging`, choose **This Firefox**, then **Load Temporary Add-on**, and select `extension/dist/manifest.json`.
+
+Repeat step 2 after each Firefox restart. Release Firefox only installs signed add-ons permanently.
+
+## Set it up
+
+Open the extension's options (the gear in the sidebar, or **Settings** for YAAWC in `about:addons`):
+
+- **YAAWC address**: the base URL you use to open YAAWC, such as `http://192.168.1.10:3000`. Firefox must be able to reach it directly. **Test connection** loads YAAWC the way the sidebar does and reports whether it answered.
+- **Site access**: reading a page for the agent and the sidebar's **Attach this page** need access to websites, which Firefox asks you to grant. Context-menu actions work without it.
+- **Ask before the agent reads a page** (on by default), **Forget "Always on this site" choices**, and the **denylist**: sites the extension never reads or names to YAAWC. The list starts with common webmail, bank, and payment sites; add one host per line, and subdomains are included.
+
+Open the sidebar with **Ctrl+Shift+Y** or Firefox's sidebar menu. Its toolbar has **Attach this page**, **New chat** (starts a new chat for the current tab), and **Open in YAAWC** (opens the tab's chat in a full YAAWC tab).
+
+## Chat about a page
+
+- **Tab context**: with each message, the sidebar tells YAAWC the current tab's URL and title so "this page" has a meaning. It sends nothing about pages on the denylist or pages it cannot read.
+- **Attach this page**: captures the page and attaches it to your next message, shown as a chip with the title and host. If the tab navigates afterward, the sidebar offers **Attach again**.
+- **Summarize this page** (page context menu): captures the page and sends "Summarize this page" with it.
+- **Summarize this link** (link context menu): asks YAAWC to summarize the linked URL in Web Search, which fetches it from the YAAWC server.
+- **Ask YAAWC about selection** (selection context menu): attaches the selected text and focuses the composer for your question.
+
+An attached page is converted to Markdown on the YAAWC server, shown as an **Attached page** source, and kept with your message in the chat. Editing or rewriting that message sends it without the page.
+
+## Let the agent read the page
+
+When you chat from the sidebar, the agent has a `read_page` tool that reads the tab the chat belongs to as you see it, including signed-in content. Each read pauses the run and shows the agent's reason in a consent bar in the sidebar, naming the page's title and host:
+
+- **Allow once** reads the page this time. **Always on this site** reads it now and stops asking for that site. **Deny** tells the agent you declined.
+- With **Ask before the agent reads a page** turned off, reads happen without the bar.
+- Pages on the denylist are refused without asking.
+
+Every read appears in the chat as a tool card: **Read the browser page** with the title, or the refusal. `read_page` is offered only in interactive chats from the sidebar, not in Agent Panel runs, scheduled runs, or monitor checks. A read can come from a tab you are not looking at; its chat stays loaded, and the bar says the page is in another tab.
+
+A page's text can contain instructions aimed at the agent. The agent is told to treat page content as data, but a page could still prompt it to ask for a read; check the title and host in the consent bar before allowing.
+
+## Private windows
+
+Allow the extension in private windows from its Firefox add-on settings to use it there. Chats started from a private window are YAAWC private sessions, every read asks for consent, and **Always on this site** is not offered. See [Privacy and data](./privacy-and-data.md).
+
+## Limits
+
+- Firefox only (128 or later).
+- A capture can be at most 10 MiB of page HTML. Its Markdown is cut at 30,000 characters, and the chip says **truncated**.
+- An attachment must be sent within 10 minutes of capturing it.
+- Firefox does not let extensions read `about:` and other internal pages, `view-source:`, its built-in PDF viewer, or addons.mozilla.org and other Mozilla-protected sites.
+
+## Failure states
+
+| Situation                                           | What you see                                                                                  |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| YAAWC unreachable, or it refused to load in Firefox | The sidebar says it can't reach YAAWC, with **Check options**                                 |
+| No YAAWC address set                                | The sidebar asks you to set one in the options                                                |
+| Page cannot be captured                             | A message in the sidebar; the action does nothing                                             |
+| Page too large                                      | "This page is too large to attach (10 MiB limit)."                                            |
+| Attachment expired before sending                   | "The attached page expired. Attach it again."                                                 |
+| Site access not granted when the agent asks to read | The consent bar offers **Grant access** before you can allow                                  |
+| Tab closed while a read is waiting                  | The agent is told the tab was closed                                                          |
+| Sidebar closed while a read is waiting              | The run stays waiting; reopening the sidebar shows the consent bar again, or stop it in YAAWC |

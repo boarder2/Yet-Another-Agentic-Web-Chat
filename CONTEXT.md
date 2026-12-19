@@ -79,3 +79,26 @@ _Avoid_: suggestion
 **Monitor storage**:
 A monitor's chat-owned files (scoped to its main chat), which checks and main-chat turns read and write without approval.
 _Avoid_: monitor memory, workspace files (those belong to a workspace)
+
+**Browser extension**:
+The Firefox extension in `extension/`: a sidebar that frames the embed, one per tab.
+_Avoid_: plugin, add-on
+
+**Embed**:
+The chromeless `/embed/chat` route rendered inside the sidebar's iframe.
+
+**Bridge**:
+The `MessagePort` channel between the embed and the sidebar shell.
+
+**Bound tab**:
+The browser tab a sidebar chat belongs to.
+
+**Tab context**:
+The bound tab's URL and title, sent with each turn when the extension may name the tab.
+
+**Page capture**:
+A one-shot snapshot of the bound tab (rendered HTML or selection, URL, title), extracted to Markdown on the server.
+_Avoid_: scrape, snapshot (ambiguous with artifact versions)
+
+**Page read**:
+An agent-initiated page capture through `read_page`, approved in the sidebar.

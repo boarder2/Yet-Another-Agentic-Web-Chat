@@ -1,0 +1,28 @@
+---
+name: yaawc-browser-extension
+description: 'Firefox sidebar extension: the /embed/chat route, the MessagePort bridge, page captures, tab context, the read_page tool and page_read approval, and the consent boundary.'
+---
+
+# Browser extension
+
+A Firefox MV3 extension (`extension/`) frames YAAWC's chromeless `/embed/chat` in its sidebar, one iframe per tab. The embed makes every YAAWC API call through the normal client stack; the extension never calls the API. Capability doc: `docs/capabilities/browser-extension.md`. Working inside `extension/` (build, types, manual checklist): `extension/CLAUDE.md`.
+
+## Trust boundary
+
+The extension decides every page read; YAAWC never names a tab. A read always captures the tab the requesting iframe is bound to, after the shell's policy (`extension/src/policy.ts`: denylist, restricted pages, ask/allow, per-origin grants never applied in private windows) and, when it says ask, the consent bar. User actions (context menu, Attach this page) are consent in themselves. Captured HTML is extracted server-side, so the extension ships no parser.
+
+## Bridge (`src/lib/browserExtension/protocol.ts`)
+
+Import-free and versioned (`BRIDGE_VERSION`), because the extension imports it as a plain ES module. The shell posts `hello` with a `MessagePort` to the embed's origin, retrying until `ready`; everything after flows over the port. Shell → embed: `hello{private}`, `tabContext{url,title,readable}`, `start{prompt?,capture?,focusMode?,autoSend}`, `pageRead{approvalId,result}`. Embed → shell: `ready{chatId}`, `chatChanged`, `requestPageRead{approvalId,reason}`, `runState{live}`. Both sides validate with `parse*Message`, which drop malformed, unknown, or wrong-version messages.
+
+`EmbedBridgeProvider` (embed side) accepts only the first `hello` from `window.parent` with a `moz-extension:` origin — any origin when `YAAWC_TEST_MODE=true`, which is how e2e specs frame it from a test parent page. It uploads captures before handing `start`/`pageRead` to `ChatWindow`, which reads the bridge through `useEmbedBridge()` (null outside the embed, so the normal app is inert). `/embed/*` responses carry `frame-ancestors 'self' moz-extension:` (`next.config.mjs`).
+
+## Captures and tab context
+
+- `POST /api/page-captures` takes a `CapturePayload` (≤ 10 MiB; html or selection), extracts Markdown with `extractPageMarkdown` (shared with `url_fetch`), caps it at 30,000 chars, and keeps it in a process-local store for 10 minutes (`captures.ts`). Returns an id only.
+- A turn's `pageCaptureId` attaches it: the user message's metadata records it, a `page_capture` context row persists the content for history, and the document seeds the turn as an **Attached page** source. An expired id is 410.
+- A turn's `browserTab {url,title}` (strict run-config field, sent only when the shell says the tab is readable) adds the `## Browser Tab` prompt section and, for an interactive non-panel run, the `read_page` tool.
+
+## Page reads
+
+`read_page` (`src/lib/tools/agents/readPageTool.ts`) interrupts with approval kind `page_read` (payload `{url,title,reason}`, no snapshot). The reducer turns `page_read_pending` (or a seeded pending approval on reconnect) into a `requestPageRead` effect once per approval; `ChatWindow` posts it to the shell, and the embed resumes the run with `{pageCaptureId}` or `{denied}`. The shell dedupes by `approvalId`, keeps a hidden tab's iframe alive while its run is live, and answers `denied` when the tab closes. Outside the embed the card just says to answer from the sidebar.

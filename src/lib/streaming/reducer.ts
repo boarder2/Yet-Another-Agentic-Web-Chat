@@ -45,6 +45,10 @@ import type {
 } from './chatState';
 import { panelExecutorTokens, type StreamEvent } from './events';
 import type { StreamEffect } from './effects';
+import {
+  pageReadRequest,
+  type PageReadRequest,
+} from '@/lib/browserExtension/protocol';
 import { resolveChartPlacement } from '@/lib/chart/placement';
 import {
   stripPanelColumnModelTags,
@@ -138,7 +142,7 @@ export type LocalAction =
       scheduleChangeApprovals?: PendingScheduleChangeApproval[];
       monitorChangeApprovals?: PendingMonitorChangeApproval[];
       mcpApprovals?: PendingMcpApproval[];
-      pageReads?: Array<{ approvalId: string; reason: string }>;
+      pageReads?: PageReadRequest[];
     }
   | { type: 'set_messages'; updater: (messages: Message[]) => Message[] };
 
@@ -416,13 +420,8 @@ function reduceStreamAction(
           ...state.pendingMcpApprovals,
           [action.messageId]: action.mcpApprovals,
         };
-      for (const { approvalId, reason } of action.pageReads ?? []) {
-        next.pageReads = requestPageRead(
-          next.pageReads,
-          approvalId,
-          reason,
-          effects,
-        );
+      for (const request of action.pageReads ?? []) {
+        next.pageReads = requestPageRead(next.pageReads, request, effects);
       }
       return { state: next, effects };
     }
@@ -1031,7 +1030,6 @@ function reduceStreamAction(
 
     case 'page_read_pending': {
       const approvalId = action.data.approvalId;
-      const reason = String(action.data.reason ?? '');
       if (state.pageReads[approvalId]) return { state, effects };
       effects.push({ kind: 'bumpScroll' });
       // A replayed pending read may already be answered; the still-pending
@@ -1044,7 +1042,11 @@ function reduceStreamAction(
                 ...state.pageReads,
                 [approvalId]: { status: 'pending', requested: false },
               }
-            : requestPageRead(state.pageReads, approvalId, reason, effects),
+            : requestPageRead(
+                state.pageReads,
+                pageReadRequest(approvalId, action.data),
+                effects,
+              ),
         },
         effects,
       };
@@ -1090,15 +1092,15 @@ function reduceStreamAction(
 /** Mark a read pending and emit its `requestPageRead` once. */
 function requestPageRead(
   pageReads: Record<string, PageReadState>,
-  approvalId: string,
-  reason: string,
+  request: PageReadRequest,
   effects: StreamEffect[],
 ): Record<string, PageReadState> {
+  const { approvalId } = request;
   const current = pageReads[approvalId];
   if (current && (current.requested || current.status !== 'pending')) {
     return pageReads;
   }
-  effects.push({ kind: 'requestPageRead', approvalId, reason });
+  effects.push({ kind: 'requestPageRead', ...request });
   return { ...pageReads, [approvalId]: { status: 'pending', requested: true } };
 }
 

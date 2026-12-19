@@ -18,7 +18,10 @@ import {
 } from '@/lib/tools/agents';
 import { ARTIFACT_TOOL_NAMES } from '@/lib/tools/agents/artifactTools';
 import { monitorTools } from '@/lib/tools/agents/monitorTools';
-import { createReadPageTool } from '@/lib/tools/agents/readPageTool';
+import {
+  createReadPageTool,
+  createScreenshotPageTool,
+} from '@/lib/tools/agents/readPageTool';
 import { buildMonitorSection } from '@/lib/prompts/simplifiedAgent/monitor';
 import { buildBrowserTabSection } from '@/lib/prompts/simplifiedAgent/browserTab';
 import { getMonitorPromptState } from '@/lib/monitors/service';
@@ -458,6 +461,9 @@ export class SimplifiedAgent {
     if (monitor) tools = [...tools, ...monitorTools(monitor.mode)];
     if (browserTab && this.offersReadPage) {
       tools = [...tools, createReadPageTool(browserTab)];
+      if (this.runConfig.imageCapable) {
+        tools = [...tools, createScreenshotPageTool(browserTab)];
+      }
     }
 
     // Artifacts are durable DB rows, which a private chat must never leave
@@ -577,7 +583,10 @@ export class SimplifiedAgent {
     if (this.runConfig.browserTab) {
       basePrompt +=
         '\n\n' +
-        buildBrowserTabSection(this.runConfig.browserTab, this.offersReadPage);
+        buildBrowserTabSection(this.runConfig.browserTab, {
+          read: this.offersReadPage,
+          screenshot: this.offersReadPage && !!this.runConfig.imageCapable,
+        });
     }
 
     // The ids in tool results age out of context; this keeps the documents the

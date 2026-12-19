@@ -39,7 +39,15 @@ When you chat from the sidebar, the agent has a `read_page` tool that reads the 
 - With **Ask before the agent reads a page** turned off, reads happen without the bar.
 - Pages on the denylist are refused without asking.
 
-Every read appears in the chat as a tool card: **Read the browser page** with the title, or the refusal. `read_page` is offered only in interactive chats from the sidebar, not in Agent Panel runs, scheduled runs, or monitor checks. A read can come from a tab you are not looking at; its chat stays loaded, and the bar says the page is in another tab.
+Every read appears in the chat as a tool card: **Read the browser page** with the title, or the refusal. Page tools are offered only in interactive chats from the sidebar, not in Agent Panel runs, scheduled runs, or monitor checks. A read can come from a tab you are not looking at; its chat stays loaded, and the bar says the page is in another tab.
+
+## Let the agent see the page
+
+When the chat model is marked as accepting images, the agent also has a `screenshot_page` tool for layout, charts, images, or anything else text cannot convey. It captures the visible part of the tab, or the whole page when the agent asks for it; a full-page screenshot stops 8,000 pixels down a long page, and the agent is told it was cut short. Screenshots are at most 1,280 pixels wide.
+
+A screenshot follows the same rules as a read: the same consent bar (it says "a screenshot of" or "a full-page screenshot of"), denylist, site access, and private-window behavior, and **Always on this site** covers both. The card shows **Took a screenshot of the browser page** with the title. The model sees the image only during the turn that took it; YAAWC does not store it, and a later turn takes a new one if it needs to.
+
+## Page content is untrusted
 
 A page's text can contain instructions aimed at the agent. The agent is told to treat page content as data, but a page could still prompt it to ask for a read; check the title and host in the consent bar before allowing.
 
@@ -56,13 +64,13 @@ Allow the extension in private windows from its Firefox add-on settings to use i
 
 ## Failure states
 
-| Situation                                           | What you see                                                                                  |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| YAAWC unreachable, or it refused to load in Firefox | The sidebar says it can't reach YAAWC, with **Check options**                                 |
-| No YAAWC address set                                | The sidebar asks you to set one in the options                                                |
-| Page cannot be captured                             | A message in the sidebar; the action does nothing                                             |
-| Page too large                                      | "This page is too large to attach (10 MiB limit)."                                            |
-| Attachment expired before sending                   | "The attached page expired. Attach it again."                                                 |
-| Site access not granted when the agent asks to read | The consent bar offers **Grant access** before you can allow                                  |
-| Tab closed while a read is waiting                  | The agent is told the tab was closed                                                          |
-| Sidebar closed while a read is waiting              | The run stays waiting; reopening the sidebar shows the consent bar again, or stop it in YAAWC |
+| Situation                                                         | What you see                                                                                  |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| YAAWC unreachable, or it refused to load in Firefox               | The sidebar says it can't reach YAAWC, with **Check options**                                 |
+| No YAAWC address set                                              | The sidebar asks you to set one in the options                                                |
+| Page cannot be captured                                           | A message in the sidebar; the action does nothing                                             |
+| Page too large                                                    | "This page is too large to attach (10 MiB limit)."                                            |
+| Attachment expired before sending                                 | "The attached page expired. Attach it again."                                                 |
+| Site access not granted when the agent asks to read or screenshot | The consent bar offers **Grant access** before you can allow                                  |
+| Tab closed while a read is waiting                                | The agent is told the tab was closed                                                          |
+| Sidebar closed while a read is waiting                            | The run stays waiting; reopening the sidebar shows the consent bar again, or stop it in YAAWC |

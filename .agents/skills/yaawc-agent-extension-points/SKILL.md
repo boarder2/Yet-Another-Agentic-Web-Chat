@@ -42,7 +42,7 @@ export const myTool = defineTool(
 
 `search_yaawc_docs` is a built-in system tool, not a user-toggleable tool: append it only through the dynamic top-level getters so chats, private/workflow/scheduled runs, panel executors, and panel synthesis receive it. Keep it out of `allAgentTools` and other static deep-subagent arrays; the final capability-grounding prompt layer is assembled by `SimplifiedAgent`.
 
-Run-context tools are appended in `getToolsForFocusMode()` from the run config rather than registered statically: the monitor tools (`runConfig.monitor`) and `read_page` (`runConfig.browserTab`, interactive non-panel runs only — `yaawc-browser-extension`).
+Run-context tools are appended in `getToolsForFocusMode()` from the run config rather than registered statically: the monitor tools (`runConfig.monitor`) and `read_page`/`screenshot_page` (`runConfig.browserTab`, interactive non-panel runs only; screenshots also need `runConfig.imageCapable` — `yaawc-browser-extension`).
 
 Conventions: use `systemLlm` for internal LLM calls (never the chat LLM); emit extra events via `emitStreamEvent(runtime.context.emitter, …)` (like `todoListTool`); check `runtime.context.retrievalSignal?.aborted` in long loops for hard cancellation.
 

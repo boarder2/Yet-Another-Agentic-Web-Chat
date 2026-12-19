@@ -7,6 +7,7 @@ import {
   FileText,
   Globe,
   AppWindow,
+  Camera,
   Settings,
   Image as ImageIcon,
   ScanEye,
@@ -337,6 +338,8 @@ export const ToolCall = ({
         return <BotIcon size={16} className="text-accent" />;
       case 'read_page':
         return <AppWindow size={16} className="text-accent" />;
+      case 'screenshot_page':
+        return <Camera size={16} className="text-accent" />;
       case 'youtube_transcript':
         return <TvIcon size={16} className="text-danger" />;
       case 'pdf_loader':
@@ -476,13 +479,22 @@ export const ToolCall = ({
       );
     }
 
-    if (type === 'read_page') {
+    if (type === 'read_page' || type === 'screenshot_page') {
       // Only the browser extension's sidebar can answer a page read.
+      const shot = type === 'screenshot_page';
       const [label, chip] =
         decision === 'denied'
-          ? ['Declined to share the page:', reason]
+          ? [
+              shot ? 'Declined a screenshot:' : 'Declined to share the page:',
+              reason,
+            ]
           : pageTitle
-            ? ['Read the browser page:', pageTitle]
+            ? [
+                shot
+                  ? 'Took a screenshot of the browser page:'
+                  : 'Read the browser page:',
+                pageTitle,
+              ]
             : status === 'running'
               ? [
                   embedded
@@ -491,8 +503,16 @@ export const ToolCall = ({
                   undefined,
                 ]
               : status === 'error'
-                ? ['Page read cancelled', undefined]
-                : ['Could not read the browser page', undefined];
+                ? [
+                    shot ? 'Screenshot cancelled' : 'Page read cancelled',
+                    undefined,
+                  ]
+                : [
+                    shot
+                      ? 'Could not take a screenshot of the browser page'
+                      : 'Could not read the browser page',
+                    undefined,
+                  ];
       return (
         <>
           <span className="mr-2">{getIcon(type)}</span>

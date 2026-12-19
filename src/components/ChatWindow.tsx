@@ -56,6 +56,10 @@ import {
   type EmbedStart,
   type PageReadResponse,
 } from '@/lib/browserExtension/EmbedBridgeProvider';
+import {
+  pageReadRequest,
+  type PageReadRequest,
+} from '@/lib/browserExtension/protocol';
 import type { PageCaptureRef } from '@/lib/hooks/api/usePageCaptures';
 import ArtifactPanel from './Artifacts/ArtifactPanel';
 import { useArtifactPanel } from './Artifacts/useArtifactPanel';
@@ -808,6 +812,7 @@ const ChatWindow = ({
           type: 'requestPageRead',
           approvalId: effect.approvalId,
           reason: effect.reason,
+          mode: effect.mode,
         });
         break;
       case 'setChatTitle':
@@ -1129,7 +1134,7 @@ const ChatWindow = ({
                       scheduleChangeApprovals: PendingScheduleChangeApproval[];
                       monitorChangeApprovals: PendingMonitorChangeApproval[];
                       mcpApprovals: PendingMcpApproval[];
-                      pageReads: Array<{ approvalId: string; reason: string }>;
+                      pageReads: PageReadRequest[];
                     }
                   >();
                   const bucket = (msgId: string) => {
@@ -1244,10 +1249,9 @@ const ChatWindow = ({
                         status: 'pending',
                       });
                     } else if (approval.toolKind === 'page_read') {
-                      bucket(key).pageReads.push({
-                        approvalId: approval.approvalId,
-                        reason: String(p.reason ?? ''),
-                      });
+                      bucket(key).pageReads.push(
+                        pageReadRequest(approval.approvalId, p),
+                      );
                     } else if (approval.toolKind === 'mcp_tool') {
                       bucket(key).mcpApprovals.push({
                         approvalId: approval.approvalId,

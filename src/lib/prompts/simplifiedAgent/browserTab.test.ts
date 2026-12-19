@@ -8,13 +8,21 @@ const tab = {
 
 describe('buildBrowserTabSection', () => {
   it('names the tab with the title quoted as data', () => {
-    const section = buildBrowserTabSection(tab, false);
+    const section = buildBrowserTabSection(tab, {
+      read: false,
+      screenshot: false,
+    });
     expect(section).toContain('https://a.test/x');
     expect(section).toContain(JSON.stringify(tab.title));
     expect(section).not.toContain('read_page');
   });
 
-  it('teaches read_page only when the turn offers it', () => {
-    expect(buildBrowserTabSection(tab, true)).toContain('`read_page`');
+  it('teaches only the page tools the turn offers', () => {
+    const read = buildBrowserTabSection(tab, { read: true, screenshot: false });
+    expect(read).toContain('`read_page`');
+    expect(read).not.toContain('screenshot_page');
+    expect(
+      buildBrowserTabSection(tab, { read: true, screenshot: true }),
+    ).toContain('`screenshot_page`');
   });
 });

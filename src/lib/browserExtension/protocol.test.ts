@@ -27,6 +27,31 @@ describe('parseCapturePayload', () => {
     expect(parseCapturePayload({ ...capture, html: undefined })).toBeNull();
     expect(parseCapturePayload({ ...capture, capturedAt: '1' })).toBeNull();
   });
+
+  it('accepts a PNG or JPEG screenshot data URL with its cropped flag', () => {
+    const shot = { ...capture, html: undefined, cropped: false };
+    for (const screenshot of [
+      'data:image/png;base64,iVBORw0KGgo=',
+      'data:image/jpeg;base64,/9j/4AAQ',
+    ]) {
+      expect(parseCapturePayload({ ...shot, screenshot })).toEqual({
+        url: 'https://a.test',
+        title: 'A',
+        capturedAt: 1,
+        screenshot,
+        cropped: false,
+      });
+    }
+    for (const bad of [
+      { ...shot, screenshot: 'data:image/svg+xml;base64,PHN2Zz4=' },
+      { ...shot, screenshot: 'data:image/png;base64,<script>' },
+      { ...shot, screenshot: 'https://a.test/shot.png' },
+      { ...shot, screenshot: 'data:image/png;base64,AAAA', cropped: 'no' },
+      { ...capture, screenshot: 'data:image/png;base64,AAAA', cropped: false },
+    ]) {
+      expect(parseCapturePayload(bad)).toBeNull();
+    }
+  });
 });
 
 describe('parseShellMessage', () => {
@@ -135,12 +160,14 @@ describe('parseEmbedMessage', () => {
         type: 'requestPageRead',
         approvalId: 'ap1',
         reason: 'r',
+        mode: 'fullPage',
       }),
     ).toEqual({
       v: 1,
       type: 'requestPageRead',
       approvalId: 'ap1',
       reason: 'r',
+      mode: 'fullPage',
     });
     expect(parseEmbedMessage({ v: 1, type: 'runState', live: true })).toEqual({
       v: 1,
@@ -155,6 +182,14 @@ describe('parseEmbedMessage', () => {
       { v: 1, type: 'chatChanged', chatId: '' },
       { v: 1, type: 'runState', live: 1 },
       { v: 1, type: 'requestPageRead', approvalId: 'ap1' },
+      { v: 1, type: 'requestPageRead', approvalId: 'ap1', reason: 'r' },
+      {
+        v: 1,
+        type: 'requestPageRead',
+        approvalId: 'ap1',
+        reason: 'r',
+        mode: 'video',
+      },
       { v: 1, type: 'hello', private: false },
     ]) {
       expect(parseEmbedMessage(data)).toBeNull();

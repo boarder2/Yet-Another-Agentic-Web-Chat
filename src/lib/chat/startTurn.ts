@@ -313,6 +313,13 @@ export async function startChatTurn(
       body: { error: 'The attached page expired. Attach it again.' },
     };
   }
+  // Screenshots only answer an agent's screenshot_page.
+  if (pageCapture?.screenshot) {
+    return {
+      status: 400,
+      body: { error: 'A screenshot cannot be attached to a message.' },
+    };
+  }
   const pageCaptureContext = pageCapture
     ? formatPageCapture(pageCapture, 'user')
     : undefined;
@@ -687,6 +694,7 @@ export async function startChatTurn(
     clock,
     panel: panelConfig ?? null,
     ...(body.browserTab && { browserTab: body.browserTab }),
+    ...(body.imageCapable && { imageCapable: true }),
     ...(existingChat?.monitorRole === 'main' &&
       existingChat.monitorId && {
         monitor: {

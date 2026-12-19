@@ -135,4 +135,29 @@ describe('SimplifiedAgent browser-tab turns', () => {
     expect(prompt).toContain('## Browser Tab');
     expect(prompt).not.toContain('`read_page`');
   });
+
+  it('offers screenshot_page only when the chat model accepts images', () => {
+    const hasScreenshot = (agent: ReturnType<typeof agentFor>) =>
+      agent
+        .getToolsForFocusMode('chat')
+        .some((t) => t.name === 'screenshot_page');
+    const vision = agentFor(undefined, {
+      ...interactive,
+      browserTab,
+      imageCapable: true,
+    });
+    expect(hasScreenshot(vision)).toBe(true);
+    expect(vision.createEnhancedSystemPrompt('chat')).toContain(
+      '`screenshot_page`',
+    );
+    const textOnly = agentFor(undefined, { ...interactive, browserTab });
+    expect(hasScreenshot(textOnly)).toBe(false);
+    expect(textOnly.createEnhancedSystemPrompt('chat')).not.toContain(
+      'screenshot_page',
+    );
+    // Vision alone is not enough: the same gates as read_page apply.
+    expect(
+      hasScreenshot(agentFor(undefined, { browserTab, imageCapable: true })),
+    ).toBe(false);
+  });
 });

@@ -4,18 +4,19 @@ The top-level agent chooses tools from the active focus mode and the current run
 
 ## Research and retrieval tools
 
-| Capability                         | What it does                                                                                                                   | Availability                                                                |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| Web search                         | Searches the configured web provider and returns up to 20 ordered results per call                                             | Web Search; private chats use their resolved private provider               |
-| URL retrieval                      | Reads a page, uses short content directly, and summarizes longer content unless full content is requested                      | Web Search and deep research; requires a reachable URL                      |
-| Image search                       | Returns image sources and thumbnails                                                                                           | Web Search when the resolved provider supports image search                 |
-| Image analysis                     | Fetches a direct PNG, JPEG, GIF, or WebP URL and asks a vision-capable System model to analyze it; images are limited to 10 MB | Web Search when a vision-capable System model is available                  |
-| PDF loading                        | Extracts text from a PDF URL                                                                                                   | Web Search; the URL must return readable PDF content                        |
-| YouTube transcripts                | Retrieves a usable caption track from a YouTube video                                                                          | Web Search; videos without usable captions cannot produce a transcript      |
-| File search                        | Performs embedding-based similarity search over attached chat documents                                                        | Local Research, or Web Search when documents are attached                   |
-| Chat history and message lookup    | Finds matching non-private prior conversations and retrieves a selected message by its numeric ID                              | Top-level chats; workspace scope is enforced and private chats are excluded |
-| Deep research                      | Runs a focused web-research subagent and merges its findings into the parent answer                                            | Web Search only; see [Deep research](#deep-research)                        |
-| Browser page reading (`read_page`) | Reads the browser tab a sidebar chat belongs to, as the user sees it, after the user allows it                                 | Interactive chats from the [browser extension](./browser-extension.md)      |
+| Capability                              | What it does                                                                                                                   | Availability                                                                                                   |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| Web search                              | Searches the configured web provider and returns up to 20 ordered results per call                                             | Web Search; private chats use their resolved private provider                                                  |
+| URL retrieval                           | Reads a page, uses short content directly, and summarizes longer content unless full content is requested                      | Web Search and deep research; requires a reachable URL                                                         |
+| Image search                            | Returns image sources and thumbnails                                                                                           | Web Search when the resolved provider supports image search                                                    |
+| Image analysis                          | Fetches a direct PNG, JPEG, GIF, or WebP URL and asks a vision-capable System model to analyze it; images are limited to 10 MB | Web Search when a vision-capable System model is available                                                     |
+| PDF loading                             | Extracts text from a PDF URL                                                                                                   | Web Search; the URL must return readable PDF content                                                           |
+| YouTube transcripts                     | Retrieves a usable caption track from a YouTube video                                                                          | Web Search; videos without usable captions cannot produce a transcript                                         |
+| File search                             | Performs embedding-based similarity search over attached chat documents                                                        | Local Research, or Web Search when documents are attached                                                      |
+| Chat history and message lookup         | Finds matching non-private prior conversations and retrieves a selected message by its numeric ID                              | Top-level chats; workspace scope is enforced and private chats are excluded                                    |
+| Deep research                           | Runs a focused web-research subagent and merges its findings into the parent answer                                            | Web Search only; see [Deep research](#deep-research)                                                           |
+| Browser page reading (`read_page`)      | Reads the browser tab a sidebar chat belongs to, as the user sees it, after the user allows it                                 | Interactive chats from the [browser extension](./browser-extension.md)                                         |
+| Browser screenshots (`screenshot_page`) | Shows the model an image of that tab's visible area or whole page, after the user allows it                                    | Interactive sidebar chats whose Chat model accepts images; see the [browser extension](./browser-extension.md) |
 
 ## Answers, charts, and media
 
@@ -61,7 +62,7 @@ The agent may pause a top-level interactive run for:
 - A scheduled-task create, update, delete, or immediate-run approval.
 - A monitor create approval, or a monitor change that is more than slowing, pausing, or completing it.
 - An MCP tool approval unless that tool is configured to auto-run.
-- A browser page read, approved in the [browser extension](./browser-extension.md)'s sidebar rather than in the chat.
+- A browser page read or screenshot, approved in the [browser extension](./browser-extension.md)'s sidebar rather than in the chat.
 
 The run remains resumable while it awaits an answer. Approvals survive a browser reconnect and are restored when the chat is opened again. A stale file, skill, scheduled-task, or monitor snapshot is rejected rather than applying an outdated change.
 

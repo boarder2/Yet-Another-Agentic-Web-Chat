@@ -101,4 +101,4 @@ A one-shot snapshot of the bound tab (rendered HTML or selection, URL, title), e
 _Avoid_: scrape, snapshot (ambiguous with artifact versions)
 
 **Page read**:
-An agent-initiated page capture through `read_page`, approved in the sidebar.
+An agent-initiated page capture through `read_page` (text) or `screenshot_page` (image), approved in the sidebar.

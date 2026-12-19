@@ -3,12 +3,46 @@
 
 export const BRIDGE_VERSION = 1;
 
-/** A one-shot snapshot of the bound tab: rendered HTML or a selection. */
+/**
+ * A one-shot snapshot of the bound tab: rendered HTML, a selection, or a
+ * screenshot (a PNG/JPEG data URL; `cropped` when a full page was cut short).
+ */
 export type CapturePayload = {
   url: string;
   title: string;
   capturedAt: number;
-} & ({ html: string; selection?: never } | { selection: string; html?: never });
+} & (
+  | { html: string; selection?: never; screenshot?: never; cropped?: never }
+  | { selection: string; html?: never; screenshot?: never; cropped?: never }
+  | { screenshot: string; cropped: boolean; html?: never; selection?: never }
+);
+
+/** What an agent page read asks the shell for. */
+export type PageReadMode = 'text' | 'viewport' | 'fullPage';
+
+const PAGE_READ_MODES: readonly unknown[] = ['text', 'viewport', 'fullPage'];
+
+export const isPageReadMode = (v: unknown): v is PageReadMode =>
+  PAGE_READ_MODES.includes(v);
+
+/** The page read an agent asked for, as an approval payload carries it. */
+export type PageReadRequest = {
+  approvalId: string;
+  reason: string;
+  mode: PageReadMode;
+};
+
+/** Read a request from an untrusted approval payload; legacy ones are text. */
+export const pageReadRequest = (
+  approvalId: string,
+  payload: Record<string, unknown>,
+): PageReadRequest => ({
+  approvalId,
+  reason: String(payload.reason ?? ''),
+  mode: isPageReadMode(payload.mode) ? payload.mode : 'text',
+});
+const SCREENSHOT_DATA_URL =
+  /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
 
 export type PageReadResult = { capture: CapturePayload } | { denied: string };
 
@@ -28,7 +62,7 @@ export type ShellToEmbed =
 export type EmbedToShell =
   | { v: 1; type: 'ready'; chatId: string | null }
   | { v: 1; type: 'chatChanged'; chatId: string }
-  | { v: 1; type: 'requestPageRead'; approvalId: string; reason: string }
+  | ({ v: 1; type: 'requestPageRead' } & PageReadRequest)
   | { v: 1; type: 'runState'; live: boolean };
 
 type Rec = Record<string, unknown>;
@@ -54,11 +88,16 @@ export function parseCapturePayload(data: unknown): CapturePayload | null {
     title: data.title,
     capturedAt: data.capturedAt,
   };
-  if (isStr(data.html) && data.selection === undefined) {
-    return { ...base, html: data.html };
-  }
-  if (isStr(data.selection) && data.html === undefined) {
-    return { ...base, selection: data.selection };
+  const bodies = [data.html, data.selection, data.screenshot];
+  if (bodies.filter((b) => b !== undefined).length !== 1) return null;
+  if (isStr(data.html)) return { ...base, html: data.html };
+  if (isStr(data.selection)) return { ...base, selection: data.selection };
+  if (
+    isStr(data.screenshot) &&
+    SCREENSHOT_DATA_URL.test(data.screenshot) &&
+    isBool(data.cropped)
+  ) {
+    return { ...base, screenshot: data.screenshot, cropped: data.cropped };
   }
   return null;
 }
@@ -130,12 +169,13 @@ export function parseEmbedMessage(data: unknown): EmbedToShell | null {
         ? { v: 1, type: 'chatChanged', chatId: m.chatId }
         : null;
     case 'requestPageRead':
-      return isId(m.approvalId) && isStr(m.reason)
+      return isId(m.approvalId) && isStr(m.reason) && isPageReadMode(m.mode)
         ? {
             v: 1,
             type: 'requestPageRead',
             approvalId: m.approvalId,
             reason: m.reason,
+            mode: m.mode,
           }
         : null;
     case 'runState':

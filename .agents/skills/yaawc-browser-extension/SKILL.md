@@ -1,6 +1,6 @@
 ---
 name: yaawc-browser-extension
-description: 'Firefox sidebar extension: the /embed/chat route, the MessagePort bridge, page captures, tab context, the read_page tool and page_read approval, and the consent boundary.'
+description: 'Firefox sidebar extension: the /embed/chat route, the MessagePort bridge, page captures, tab context, the read_page/screenshot_page tools and page_read approval, and the consent boundary.'
 ---
 
 # Browser extension
@@ -19,10 +19,10 @@ Import-free and versioned (`BRIDGE_VERSION`), because the extension imports it a
 
 ## Captures and tab context
 
-- `POST /api/page-captures` takes a `CapturePayload` (≤ 10 MiB; html or selection), extracts Markdown with `extractPageMarkdown` (shared with `url_fetch`), caps it at 30,000 chars, and keeps it in a process-local store for 10 minutes (`captures.ts`). Returns an id only.
-- A turn's `pageCaptureId` attaches it: the user message's metadata records it, a `page_capture` context row persists the content for history, and the document seeds the turn as an **Attached page** source. An expired id is 410.
-- A turn's `browserTab {url,title}` (strict run-config field, sent only when the shell says the tab is readable) adds the `## Browser Tab` prompt section and, for an interactive non-panel run, the `read_page` tool.
+- `POST /api/page-captures` takes a `CapturePayload` (≤ 10 MiB; html, selection, or a PNG/JPEG screenshot data URL), extracts Markdown with `extractPageMarkdown` (shared with `url_fetch`), caps it at 30,000 chars (a screenshot is stored as-is), and keeps it in a process-local store for 10 minutes (`captures.ts`). Returns an id only.
+- A turn's `pageCaptureId` attaches it: the user message's metadata records it, a `page_capture` context row persists the content for history, and the document seeds the turn as an **Attached page** source. An expired id is 410; a screenshot is 400 (screenshots only answer `screenshot_page`).
+- A turn's `browserTab {url,title}` (strict run-config field, sent only when the shell says the tab is readable) adds the `## Browser Tab` prompt section and, for an interactive non-panel run, the `read_page` tool — plus `screenshot_page` when the run config's `imageCapable` (the chat model accepts images) is set.
 
 ## Page reads
 
-`read_page` (`src/lib/tools/agents/readPageTool.ts`) interrupts with approval kind `page_read` (payload `{url,title,reason}`, no snapshot). The reducer turns `page_read_pending` (or a seeded pending approval on reconnect) into a `requestPageRead` effect once per approval; `ChatWindow` posts it to the shell, and the embed resumes the run with `{pageCaptureId}` or `{denied}`. The shell dedupes by `approvalId`, keeps a hidden tab's iframe alive while its run is live, and answers `denied` when the tab closes. Outside the embed the card just says to answer from the sidebar.
+`read_page` and `screenshot_page` (`src/lib/tools/agents/readPageTool.ts`) share one approval kind, `page_read` (payload `{url,title,reason,mode}`, `mode` `text`/`viewport`/`fullPage`, no snapshot), so the shell applies one policy and one set of site grants to both. A screenshot reaches the model as a follow-up user-role image message for that turn only (never persisted, not a source). The reducer turns `page_read_pending` (or a seeded pending approval on reconnect) into a `requestPageRead` effect (carrying the mode) once per approval; `ChatWindow` posts it to the shell, and the embed resumes the run with `{pageCaptureId}` or `{denied}`. The shell dedupes by `approvalId`, keeps a hidden tab's iframe alive while its run is live, and answers `denied` when the tab closes. Outside the embed the card just says to answer from the sidebar.

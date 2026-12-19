@@ -3,11 +3,13 @@
 // tab: a read always captures the tab its iframe is bound to.
 import type {
   EmbedToShell,
+  PageReadMode,
+  PageReadRequest,
   PageReadResult,
   ShellToEmbed,
 } from '../../src/lib/browserExtension/protocol.ts';
 import { connectEmbed, type EmbedConnection } from './bridge.ts';
-import { captureTab } from './capture.ts';
+import { captureTab, screenshotTab } from './capture.ts';
 import {
   decideExplicitCapture,
   decidePageRead,
@@ -41,13 +43,17 @@ interface Frame {
   attachedUrl?: string;
 }
 
-interface ConsentRequest {
+interface ConsentRequest extends PageReadRequest {
   tabId: number;
-  approvalId: string;
-  reason: string;
   url: string;
   title: string;
 }
+
+const CONSENT_ASKS: Record<PageReadMode, string> = {
+  text: 'to read',
+  viewport: 'a screenshot of',
+  fullPage: 'a full-page screenshot of',
+};
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
@@ -183,7 +189,7 @@ async function onEmbedMessage(frame: Frame, message: EmbedToShell) {
       if (!message.live) pruneFrame(tabId);
       return;
     case 'requestPageRead':
-      await handleReadRequest(frame, message.approvalId, message.reason);
+      await handleReadRequest(frame, message);
       return;
   }
 }
@@ -192,11 +198,16 @@ function answer(frame: Frame, approvalId: string, result: PageReadResult) {
   frame.connection.send({ v: 1, type: 'pageRead', approvalId, result });
 }
 
-async function readAndAnswer(frame: Frame, approvalId: string) {
+async function readAndAnswer(
+  frame: Frame,
+  { approvalId, mode }: PageReadRequest,
+) {
   try {
-    answer(frame, approvalId, {
-      capture: await captureTab(frame.tabId, 'page'),
-    });
+    const capture =
+      mode === 'text'
+        ? await captureTab(frame.tabId, 'page')
+        : await screenshotTab(frame.tabId, mode === 'fullPage');
+    answer(frame, approvalId, { capture });
   } catch (err) {
     answer(frame, approvalId, {
       denied:
@@ -207,11 +218,9 @@ async function readAndAnswer(frame: Frame, approvalId: string) {
 
 const hasSiteAccess = () => browser.permissions.contains(ALL_SITES);
 
-async function handleReadRequest(
-  frame: Frame,
-  approvalId: string,
-  reason: string,
-) {
+/** Text reads and screenshots share one policy, grants included. */
+async function handleReadRequest(frame: Frame, request: PageReadRequest) {
+  const { approvalId } = request;
   if (frame.handled.has(approvalId)) return;
   frame.handled.add(approvalId);
 
@@ -227,12 +236,11 @@ async function handleReadRequest(
     return answer(frame, approvalId, { denied: decision.reason });
   }
   if (decision.action === 'allow' && (await hasSiteAccess())) {
-    return readAndAnswer(frame, approvalId);
+    return readAndAnswer(frame, request);
   }
   consents.push({
+    ...request,
     tabId: frame.tabId,
-    approvalId,
-    reason,
     url,
     title: tab.title ?? url,
   });
@@ -249,7 +257,7 @@ async function renderConsent() {
   const where =
     request.tabId === activeTabId ? 'this page' : 'a page in another tab';
   el('consent-text').textContent =
-    `YAAWC wants to read ${where}: “${request.title}” (${hostOf(request.url)}).`;
+    `YAAWC wants ${CONSENT_ASKS[request.mode]} ${where}: “${request.title}” (${hostOf(request.url)}).`;
   el('consent-reason').textContent = request.reason
     ? `Reason given: ${request.reason}`
     : '';
@@ -276,7 +284,7 @@ el('grant').addEventListener('click', () => {
   void browser.permissions.request(ALL_SITES).then(renderConsent);
 });
 el('allow-once').addEventListener('click', () =>
-  settleConsent((frame, c) => readAndAnswer(frame, c.approvalId)),
+  settleConsent((frame, c) => readAndAnswer(frame, c)),
 );
 el('allow-always').addEventListener('click', () =>
   settleConsent(async (frame, c) => {
@@ -287,7 +295,7 @@ el('allow-always').addEventListener('click', () =>
       settings = { ...settings, siteGrants };
       await saveSettings({ siteGrants });
     }
-    await readAndAnswer(frame, c.approvalId);
+    await readAndAnswer(frame, c);
   }),
 );
 el('deny').addEventListener('click', () =>

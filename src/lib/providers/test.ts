@@ -428,6 +428,15 @@ class FakeChatModel extends BaseChatModel {
       return;
     }
 
+    if (this.modelName.includes('screenshot-page') && !hasToolResult) {
+      yield lifecycleToolChunk(
+        'screenshot_page',
+        { reason: 'To see the page.' },
+        'test-screenshot-page-1',
+      );
+      return;
+    }
+
     if (this.modelName.includes('ask-user') && !hasToolResult) {
       yield new ChatGenerationChunk({
         text: '',
@@ -676,6 +685,9 @@ class FakeChatModel extends BaseChatModel {
       // content read_artifact resolved, a monitor tool's outcome, a page
       // read or its refusal, or an error.
       answer = lastToolResultText(messages);
+    } else if (this.modelName.includes('screenshot-page')) {
+      // Proves whether the image reached the model, not just the tool text.
+      answer = `${lastToolResultText(messages)}\nImage received: ${hasImagePart(messages) ? 'yes' : 'no'}`;
     } else if (this.modelName.includes('docs-search')) {
       answer = isSuccessfulCapabilityDocsResult(messages)
         ? CAPABILITY_DOCS_GROUNDED_ANSWER
@@ -901,6 +913,16 @@ function lastToolResultField(messages: BaseMessage[], field: string): string {
   return '';
 }
 
+function hasImagePart(messages: BaseMessage[]): boolean {
+  return messages.some(
+    (m) =>
+      Array.isArray(m.content) &&
+      m.content.some(
+        (part) => (part as { type?: string }).type === 'image_url',
+      ),
+  );
+}
+
 /** Raw text of the last tool result — JSON payload or plain error string. */
 function lastToolResultText(messages: BaseMessage[]): string {
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -1030,6 +1052,12 @@ export async function loadTestChatModels(): Promise<Record<string, ChatModel>> {
       displayName: 'Test (read page)',
       model: new FakeChatModel({
         modelName: 'test-read-page',
+      }) as unknown as BaseChatModel,
+    },
+    'test-screenshot-page': {
+      displayName: 'Test (screenshot page)',
+      model: new FakeChatModel({
+        modelName: 'test-screenshot-page',
       }) as unknown as BaseChatModel,
     },
     'test-structured': {

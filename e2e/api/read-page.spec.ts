@@ -9,8 +9,11 @@ import {
 
 const TAB = { url: 'https://intranet.example.com/report', title: 'Q3 report' };
 
-/** Start a `test-read-page` turn and stop once it pauses at `page_read`. */
-async function awaitPageRead() {
+/** Start a page-tool turn and stop once it pauses at `page_read`. */
+async function awaitPageRead(
+  model = 'test-read-page',
+  extra: Record<string, unknown> = {},
+) {
   const chatId = uid();
   const messageId = uid();
   const events = await streamChatUntil(
@@ -19,10 +22,11 @@ async function awaitPageRead() {
       message: { messageId, chatId, content: 'What does this page say?' },
       focusMode: 'chat',
       files: [],
-      chatModel: { provider: 'test', name: 'test-read-page' },
-      systemModel: { provider: 'test', name: 'test-read-page' },
+      chatModel: { provider: 'test', name: model },
+      systemModel: { provider: 'test', name: model },
       selectedSystemPromptIds: [],
       browserTab: TAB,
+      ...extra,
     },
     (evts) => evts.some((e) => e.type === 'page_read_pending'),
   );
@@ -123,5 +127,63 @@ test.describe('read_page approval round trip', () => {
       ).json()
     ).pending;
     expect(pending).toEqual([]);
+  });
+});
+
+// The smallest valid PNG: a 1×1 transparent pixel.
+const PIXEL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
+const uploadScreenshot = async (request: APIRequestContext) =>
+  (
+    await request.post('/api/page-captures', {
+      data: {
+        ...TAB,
+        capturedAt: Date.now(),
+        screenshot: PIXEL,
+        cropped: false,
+      },
+    })
+  ).json();
+
+test.describe('screenshot_page approval round trip', () => {
+  test('a screenshot resumes the run and reaches the model as an image', async ({
+    request,
+  }) => {
+    const run = await awaitPageRead('test-screenshot-page', {
+      imageCapable: true,
+    });
+    expect(run.data).toMatchObject({
+      url: TAB.url,
+      title: TAB.title,
+      reason: 'To see the page.',
+      mode: 'viewport',
+    });
+
+    const capture = await uploadScreenshot(request);
+    const { text, chat } = await resumeAndFinish(request, run, {
+      pageCaptureId: capture.id,
+    });
+    expect(text).toContain(`Screenshot of ${TAB.title} (${TAB.url})`);
+    expect(text).toContain('Image received: yes');
+    expect(chat.chat.lastRunStatus).toBe('completed');
+  });
+
+  test('a screenshot cannot be attached to a message', async ({ request }) => {
+    const capture = await uploadScreenshot(request);
+    const res = await request.post('/api/chat', {
+      data: {
+        message: { messageId: uid(), chatId: uid(), content: 'Look' },
+        focusMode: 'chat',
+        files: [],
+        chatModel: { provider: 'test', name: 'test-direct' },
+        selectedSystemPromptIds: [],
+        pageCaptureId: capture.id,
+      },
+    });
+    expect(res.status()).toBe(400);
+    expect((await res.json()).error).toBe(
+      'A screenshot cannot be attached to a message.',
+    );
   });
 });

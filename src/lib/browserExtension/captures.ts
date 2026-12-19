@@ -13,6 +13,9 @@ export type PageCapture = {
   url: string;
   title: string;
   markdown: string;
+  /** A screenshot's data URL; such a capture has no markdown. */
+  screenshot?: string;
+  /** Markdown cut at the cap, or a full-page screenshot cut short. */
   truncated: boolean;
   expiresAt: number;
 };
@@ -49,8 +52,11 @@ export function createPageCapture(
     url: payload.url,
     title: payload.title || extracted?.title || payload.url,
     markdown: markdown.slice(0, CAPTURE_MAX_CHARS),
-    truncated: markdown.length > CAPTURE_MAX_CHARS,
+    truncated: payload.cropped ?? markdown.length > CAPTURE_MAX_CHARS,
     expiresAt: now + CAPTURE_TTL_MS,
+    ...(payload.screenshot !== undefined && {
+      screenshot: payload.screenshot,
+    }),
   };
   captures.set(capture.id, capture);
   return capture;

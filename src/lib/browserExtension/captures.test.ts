@@ -35,6 +35,16 @@ describe('page captures', () => {
     expect(formatPageCapture(capture, 'user')).toContain('(truncated)');
   });
 
+  it('keeps a screenshot with no markdown, flagged when cropped', () => {
+    const screenshot = 'data:image/jpeg;base64,/9j/4AAQ';
+    const capture = createPageCapture({ ...base, screenshot, cropped: true });
+    expect(capture).toMatchObject({
+      screenshot,
+      markdown: '',
+      truncated: true,
+    });
+  });
+
   it('stays readable until its TTL, then expires', () => {
     const now = 1_000_000;
     const { id } = createPageCapture({ ...base, selection: 's' }, now);

@@ -514,11 +514,11 @@ describe('approval lifecycle', () => {
 });
 
 describe('page reads', () => {
-  const pending = (approvalId: string) =>
+  const pending = (approvalId: string, extra: Record<string, unknown> = {}) =>
     ev({
       type: 'page_read_pending',
       messageId: AI,
-      data: { approvalId, url: 'https://a.test', reason: 'r' },
+      data: { approvalId, url: 'https://a.test', reason: 'r', ...extra },
     });
   const requests = (effects: { kind: string }[]) =>
     effects.filter((e) => e.kind === 'requestPageRead');
@@ -527,7 +527,7 @@ describe('page reads', () => {
     const { state, effects } = run(liveStart(), [
       pending('p1'),
       pending('p1'),
-      pending('p2'),
+      pending('p2', { mode: 'fullPage' }),
       ev({
         type: 'page_read_answered',
         data: { approvalId: 'p1', response: { pageCaptureId: 'c' } },
@@ -537,9 +537,15 @@ describe('page reads', () => {
         data: { approvalId: 'p2', response: { denied: 'no' } },
       }),
     ]);
+    // A payload without a mode (or an unknown one) is a text read.
     expect(requests(effects)).toEqual([
-      { kind: 'requestPageRead', approvalId: 'p1', reason: 'r' },
-      { kind: 'requestPageRead', approvalId: 'p2', reason: 'r' },
+      { kind: 'requestPageRead', approvalId: 'p1', reason: 'r', mode: 'text' },
+      {
+        kind: 'requestPageRead',
+        approvalId: 'p2',
+        reason: 'r',
+        mode: 'fullPage',
+      },
     ]);
     expect(state.pageReads).toEqual({
       p1: { status: 'read', requested: true },
@@ -555,16 +561,21 @@ describe('page reads', () => {
       {
         type: 'seed_approvals',
         messageId: AI,
-        pageReads: [{ approvalId: 'p1', reason: 'r' }],
+        pageReads: [{ approvalId: 'p1', reason: 'r', mode: 'viewport' }],
       },
       {
         type: 'seed_approvals',
         messageId: AI,
-        pageReads: [{ approvalId: 'p1', reason: 'r' }],
+        pageReads: [{ approvalId: 'p1', reason: 'r', mode: 'viewport' }],
       },
     ]);
     expect(requests(seeded.effects)).toEqual([
-      { kind: 'requestPageRead', approvalId: 'p1', reason: 'r' },
+      {
+        kind: 'requestPageRead',
+        approvalId: 'p1',
+        reason: 'r',
+        mode: 'viewport',
+      },
     ]);
   });
 
@@ -579,13 +590,13 @@ describe('page reads', () => {
         type: 'seed_approvals',
         messageId: AI,
         pageReads: [
-          { approvalId: 'p1', reason: 'r' },
-          { approvalId: 'p2', reason: 'r' },
+          { approvalId: 'p1', reason: 'r', mode: 'text' },
+          { approvalId: 'p2', reason: 'r', mode: 'text' },
         ],
       },
     ]);
     expect(requests(effects)).toEqual([
-      { kind: 'requestPageRead', approvalId: 'p2', reason: 'r' },
+      { kind: 'requestPageRead', approvalId: 'p2', reason: 'r', mode: 'text' },
     ]);
   });
 

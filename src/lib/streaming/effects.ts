@@ -1,3 +1,4 @@
+import type { PageReadRequest } from '@/lib/browserExtension/protocol';
 import type { FileScope } from '@/lib/workspaces/types';
 
 /**
@@ -19,4 +20,4 @@ export type StreamEffect =
   | { kind: 'restoreDraft'; text: string }
   | { kind: 'attachRun'; userMessageId: string }
   /** The agent wants the bound browser tab; only the embed can answer. */
-  | { kind: 'requestPageRead'; approvalId: string; reason: string };
+  | ({ kind: 'requestPageRead' } & PageReadRequest);

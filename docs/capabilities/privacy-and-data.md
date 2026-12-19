@@ -21,7 +21,7 @@ Depending on the selected feature and provider, YAAWC can send:
 - Dashboard source URLs to the server-side fetcher and resulting source content to the selected AI widget model or local code widget sandbox.
 - MCP tool arguments and credentials to the configured MCP server when its tools are used.
 
-The [browser extension](./browser-extension.md) sends YAAWC the current tab's URL and title with each sidebar message, and page content only when you attach it or allow an agent read. YAAWC stores that content with the chat and sends it to the Chat model like any attachment.
+The [browser extension](./browser-extension.md) sends YAAWC the current tab's URL and title with each sidebar message, and page content or a screenshot only when you attach the page or allow an agent read. Screenshots go to the Chat model for that turn and are not stored. YAAWC stores that content with the chat and sends it to the Chat model like any attachment.
 
 Personalization context is instructed to remain out of retrieval tool calls, web requests, and citations, but it can be included in the selected model's internal context when its send controls are enabled. Review provider policies and endpoint ownership before enabling a feature.
 

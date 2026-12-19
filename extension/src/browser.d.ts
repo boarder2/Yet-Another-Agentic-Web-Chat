@@ -74,6 +74,18 @@ declare namespace browser {
       windowId?: number;
     }): Promise<Tab[]>;
     function create(props: { url: string }): Promise<Tab>;
+    /** Resolves to a data URL; needs the all-sites host permission. */
+    function captureTab(
+      tabId: number,
+      options?: {
+        format?: 'png' | 'jpeg';
+        quality?: number;
+        /** CSS pixels, relative to the page; omitted = the visible viewport. */
+        rect?: { x: number; y: number; width: number; height: number };
+        /** Image pixels per CSS pixel; defaults to devicePixelRatio. */
+        scale?: number;
+      },
+    ): Promise<string>;
     const onActivated: Event<
       (info: { tabId: number; windowId: number }) => void
     >;

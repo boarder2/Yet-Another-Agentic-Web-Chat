@@ -62,7 +62,7 @@ export const agentMonitorConfigSchema = z
 
 export type AgentMonitorConfig = z.infer<typeof agentMonitorConfigSchema>;
 
-/** The browser tab an embed turn is bound to; offers `read_page`. */
+/** The browser tab an embed turn is bound to; offers `read_page` and `screenshot_page`. */
 export const agentBrowserTabSchema = z
   .object({ url: z.string().url(), title: z.string() })
   .strict();
@@ -89,6 +89,8 @@ const runConfigFields = {
   clock: runClockSchema.default(() => localClock()),
   monitor: agentMonitorConfigSchema.optional(),
   browserTab: agentBrowserTabSchema.optional(),
+  /** The chat model accepts images (user-declared); gates image-returning tools. */
+  imageCapable: z.boolean().optional(),
 };
 
 const agentRunConfigBaseSchema = z

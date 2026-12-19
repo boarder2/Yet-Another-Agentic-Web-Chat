@@ -183,4 +183,51 @@ test.describe('browser extension embed', () => {
       (await received(page)).filter((m) => m.type === 'requestPageRead'),
     ).toHaveLength(1);
   });
+
+  test('an agent screenshot is requested with its mode and completes the run', async ({
+    page,
+    request,
+  }) => {
+    const workspaceId = await seedWorkspace(request, {
+      modelOverride: {
+        chatProvider: 'test',
+        chatModel: 'test-screenshot-page',
+        systemProvider: 'test',
+        systemModel: 'test-direct',
+        imageCapable: true,
+      },
+    });
+    const frame = await openEmbed(page, `/embed/chat?workspace=${workspaceId}`);
+    await send(page, { type: 'tabContext', ...TAB, readable: true });
+
+    await frame.locator('#message-input').fill('How does this page look?');
+    await frame.locator('button[type="submit"]').click();
+
+    const requested = await waitForMessage(page, 'requestPageRead');
+    expect(requested).toMatchObject({
+      reason: 'To see the page.',
+      mode: 'viewport',
+    });
+
+    await send(page, {
+      type: 'pageRead',
+      approvalId: requested.approvalId,
+      result: {
+        capture: {
+          ...TAB,
+          capturedAt: Date.now(),
+          screenshot:
+            'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+          cropped: false,
+        },
+      },
+    });
+
+    await expect(frame.getByText('Image received: yes')).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(
+      frame.getByText('Took a screenshot of the browser page:'),
+    ).toBeVisible();
+  });
 });

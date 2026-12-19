@@ -62,6 +62,13 @@ export const agentMonitorConfigSchema = z
 
 export type AgentMonitorConfig = z.infer<typeof agentMonitorConfigSchema>;
 
+/** The browser tab an embed turn is bound to; offers `read_page`. */
+export const agentBrowserTabSchema = z
+  .object({ url: z.string().url(), title: z.string() })
+  .strict();
+
+export type AgentBrowserTab = z.infer<typeof agentBrowserTabSchema>;
+
 const runConfigFields = {
   focusMode: z.string().min(1),
   fileIds: z.array(z.string().min(1)),
@@ -81,6 +88,7 @@ const runConfigFields = {
   // Snapshots persisted before the field existed resume on the server clock.
   clock: runClockSchema.default(() => localClock()),
   monitor: agentMonitorConfigSchema.optional(),
+  browserTab: agentBrowserTabSchema.optional(),
 };
 
 const agentRunConfigBaseSchema = z

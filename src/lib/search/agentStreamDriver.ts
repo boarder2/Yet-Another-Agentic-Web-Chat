@@ -123,6 +123,8 @@ export interface AgentStreamDriverOptions extends AgentStreamToolContextOptions 
 export interface StartStreamPolicy {
   kind: 'start';
   seededDocuments?: Document[];
+  /** Source group the seeded documents are shown under. */
+  seededLabel?: string;
   /** Emit the synthetic Firefox AI tool once the stream produces its first event. */
   firefoxAIDetected?: boolean;
   /** Documents already emitted before this stream, such as a resumed turn. */
@@ -792,7 +794,7 @@ export class AgentStreamDriver {
     if (policy.kind === 'start') {
       sources.seed(policy.existingDocuments ?? []);
       const seeded = sources.add(policy.seededDocuments ?? []);
-      this.emitSourcesAdded(seeded, 'Panel sources');
+      this.emitSourcesAdded(seeded, policy.seededLabel ?? 'Panel sources');
     } else {
       sources.seed(policy.existingDocuments ?? []);
     }

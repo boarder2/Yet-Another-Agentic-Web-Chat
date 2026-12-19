@@ -64,7 +64,17 @@ import { buildOrchestratorSynthesisContext } from '@/lib/prompts/panel/orchestra
 import { validatePanelConfig, type PanelConfig } from '@/lib/types/panel';
 import { buildMcpLangchainTools } from '@/lib/mcp/toolFactory';
 import { TurnChartRegistry } from '@/lib/chart/turnChartRegistry';
-import { createAgentRunConfig } from '@/lib/search/agentRunConfig';
+import {
+  agentBrowserTabSchema,
+  createAgentRunConfig,
+  type AgentBrowserTab,
+} from '@/lib/search/agentRunConfig';
+import {
+  formatPageCapture,
+  getPageCapture,
+  pageCaptureDocument,
+} from '@/lib/browserExtension/captures';
+import { persistToolContextRow } from '@/lib/utils/persistToolContext';
 import type { RunClock } from '@/lib/clock';
 
 export type ChatTurnMessage = {
@@ -99,6 +109,10 @@ export type ChatTurnRequest = {
   imageCapable?: boolean;
   invokedSkills?: string[];
   panel?: PanelConfig;
+  /** The browser-extension tab this turn was sent from. */
+  browserTab?: AgentBrowserTab;
+  /** A page capture uploaded to `/api/page-captures` to attach to this turn. */
+  pageCaptureId?: string;
 };
 
 const handleHistorySave = async (
@@ -113,6 +127,7 @@ const handleHistorySave = async (
   }>,
   isPrivate?: boolean,
   workspaceId?: string | null,
+  pageCapture?: { url: string; title: string; truncated: boolean },
 ) => {
   const chat = await db.query.chats.findFirst({
     where: eq(chats.id, message.chatId),
@@ -157,6 +172,7 @@ const handleHistorySave = async (
         createdAt: new Date(),
         ...(messageImages &&
           messageImages.length > 0 && { images: messageImages }),
+        ...(pageCapture && { pageCapture }),
       }),
     })
     .execute();
@@ -168,7 +184,12 @@ const handleHistorySave = async (
  */
 export type FollowupTemplate = Omit<
   ChatTurnRequest,
-  'message' | 'messageImageIds' | 'messageImages' | 'invokedSkills' | 'panel'
+  | 'message'
+  | 'messageImageIds'
+  | 'messageImages'
+  | 'invokedSkills'
+  | 'panel'
+  | 'pageCaptureId'
 >;
 
 function followupTemplateOf({
@@ -177,6 +198,7 @@ function followupTemplateOf({
   messageImages: _messageImages,
   invokedSkills: _invokedSkills,
   panel: _panel,
+  pageCaptureId: _pageCaptureId,
   ...template
 }: ChatTurnRequest): FollowupTemplate {
   return template;
@@ -260,6 +282,13 @@ export async function startChatTurn(
     }
   }
 
+  if (
+    body.browserTab !== undefined &&
+    !agentBrowserTabSchema.safeParse(body.browserTab).success
+  ) {
+    return { status: 400, body: { error: 'Invalid browserTab' } };
+  }
+
   const humanMessageId =
     message.messageId ?? crypto.randomBytes(7).toString('hex');
 
@@ -274,6 +303,20 @@ export async function startChatTurn(
   ) {
     return { run: existingRun };
   }
+
+  const pageCapture = body.pageCaptureId
+    ? getPageCapture(body.pageCaptureId)
+    : undefined;
+  if (body.pageCaptureId && !pageCapture) {
+    return {
+      status: 410,
+      body: { error: 'The attached page expired. Attach it again.' },
+    };
+  }
+  const pageCaptureContext = pageCapture
+    ? formatPageCapture(pageCapture, 'user')
+    : undefined;
+  const pageCaptureDocs = pageCapture ? [pageCaptureDocument(pageCapture)] : [];
 
   // --- Workspace context (load early so workspaceId is available for model-
   // override enforcement and memory scoping). Load workspaceId from the CHAT
@@ -572,7 +615,23 @@ export async function startChatTurn(
     body.messageImages,
     body.isPrivate,
     body.workspaceId,
+    pageCapture && {
+      url: pageCapture.url,
+      title: pageCapture.title,
+      truncated: pageCapture.truncated,
+    },
   );
+
+  if (pageCaptureContext) {
+    await persistToolContextRow({
+      chatId: message.chatId,
+      parentMessageId: humanMessageId,
+      kind: 'page_capture',
+      invoker: 'user',
+      body: pageCaptureContext,
+      metadataExtras: { url: pageCapture!.url },
+    });
+  }
 
   // Resolve invoked skill set (UI hints + server-side /skill-name scan).
   // We need this both for persistence below and for the agent prompt later.
@@ -627,6 +686,7 @@ export async function startChatTurn(
     memoryEnabled: body.memoryEnabled ?? false,
     clock,
     panel: panelConfig ?? null,
+    ...(body.browserTab && { browserTab: body.browserTab }),
     ...(existingChat?.monitorRole === 'main' &&
       existingChat.monitorId && {
         monitor: {
@@ -753,7 +813,9 @@ export async function startChatTurn(
           });
 
           const { executorResults, mergedSources } = await coordinator.run(
-            message.content,
+            pageCaptureContext
+              ? `${pageCaptureContext}\n\n${message.content}`
+              : message.content,
             history,
             body.files,
             body.focusMode,
@@ -776,7 +838,8 @@ export async function startChatTurn(
             history: orchestratorHistory,
             messageImageIds: body.messageImageIds,
             extraTools: workspaceTools,
-            initialDocuments: mergedSources,
+            initialDocuments: [...mergedSources, ...pageCaptureDocs],
+            turnContext: pageCaptureContext,
           });
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : String(err);
@@ -791,6 +854,8 @@ export async function startChatTurn(
         history,
         messageImageIds: body.messageImageIds,
         extraTools: workspaceTools,
+        initialDocuments: pageCaptureDocs,
+        turnContext: pageCaptureContext,
       });
     }
 

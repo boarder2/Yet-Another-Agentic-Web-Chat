@@ -34,7 +34,8 @@ export type ContextRowKind =
   | 'monitor_read'
   | 'monitor_grep'
   | 'monitor_ls'
-  | 'code_execution';
+  | 'code_execution'
+  | 'page_capture';
 
 export interface PersistToolContextRowArgs {
   chatId: string;

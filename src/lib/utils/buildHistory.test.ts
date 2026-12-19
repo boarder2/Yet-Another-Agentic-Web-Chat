@@ -68,3 +68,23 @@ describe('buildHistoryFromDb steers', () => {
     ]);
   });
 });
+
+describe('buildHistoryFromDb user-attached context', () => {
+  it('folds a user-attached page capture into its user turn', () => {
+    const user = row('user', 'Summarize this page');
+    const capture = row(
+      'system',
+      '[Page attached by the user: A (https://a.test)]\nBody',
+      {
+        kind: 'page_capture',
+        invoker: 'user',
+        parentMessageId: user.messageId,
+      },
+    );
+    const [[type, content]] = shape([user, capture]);
+    expect(type).toBe('human');
+    expect(content).toContain('<output kind="page_capture" invoker="user"');
+    expect(content).toContain('Body');
+    expect(content).toMatch(/Summarize this page$/);
+  });
+});

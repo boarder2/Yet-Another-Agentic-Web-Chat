@@ -187,6 +187,21 @@ describe('agent run config codec', () => {
     ).toThrow(AgentRunConfigError);
   });
 
+  it('round-trips an optional browser tab and rejects a malformed one', () => {
+    const browserTab = { url: 'https://example.com/a', title: 'A' };
+    const config = createAgentRunConfig({ ...validInput(), browserTab });
+
+    expect(
+      decodeAgentRunConfig(JSON.parse(JSON.stringify(config))).browserTab,
+    ).toEqual(browserTab);
+    expect(validConfig()).not.toHaveProperty('browserTab');
+    expect(() =>
+      decodeAgentRunConfig(
+        snapshotWith({ browserTab: { ...browserTab, url: 'not a url' } }),
+      ),
+    ).toThrow(AgentRunConfigError);
+  });
+
   it('uses the chat reference for both audited roles when system is omitted', () => {
     const config = createAgentRunConfig({
       ...validInput(),

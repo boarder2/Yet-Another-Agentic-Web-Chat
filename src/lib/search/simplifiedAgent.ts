@@ -19,6 +19,7 @@ import {
 import { ARTIFACT_TOOL_NAMES } from '@/lib/tools/agents/artifactTools';
 import { monitorTools } from '@/lib/tools/agents/monitorTools';
 import { buildMonitorSection } from '@/lib/prompts/simplifiedAgent/monitor';
+import { buildBrowserTabSection } from '@/lib/prompts/simplifiedAgent/browserTab';
 import { getMonitorPromptState } from '@/lib/monitors/service';
 import { getLanggraphCheckpointer } from '@/lib/runs/checkpointer';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
@@ -58,6 +59,7 @@ import {
   AgentStreamDriver,
   AgentStreamIntegrityError,
   extractAgentStreamTextContent,
+  type StartStreamPolicy,
 } from '@/lib/search/agentStreamDriver';
 import type { TokenTracker, Recorder } from '@/lib/tokens/tracker';
 
@@ -95,6 +97,8 @@ export interface SearchAndAnswerCommand {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   extraTools?: any[];
   initialDocuments?: Document[];
+  /** Context for this turn only, placed ahead of the query (e.g. an attached page). */
+  turnContext?: string;
 }
 
 export interface ResumeCommand {
@@ -566,6 +570,12 @@ export class SimplifiedAgent {
       basePrompt += this.monitorSection(this.runConfig.monitor);
     }
 
+    if (this.runConfig.browserTab) {
+      basePrompt +=
+        '\n\n' +
+        buildBrowserTabSection(this.runConfig.browserTab, this.offersReadPage);
+    }
+
     // The ids in tool results age out of context; this keeps the documents the
     // chat created or the user mentioned addressable in later turns.
     if (artifactsEnabled && this.chatId) {
@@ -594,6 +604,15 @@ export class SimplifiedAgent {
     basePrompt += '\n\n' + capabilityDocsGuidance;
 
     return basePrompt;
+  }
+
+  /** `read_page` needs the user's sidebar to answer, so only a live single-agent turn gets it. */
+  private get offersReadPage(): boolean {
+    return (
+      !!this.runConfig.browserTab &&
+      this.interactiveSession &&
+      !this.runConfig.panel
+    );
   }
 
   private monitorSection(monitor: AgentMonitorConfig): string {
@@ -625,6 +644,7 @@ export class SimplifiedAgent {
       messageImageIds,
       extraTools,
       initialDocuments,
+      turnContext,
     } = command;
     const { focusMode, fileIds } = this.runConfig;
     let skillRunId: string | null = null;
@@ -660,9 +680,9 @@ export class SimplifiedAgent {
         this.resolvedSkills,
         this.invokedSkillNames,
       );
-      const humanContent = invokedSkillsContext
-        ? `${invokedSkillsContext}\n\n${query}`
-        : query;
+      const humanContent = [invokedSkillsContext, turnContext, query]
+        .filter(Boolean)
+        .join('\n\n');
       const humanMsg =
         messageImageIds && messageImageIds.length > 0
           ? buildMultimodalHumanMessage(humanContent, messageImageIds)
@@ -686,21 +706,24 @@ export class SimplifiedAgent {
         skills: this.resolvedSkills,
       });
 
+      const startPolicy: StartStreamPolicy = {
+        kind: 'start',
+        seededDocuments,
+        // Outside a panel, the only seeded source is an attached page.
+        seededLabel: this.runConfig.panel ? 'Panel sources' : 'Attached page',
+        firefoxAIDetected,
+      };
       const driver = this.createStreamDriver(runId, focusMode, fileIds);
       const config = driver.buildConfig();
       const eventStream = agent.streamEvents(initialState, {
         ...config,
         version: 'v2',
-        callbacks: driver.callbacks({
-          kind: 'start',
-          seededDocuments,
-          firefoxAIDetected,
-        }),
+        callbacks: driver.callbacks(startPolicy),
       });
 
       const streamResult = await driver.consume(
         eventStream,
-        { kind: 'start', seededDocuments, firefoxAIDetected },
+        startPolicy,
         agent,
       );
 

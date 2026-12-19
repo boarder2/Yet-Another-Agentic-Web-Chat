@@ -6,6 +6,7 @@ import {
   Search,
   FileText,
   Globe,
+  AppWindow,
   Settings,
   Image as ImageIcon,
   ScanEye,
@@ -39,6 +40,7 @@ import { STATUS_LABELS } from '@/lib/monitors/display';
 import { cn } from '@/lib/utils';
 import { useMessage } from '@/lib/hooks/api/useMessage';
 import { decodeHtmlEntities } from '@/lib/utils/html';
+import { useEmbedBridge } from '@/lib/browserExtension/EmbedBridgeProvider';
 import MarkdownRenderer from '../MarkdownRenderer';
 
 /**
@@ -218,6 +220,8 @@ export const ToolCall = ({
   oneOffChecks,
   checkAt,
   outcome,
+  pageTitle,
+  reason,
   children,
 }: {
   type?: string;
@@ -257,9 +261,12 @@ export const ToolCall = ({
   oneOffChecks?: boolean;
   checkAt?: string;
   outcome?: string;
+  pageTitle?: string;
+  reason?: string;
   children?: React.ReactNode;
 }) => {
   const [expanded, setExpanded] = useState(false);
+  const embedded = !!useEmbedBridge();
 
   // MCP tools render with a `mcp__<server>__<tool>` type and surface their
   // calling arguments + response in an expandable section. `mcpArgs`/`mcpResult`
@@ -328,6 +335,8 @@ export const ToolCall = ({
         return <ImageIcon size={16} className="text-accent" />;
       case 'firefoxAI':
         return <BotIcon size={16} className="text-accent" />;
+      case 'read_page':
+        return <AppWindow size={16} className="text-accent" />;
       case 'youtube_transcript':
         return <TvIcon size={16} className="text-danger" />;
       case 'pdf_loader':
@@ -463,6 +472,32 @@ export const ToolCall = ({
               </a>
             </div>
           )}
+        </>
+      );
+    }
+
+    if (type === 'read_page') {
+      // Only the browser extension's sidebar can answer a page read.
+      const [label, chip] =
+        decision === 'denied'
+          ? ['Declined to share the page:', reason]
+          : pageTitle
+            ? ['Read the browser page:', pageTitle]
+            : status === 'running'
+              ? [
+                  embedded
+                    ? 'Waiting for permission in the browser sidebar'
+                    : 'Answer from the browser sidebar to share the page',
+                  undefined,
+                ]
+              : status === 'error'
+                ? ['Page read cancelled', undefined]
+                : ['Could not read the browser page', undefined];
+      return (
+        <>
+          <span className="mr-2">{getIcon(type)}</span>
+          <span>{label}</span>
+          {chip && <ArgChip maxWidth="xs">{decodeHtmlEntities(chip)}</ArgChip>}
         </>
       );
     }

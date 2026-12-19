@@ -51,6 +51,12 @@ import {
 import { ChartSpecContext } from '@/lib/chart/ChartSpecContext';
 import { ArtifactViewerContext } from '@/lib/artifacts/ArtifactViewerContext';
 import { useArtifactBridge } from '@/lib/artifacts/ArtifactBridgeContext';
+import {
+  useEmbedBridge,
+  type EmbedStart,
+  type PageReadResponse,
+} from '@/lib/browserExtension/EmbedBridgeProvider';
+import type { PageCaptureRef } from '@/lib/hooks/api/usePageCaptures';
 import ArtifactPanel from './Artifacts/ArtifactPanel';
 import { useArtifactPanel } from './Artifacts/useArtifactPanel';
 import { ChartSpec, ChartSpecSchema } from '@/lib/chart/chartSpec';
@@ -376,6 +382,8 @@ const ChatWindow = ({
   const initialMessage = searchParams.get('q');
   const queryClient = useQueryClient();
   const { openSettings } = useSettingsModal();
+  // Set inside the browser extension's sidebar (`/embed/chat`).
+  const embed = useEmbedBridge();
 
   // Write-through for the MCP approval "Always allow" action: atomically merge
   // { [toolName]: { approval: 'never' } } into the server's toolConfig (server
@@ -595,6 +603,15 @@ const ChatWindow = ({
     }
   }
 
+  // A private window's sidebar starts private chats (told by the bridge's
+  // handshake, which lands after mount).
+  const embedPrivate = !!embed?.isPrivate;
+  const [prevEmbedPrivate, setPrevEmbedPrivate] = useState(embedPrivate);
+  if (embedPrivate !== prevEmbedPrivate) {
+    setPrevEmbedPrivate(embedPrivate);
+    if (embedPrivate && id === undefined) setIsPrivateSession(true);
+  }
+
   const [pinned, setPinned] = useState(false);
   const [monitorLink, setMonitorLink] = useState<MonitorLink | null>(null);
   const { data: monitor } = useMonitor(monitorLink?.id);
@@ -783,6 +800,14 @@ const ChatWindow = ({
         // The reducer already appended the run's placeholder row; the attach
         // supersedes the previous run's closing stream.
         attachToRunRef.current(effect.userMessageId);
+        break;
+      case 'requestPageRead':
+        // Outside the embed nothing can answer; the card says where to.
+        embed?.post({
+          v: 1,
+          type: 'requestPageRead',
+          approvalId: effect.approvalId,
+        });
         break;
       case 'setChatTitle':
         // Only the open chat's live title updates in place; the sidebar row is
@@ -1053,7 +1078,7 @@ const ChatWindow = ({
           // If a workspace chat was opened on the non-workspace /c/[chatId] route
           // (e.g. a direct deep-link), route to the real workspace URL so it
           // mounts under the workspace layout instead of rendering bare.
-          if (!workspaceId && chatWorkspaceId) {
+          if (!workspaceId && chatWorkspaceId && !embed) {
             router.replace(`/workspaces/${chatWorkspaceId}/c/${chatId}`);
             return;
           }
@@ -1325,6 +1350,8 @@ const ChatWindow = ({
       suggestions?: string[];
       editMode?: boolean;
       images?: ImageAttachment[];
+      focusMode?: string;
+      pageCapture?: PageCaptureRef;
     },
   ) => {
     setScrollTrigger((x) => (x === 0 ? -1 : 0));
@@ -1354,6 +1381,7 @@ const ChatWindow = ({
     const targetWorkspaceId = workspaceId ?? selectedWorkspaceId;
     if (
       messages.length === 0 &&
+      !embed &&
       !workspaceId &&
       targetWorkspaceId &&
       !options?.editMode &&
@@ -1400,6 +1428,9 @@ const ChatWindow = ({
           ? [...pendingImages]
           : undefined;
     const messageImageIds = messageImages?.map((img) => img.imageId);
+    // An edit or regenerate re-sends text only.
+    const pageCapture =
+      options?.pageCapture ?? (options?.messageId ? null : embed?.attachment);
 
     const msgInvokedSkills: string[] = [];
     for (const m of message.matchAll(SKILL_TOKEN_SCAN_REGEX)) {
@@ -1429,10 +1460,18 @@ const ChatWindow = ({
         createdAt: new Date(),
         ...(messageImages && { images: messageImages }),
         ...(msgInvokedSkills.length > 0 && { invokedSkills: msgInvokedSkills }),
+        ...(pageCapture && {
+          pageCapture: {
+            url: pageCapture.url,
+            title: pageCapture.title,
+            truncated: pageCapture.truncated,
+          },
+        }),
       },
     ]);
 
     setPendingImages([]);
+    if (pageCapture) embed?.setAttachment(null);
 
     // If this is a new chat (no chatId in URL), replace the URL to include the
     // new chatId. Use history.replaceState rather than router.replace: a real
@@ -1443,8 +1482,13 @@ const ChatWindow = ({
     // updates in place while this instance keeps streaming uninterrupted.
     if (messages.length <= 1) {
       const wsId = workspaceId ?? selectedWorkspaceId;
-      const newUrl = wsId ? `/workspaces/${wsId}/c/${chatId}` : `/c/${chatId}`;
+      const newUrl = embed
+        ? `/embed/chat/${chatId}`
+        : wsId
+          ? `/workspaces/${wsId}/c/${chatId}`
+          : `/c/${chatId}`;
       window.history.replaceState(null, '', newUrl);
+      embed?.post({ v: 1, type: 'chatChanged', chatId: chatId! });
       // The interim title (matches what chat creation writes to the DB) until
       // the auto-title `setChatTitle` effect replaces it when the first answer
       // completes.
@@ -1526,7 +1570,7 @@ const ChatWindow = ({
       },
       chatId: chatId!,
       files: fileIds,
-      focusMode: focusMode,
+      focusMode: options?.focusMode ?? focusMode,
       chatModel: {
         name: modelName,
         provider: modelProvider,
@@ -1576,6 +1620,15 @@ const ChatWindow = ({
       payload.invokedSkills = msgInvokedSkills;
     }
 
+    // Every embed turn names the bound tab, unless the extension marked it
+    // unreadable (denylisted or restricted).
+    if (embed?.tab?.readable) {
+      payload.browserTab = { url: embed.tab.url, title: embed.tab.title };
+    }
+    if (pageCapture) {
+      payload.pageCaptureId = pageCapture.id;
+    }
+
     // Agent panel: when enabled (and the focus mode supports research), fan the
     // turn out across the selected executor models; the chat model synthesizes.
     if (focusMode === 'webSearch' || focusMode === 'localResearch') {
@@ -1612,6 +1665,14 @@ const ChatWindow = ({
       throw err;
     }
 
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      dispatch({
+        type: 'error',
+        data: body.error ?? body.message ?? 'Failed to send the message.',
+      });
+      return;
+    }
     if (!res.body) throw new Error('No response body');
 
     await readStream(res.body.getReader(), (data) =>
@@ -1735,6 +1796,66 @@ const ChatWindow = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isConfigReady, isReady, initialMessage]);
+
+  // Browser-extension embed: the shell's requests reach the chat only once it
+  // can send; until then the bridge queues them.
+  const answerPageRead = async (
+    approvalId: string,
+    response: PageReadResponse,
+  ) => {
+    try {
+      await apiFetch('/api/chat/runs/resume', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvalId, response }),
+      });
+      reattachToActiveRun();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'Could not share the page.',
+      );
+    }
+  };
+  const embedHandlers = {
+    start: ({
+      prompt,
+      attachment,
+      focusMode: requestedFocusMode,
+      autoSend,
+    }: EmbedStart) => {
+      if (requestedFocusMode) setFocusMode(requestedFocusMode);
+      if (autoSend && prompt) {
+        sendMessage(prompt, {
+          focusMode: requestedFocusMode,
+          pageCapture: attachment,
+        });
+        return;
+      }
+      if (attachment) embed?.setAttachment(attachment);
+      if (prompt) setComposerDraft({ text: prompt });
+    },
+    pageRead: answerPageRead,
+  };
+  const latestEmbedHandlers = useRef(embedHandlers);
+  useEffect(() => {
+    latestEmbedHandlers.current = embedHandlers;
+  });
+  const setEmbedHandlers = embed?.setHandlers;
+  useEffect(() => {
+    if (!setEmbedHandlers || !isReady) return;
+    setEmbedHandlers({
+      start: (request) => latestEmbedHandlers.current.start(request),
+      pageRead: (approvalId, response) =>
+        latestEmbedHandlers.current.pageRead(approvalId, response),
+    });
+    return () => setEmbedHandlers(null);
+  }, [setEmbedHandlers, isReady]);
+
+  // Keeps the tab's iframe alive in the sidebar while the run is live.
+  const postToShell = embed?.post;
+  useEffect(() => {
+    postToShell?.({ v: 1, type: 'runState', live: loading });
+  }, [postToShell, loading]);
 
   // Pick up a first message handed off from the home route (see
   // pendingWorkspaceFirstSend) once this shell-wrapped /c/new instance is ready.

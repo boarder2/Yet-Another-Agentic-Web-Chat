@@ -8,6 +8,7 @@ import MessageInput from './MessageInput';
 import { cn } from '@/lib/utils';
 import { useWidgetBoard } from '@/lib/hooks/useWidgetBoard';
 import HomeWidgetBoard from './dashboard/HomeWidgetBoard';
+import { useEmbedBridge } from '@/lib/browserExtension/EmbedBridgeProvider';
 import HomeWidgetToolbar from './dashboard/HomeWidgetToolbar';
 import WidgetModals from './dashboard/WidgetModals';
 
@@ -81,8 +82,10 @@ const EmptyChat = ({
   const basePath = workspaceId ? `/workspaces/${workspaceId}/c/new` : '/';
   const { openSettings } = useSettingsModal();
 
-  // Home widgets only live on the true home page, never on workspace new-chat.
-  const isHome = !workspaceId;
+  // Home widgets only live on the true home page, never on workspace new-chat
+  // or in the browser extension's sidebar.
+  const embedded = !!useEmbedBridge();
+  const isHome = !workspaceId && !embedded;
   const board = useWidgetBoard('home');
   const homeWidgets = isHome ? board.surfaceWidgets : [];
   // The input is always vertically centered in the first screen; the widget

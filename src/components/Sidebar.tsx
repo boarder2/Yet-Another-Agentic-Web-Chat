@@ -217,6 +217,11 @@ const Sidebar = ({ children }: { children: React.ReactNode }) => {
     },
   ];
 
+  // The browser extension's sidebar embed renders the chat alone.
+  if (segments[0] === 'embed') {
+    return <main className="bg-bg min-h-screen px-2">{children}</main>;
+  }
+
   return (
     <div>
       <div className="hidden lg:fixed lg:inset-y-0 lg:z-50 lg:flex lg:w-20 lg:flex-col">

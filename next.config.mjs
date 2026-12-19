@@ -50,6 +50,21 @@ const nextConfig = {
     NEXT_PUBLIC_BUILD_DATE: new Date().toISOString().slice(0, 10),
   },
   allowedDevOrigins,
+  // Only the browser extension's sidebar (and the app itself) may frame the
+  // embed; every other route keeps the browser's default framing behavior.
+  async headers() {
+    return [
+      {
+        source: '/embed/:path*',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value: "frame-ancestors 'self' moz-extension:",
+          },
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;

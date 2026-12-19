@@ -29,6 +29,8 @@ import { PendingMcpApproval, McpToolApproval } from './McpToolApproval';
 import { toast } from 'sonner';
 import { useRemoveSteer, useSteerRun } from '@/lib/hooks/api/useActiveRuns';
 import type { PendingSteer } from '@/lib/streaming/reducer';
+import { useEmbedBridge } from '@/lib/browserExtension/EmbedBridgeProvider';
+import { cn } from '@/lib/utils';
 
 const PROSE_BLOCKS = 'p,h1,h2,h3,h4,h5,h6,ul,ol,table,blockquote,pre';
 
@@ -242,6 +244,7 @@ const Chat = ({
   readOnlyNotice?: React.ReactNode;
 }) => {
   const [isAtBottom, setIsAtBottom] = useState(true);
+  const embedded = !!useEmbedBridge();
   const [manuallyScrolledUp, setManuallyScrolledUp] = useState(false);
   const [inputStyle, setInputStyle] = useState<React.CSSProperties>({});
   const messageEnd = useRef<HTMLDivElement | null>(null);
@@ -515,7 +518,11 @@ const Chat = ({
       })}
       <div
         data-testid="chat-input-bar"
-        className="fixed bottom-16 lg:bottom-0 z-40"
+        className={cn(
+          'fixed z-40',
+          // The embed has no mobile navigation bar to clear.
+          embedded ? 'bottom-0' : 'bottom-16 lg:bottom-0',
+        )}
         style={inputStyle}
       >
         {/* Scroll to bottom button - appears above the MessageInput when user has scrolled up */}

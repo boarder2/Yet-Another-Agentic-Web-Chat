@@ -10,6 +10,7 @@ import MessageTabs from './MessageTabs';
 import DeleteMessage from './MessageActions/DeleteMessage';
 import { IconButton } from '@/components/ui/IconButton';
 import { Document } from '@langchain/core/documents';
+import PageCaptureChip from './BrowserExtension/PageCaptureChip';
 // Wrap valid /skill-name tokens with <SkillToken> so MarkdownRenderer styles
 // them with the accent color. Skips fenced code blocks and inline `code` spans.
 const highlightSkillTokens = (
@@ -221,6 +222,11 @@ const MessageBox = ({
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-linear-to-t from-surface-2 to-transparent" />
                   )}
                 </div>
+                {message.pageCapture && (
+                  <div className="flex mt-3">
+                    <PageCaptureChip {...message.pageCapture} />
+                  </div>
+                )}
                 {message.images && message.images.length > 0 && (
                   <div className="flex flex-row gap-2 mt-3 flex-wrap">
                     {message.images.map((img) => (

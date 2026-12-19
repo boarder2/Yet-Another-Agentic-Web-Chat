@@ -40,6 +40,8 @@ import { useWorkspaceArtifacts } from '@/lib/hooks/api/useArtifacts';
 import { buildArtifactMention } from '@/lib/artifacts/mention';
 import { useArtifactBridge } from '@/lib/artifacts/ArtifactBridgeContext';
 import { IconButton } from '@/components/ui/IconButton';
+import { useEmbedBridge } from '@/lib/browserExtension/EmbedBridgeProvider';
+import PageCaptureChip from './BrowserExtension/PageCaptureChip';
 import type { PendingSteer } from '@/lib/streaming/reducer';
 
 /** Put returned text ahead of whatever the user has typed since. */
@@ -163,6 +165,7 @@ const MessageInput = ({
     if (draft) setMessage((cur) => withDraft(draft.text, cur));
   }
   const steering = loading && !!onSteer;
+  const embed = useEmbedBridge();
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [contextWindowSizeStr] = useLocalStorageString(
     SELECTION_KEYS.contextWindowSize,
@@ -472,6 +475,14 @@ const MessageInput = ({
                 <LoaderCircle size={20} className="animate-spin text-accent" />
               </div>
             )}
+          </div>
+        )}
+        {embed?.attachment && !steering && (
+          <div className="flex mb-2">
+            <PageCaptureChip
+              {...embed.attachment}
+              onRemove={() => embed.setAttachment(null)}
+            />
           </div>
         )}
         {pendingSteers.length > 0 && (

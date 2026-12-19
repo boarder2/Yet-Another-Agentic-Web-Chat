@@ -50,6 +50,8 @@ export type Message = {
   usedLocation?: boolean;
   usedPersonalization?: boolean;
   images?: ImageAttachment[];
+  /** A browser page the user attached to this message. */
+  pageCapture?: { url: string; title: string; truncated: boolean };
   compaction?: CompactionData;
   invokedSkills?: string[];
   /** Set when this row was written by an in-flight run. 'interrupted' means the

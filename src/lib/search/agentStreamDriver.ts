@@ -1083,6 +1083,11 @@ export class AgentStreamDriver {
       if (typeof input.oneOffChecks === 'boolean')
         attrs.oneOffChecks = input.oneOffChecks;
     }
+    if (toolName === 'read_page' && typeof input.reason === 'string') {
+      attrs.query = input.reason.slice(0, TOOL_ARG_MAX_LENGTH);
+      // Keyed like read_page's interrupt markupKey (its reason).
+      pushQuestionCallbackRunId(input.reason, runId);
+    }
     if (toolName === 'schedule_one_off_check') {
       if (typeof input.reason === 'string')
         attrs.query = input.reason.slice(0, TOOL_ARG_MAX_LENGTH);

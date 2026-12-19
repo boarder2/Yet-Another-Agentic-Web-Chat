@@ -17,4 +17,6 @@ export type StreamEffect =
   | { kind: 'openArtifact'; artifactId: string; version: number }
   | { kind: 'invalidateArtifacts'; chatId: string }
   | { kind: 'restoreDraft'; text: string }
-  | { kind: 'attachRun'; userMessageId: string };
+  | { kind: 'attachRun'; userMessageId: string }
+  /** The agent wants the bound browser tab; only the embed can answer. */
+  | { kind: 'requestPageRead'; approvalId: string };

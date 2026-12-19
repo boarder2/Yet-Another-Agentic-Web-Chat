@@ -513,6 +513,76 @@ describe('approval lifecycle', () => {
   );
 });
 
+describe('page reads', () => {
+  const pending = (approvalId: string) =>
+    ev({
+      type: 'page_read_pending',
+      messageId: AI,
+      data: { approvalId, url: 'https://a.test', reason: 'r' },
+    });
+  const requests = (effects: { kind: string }[]) =>
+    effects.filter((e) => e.kind === 'requestPageRead');
+
+  it('requests each live pending read once and tracks its answer', () => {
+    const { state, effects } = run(liveStart(), [
+      pending('p1'),
+      pending('p1'),
+      pending('p2'),
+      ev({
+        type: 'page_read_answered',
+        data: { approvalId: 'p1', response: { pageCaptureId: 'c' } },
+      }),
+      ev({
+        type: 'page_read_answered',
+        data: { approvalId: 'p2', response: { denied: 'no' } },
+      }),
+    ]);
+    expect(requests(effects)).toEqual([
+      { kind: 'requestPageRead', approvalId: 'p1' },
+      { kind: 'requestPageRead', approvalId: 'p2' },
+    ]);
+    expect(state.pageReads).toEqual({
+      p1: { status: 'read', requested: true },
+      p2: { status: 'denied', requested: true },
+    });
+  });
+
+  it('requests a replayed read only once the pending seed confirms it', () => {
+    const replayed = run(attachStart(), [pending('p1'), pending('p2')]);
+    expect(requests(replayed.effects)).toEqual([]);
+
+    const seeded = run(replayed.state, [
+      { type: 'seed_approvals', messageId: AI, pageReadIds: ['p1'] },
+      { type: 'seed_approvals', messageId: AI, pageReadIds: ['p1'] },
+    ]);
+    expect(requests(seeded.effects)).toEqual([
+      { kind: 'requestPageRead', approvalId: 'p1' },
+    ]);
+  });
+
+  it('requests a seeded read with no replayed event, but not after it is answered', () => {
+    const { effects } = run(attachStart(), [
+      pending('p1'),
+      ev({
+        type: 'page_read_answered',
+        data: { approvalId: 'p1', response: { denied: 'no' } },
+      }),
+      { type: 'seed_approvals', messageId: AI, pageReadIds: ['p1', 'p2'] },
+    ]);
+    expect(requests(effects)).toEqual([
+      { kind: 'requestPageRead', approvalId: 'p2' },
+    ]);
+  });
+
+  it('marks a pending read cancelled', () => {
+    const { state } = run(liveStart(), [
+      pending('p1'),
+      ev({ type: 'page_read_cancelled', data: { approvalId: 'p1' } }),
+    ]);
+    expect(state.pageReads.p1.status).toBe('cancelled');
+  });
+});
+
 describe('finalization and errors', () => {
   it('finalizes on messageEnd: row content, cleared live state, effects', () => {
     let s = liveStart();

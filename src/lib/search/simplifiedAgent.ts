@@ -18,6 +18,7 @@ import {
 } from '@/lib/tools/agents';
 import { ARTIFACT_TOOL_NAMES } from '@/lib/tools/agents/artifactTools';
 import { monitorTools } from '@/lib/tools/agents/monitorTools';
+import { createReadPageTool } from '@/lib/tools/agents/readPageTool';
 import { buildMonitorSection } from '@/lib/prompts/simplifiedAgent/monitor';
 import { buildBrowserTabSection } from '@/lib/prompts/simplifiedAgent/browserTab';
 import { getMonitorPromptState } from '@/lib/monitors/service';
@@ -453,8 +454,11 @@ export class SimplifiedAgent {
       tools = [...tools, ...memoryTools];
     }
 
-    const { monitor } = this.runConfig;
+    const { monitor, browserTab } = this.runConfig;
     if (monitor) tools = [...tools, ...monitorTools(monitor.mode)];
+    if (browserTab && this.offersReadPage) {
+      tools = [...tools, createReadPageTool(browserTab)];
+    }
 
     // Artifacts are durable DB rows, which a private chat must never leave
     // behind — so the tools are withheld rather than failing at call time.

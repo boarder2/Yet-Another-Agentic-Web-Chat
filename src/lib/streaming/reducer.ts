@@ -75,6 +75,9 @@ export type LiveContextGrew = {
 export type GatheringSource = { searchQuery: string; sources: Document[] };
 export type TodoItem = { content: string; status: string };
 export type PendingSteer = { steerId: string; content: string };
+export type PageReadStatus = 'pending' | 'read' | 'denied' | 'cancelled';
+/** `requested`: a `requestPageRead` effect went out for this pending read. */
+export type PageReadState = { status: PageReadStatus; requested: boolean };
 
 export interface ChatStreamState {
   // Stream bookkeeping
@@ -112,6 +115,8 @@ export interface ChatStreamState {
   >;
   pendingMonitorChangeApprovals: Record<string, PendingMonitorChangeApproval[]>;
   pendingMcpApprovals: Record<string, PendingMcpApproval[]>;
+  /** Agent page reads by approvalId. */
+  pageReads: Record<string, PageReadState>;
   chartSpecsByMessage: Record<string, Record<string, ChartSpec>>;
 }
 
@@ -133,6 +138,7 @@ export type LocalAction =
       scheduleChangeApprovals?: PendingScheduleChangeApproval[];
       monitorChangeApprovals?: PendingMonitorChangeApproval[];
       mcpApprovals?: PendingMcpApproval[];
+      pageReadIds?: string[];
     }
   | { type: 'set_messages'; updater: (messages: Message[]) => Message[] };
 
@@ -173,6 +179,7 @@ export function initialChatStreamState(
     pendingScheduleChangeApprovals: {},
     pendingMonitorChangeApprovals: {},
     pendingMcpApprovals: {},
+    pageReads: {},
     chartSpecsByMessage: {},
   };
 }
@@ -409,6 +416,9 @@ function reduceStreamAction(
           ...state.pendingMcpApprovals,
           [action.messageId]: action.mcpApprovals,
         };
+      for (const approvalId of action.pageReadIds ?? []) {
+        next.pageReads = requestPageRead(next.pageReads, approvalId, effects);
+      }
       return { state: next, effects };
     }
 
@@ -1014,6 +1024,44 @@ function reduceStreamAction(
     case 'mcp_tool_answered':
       return reduceMcpAnswered(state, action, effects);
 
+    case 'page_read_pending': {
+      const approvalId = action.data.approvalId;
+      if (state.pageReads[approvalId]) return { state, effects };
+      effects.push({ kind: 'bumpScroll' });
+      // A replayed pending read may already be answered; the still-pending
+      // ones are requested from the /api/approvals/pending seed instead.
+      return {
+        state: {
+          ...state,
+          pageReads: state.inReplay
+            ? {
+                ...state.pageReads,
+                [approvalId]: { status: 'pending', requested: false },
+              }
+            : requestPageRead(state.pageReads, approvalId, effects),
+        },
+        effects,
+      };
+    }
+
+    case 'page_read_answered': {
+      const { approvalId, response } = action.data as {
+        approvalId: string;
+        response?: { denied?: unknown };
+      };
+      const status = typeof response?.denied === 'string' ? 'denied' : 'read';
+      return {
+        state: {
+          ...state,
+          pageReads: {
+            ...state.pageReads,
+            [approvalId]: { status, requested: true },
+          },
+        },
+        effects,
+      };
+    }
+
     // ── finalization ───────────────────────────────────────────────────────────
     case 'messageEnd':
       return reduceMessageEnd(state, action, effects, scroll);
@@ -1032,6 +1080,30 @@ function reduceStreamAction(
 }
 
 // ── approval sub-reducers ──────────────────────────────────────────────────────
+
+/** Mark a read pending and emit its `requestPageRead` once. */
+function requestPageRead(
+  pageReads: Record<string, PageReadState>,
+  approvalId: string,
+  effects: StreamEffect[],
+): Record<string, PageReadState> {
+  const current = pageReads[approvalId];
+  if (current && (current.requested || current.status !== 'pending')) {
+    return pageReads;
+  }
+  effects.push({ kind: 'requestPageRead', approvalId });
+  return { ...pageReads, [approvalId]: { status: 'pending', requested: true } };
+}
+
+function cancelPageRead(
+  pageReads: Record<string, PageReadState>,
+  approvalId: string,
+): Record<string, PageReadState> {
+  const current = pageReads[approvalId];
+  return current?.status === 'pending'
+    ? { ...pageReads, [approvalId]: { ...current, status: 'cancelled' } }
+    : pageReads;
+}
 
 type WithData<T> = { data: T; messageId?: string };
 
@@ -1459,6 +1531,7 @@ function reduceStale(
   return {
     state: {
       ...state,
+      pageReads: cancelPageRead(state.pageReads, approvalId),
       pendingEditApprovals: sweepStatus(
         state.pendingEditApprovals,
         (a) => match(a.approvalId),
@@ -1505,6 +1578,7 @@ function reduceCancelled(
   return {
     state: {
       ...state,
+      pageReads: cancelPageRead(state.pageReads, approvalId),
       pendingQuestions: sweepStatus(
         state.pendingQuestions,
         (q) => match(q.questionId),

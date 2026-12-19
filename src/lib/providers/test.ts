@@ -419,6 +419,15 @@ class FakeChatModel extends BaseChatModel {
       }
     }
 
+    if (this.modelName.includes('read-page') && !hasToolResult) {
+      yield lifecycleToolChunk(
+        'read_page',
+        { reason: 'To answer about the page.' },
+        'test-read-page-1',
+      );
+      return;
+    }
+
     if (this.modelName.includes('ask-user') && !hasToolResult) {
       yield new ChatGenerationChunk({
         text: '',
@@ -660,10 +669,12 @@ class FakeChatModel extends BaseChatModel {
       this.modelName.includes('artifact-read') ||
       this.modelName.includes('monitor-change') ||
       this.modelName.includes('monitor-create') ||
-      this.modelName.includes('monitor-schedule')
+      this.modelName.includes('monitor-schedule') ||
+      this.modelName.includes('read-page')
     ) {
       // Echo the tool result so specs can assert on it: the version and
-      // content read_artifact resolved, a monitor tool's outcome, or an error.
+      // content read_artifact resolved, a monitor tool's outcome, a page
+      // read or its refusal, or an error.
       answer = lastToolResultText(messages);
     } else if (this.modelName.includes('docs-search')) {
       answer = isSuccessfulCapabilityDocsResult(messages)
@@ -1013,6 +1024,12 @@ export async function loadTestChatModels(): Promise<Record<string, ChatModel>> {
       displayName: 'Test (ask user)',
       model: new FakeChatModel({
         modelName: 'test-ask-user',
+      }) as unknown as BaseChatModel,
+    },
+    'test-read-page': {
+      displayName: 'Test (read page)',
+      model: new FakeChatModel({
+        modelName: 'test-read-page',
       }) as unknown as BaseChatModel,
     },
     'test-structured': {

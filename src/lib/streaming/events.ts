@@ -74,7 +74,8 @@ export type ToolKind =
   | 'skill_edit'
   | 'schedule_change'
   | 'monitor_change'
-  | 'mcp_tool';
+  | 'mcp_tool'
+  | 'page_read';
 
 export interface InterruptValue {
   kind: ToolKind;

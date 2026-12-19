@@ -1103,6 +1103,7 @@ const ChatWindow = ({
                       scheduleChangeApprovals: PendingScheduleChangeApproval[];
                       monitorChangeApprovals: PendingMonitorChangeApproval[];
                       mcpApprovals: PendingMcpApproval[];
+                      pageReadIds: string[];
                     }
                   >();
                   const bucket = (msgId: string) => {
@@ -1114,6 +1115,7 @@ const ChatWindow = ({
                       scheduleChangeApprovals: [],
                       monitorChangeApprovals: [],
                       mcpApprovals: [],
+                      pageReadIds: [],
                     };
                     seeds.set(msgId, b);
                     return b;
@@ -1215,6 +1217,8 @@ const ChatWindow = ({
                         approvalId: approval.approvalId,
                         status: 'pending',
                       });
+                    } else if (approval.toolKind === 'page_read') {
+                      bucket(key).pageReadIds.push(approval.approvalId);
                     } else if (approval.toolKind === 'mcp_tool') {
                       bucket(key).mcpApprovals.push({
                         approvalId: approval.approvalId,
@@ -1257,6 +1261,9 @@ const ChatWindow = ({
                         : {}),
                       ...(b.mcpApprovals.length
                         ? { mcpApprovals: b.mcpApprovals }
+                        : {}),
+                      ...(b.pageReadIds.length
+                        ? { pageReadIds: b.pageReadIds }
                         : {}),
                     });
                   }

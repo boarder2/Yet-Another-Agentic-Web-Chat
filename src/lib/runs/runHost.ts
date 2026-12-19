@@ -84,6 +84,7 @@ import {
   type AgentRunConfig,
 } from '@/lib/search/agentRunConfig';
 import { deduplicateDocuments } from '@/lib/search/agentStreamDriver';
+import { getPageCapture } from '@/lib/browserExtension/captures';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -643,6 +644,15 @@ function emitAnsweredAndMarkup(
   if (res.decision === 'reject' || res.decision === 'always_prompt')
     extra.decision = 'rejected';
   if (res.approved === false) extra.decision = 'denied';
+  if (approval.toolKind === 'page_read') {
+    if (typeof res.denied === 'string') {
+      extra.decision = 'denied';
+      extra.reason = res.denied.slice(0, 200);
+    } else if (typeof res.pageCaptureId === 'string') {
+      const capture = getPageCapture(res.pageCaptureId);
+      if (capture) extra.pageTitle = capture.title;
+    }
+  }
   // The widget only knows the raw tool args until now; enrich it with the
   // approved proposal's resolved task state.
   if (approval.toolKind === 'schedule_change') {

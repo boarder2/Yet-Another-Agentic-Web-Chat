@@ -16,7 +16,10 @@ import { SimplifiedAgent } from './simplifiedAgent';
 import { createAgentRunConfig } from './agentRunConfig';
 import { localClock } from '@/lib/clock';
 
-const agentFor = (monitor?: { mode: 'check' | 'interactive' }) =>
+const agentFor = (
+  monitor?: { mode: 'check' | 'interactive' },
+  extra: Partial<Parameters<typeof createAgentRunConfig>[0]> = {},
+) =>
   new SimplifiedAgent({
     dependencies: {
       tokenTracking: {},
@@ -43,6 +46,7 @@ const agentFor = (monitor?: { mode: 'check' | 'interactive' }) =>
       ...(monitor && {
         monitor: { id: 'm1', mainChatId: 'chat-1', ...monitor, checkId: 'c1' },
       }),
+      ...extra,
     }),
     context: { signal: new AbortController().signal },
   }) as unknown as {
@@ -86,5 +90,49 @@ describe('SimplifiedAgent monitor turns', () => {
         /^monitor_|check_outcome|change_monitor|one_off_check/.test(n),
       ),
     ).toEqual([]);
+  });
+});
+
+describe('SimplifiedAgent browser-tab turns', () => {
+  const browserTab = { url: 'https://a.test/x', title: 'X' };
+  const interactive = {
+    interactiveSession: true,
+    chatId: 'chat-1',
+    messageId: 'msg-1',
+    aiMessageId: 'ai-1',
+  };
+  const offersReadPage = (agent: ReturnType<typeof agentFor>) =>
+    ['chat', 'webSearch', 'localResearch'].every((mode) =>
+      agent.getToolsForFocusMode(mode).some((t) => t.name === 'read_page'),
+    );
+  const noReadPage = (agent: ReturnType<typeof agentFor>) =>
+    !agent
+      .getToolsForFocusMode('webSearch')
+      .some((t) => t.name === 'read_page');
+
+  it('offers read_page in every focus mode of an interactive browser-tab turn', () => {
+    const agent = agentFor(undefined, { ...interactive, browserTab });
+    expect(offersReadPage(agent)).toBe(true);
+    expect(agent.createEnhancedSystemPrompt('chat')).toContain('`read_page`');
+  });
+
+  it('withholds read_page without a tab, outside an interactive session, and in panels', () => {
+    expect(noReadPage(agentFor(undefined, interactive))).toBe(true);
+    expect(noReadPage(agentFor(undefined, { browserTab }))).toBe(true);
+    const panel = agentFor(undefined, {
+      ...interactive,
+      browserTab,
+      panel: {
+        executors: [
+          { provider: 'test', name: 'a' },
+          { provider: 'test', name: 'b' },
+        ],
+      },
+    });
+    expect(noReadPage(panel)).toBe(true);
+    // The tab is still named, but read_page is not taught.
+    const prompt = panel.createEnhancedSystemPrompt('webSearch');
+    expect(prompt).toContain('## Browser Tab');
+    expect(prompt).not.toContain('`read_page`');
   });
 });

@@ -531,6 +531,7 @@ export const approvalRequests = sqliteTable(
         'schedule_change',
         'monitor_change',
         'mcp_tool',
+        'page_read',
       ],
     }).notNull(),
     workspaceId: text('workspace_id'),

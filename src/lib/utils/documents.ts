@@ -4,11 +4,12 @@ import {
   writeCachedRecord,
 } from '@/lib/utils/webCache';
 import { extractText } from '@/lib/workspaces/extractAdapter';
+import {
+  extractPageMarkdown,
+  type ExtractedPage,
+} from '@/lib/utils/extractPageMarkdown';
 import { Document } from '@langchain/core/documents';
-import { Readability } from '@mozilla/readability';
-import { JSDOM } from 'jsdom';
 import { chromium, Page, Browser, BrowserContext } from 'playwright';
-import TurndownService from 'turndown';
 import {
   describeCaptionAvailability,
   isGeminiCaptionTrack,
@@ -17,58 +18,6 @@ import {
   selectCaptionTrack,
   type YouTubeCaptionTrack,
 } from '@/lib/utils/youtubeCaptions';
-
-function htmlToMarkdown(html: string): string {
-  const turndown = new TurndownService({
-    headingStyle: 'atx',
-    bulletListMarker: '-',
-    codeBlockStyle: 'fenced',
-  });
-
-  // Remove inline SVGs (noisy markup, not useful content)
-  turndown.addRule('removeSvg', {
-    filter: (node) => node.nodeName.toLowerCase() === 'svg',
-    replacement: () => '',
-  });
-
-  // Convert video/audio/iframe to links so the URLs are preserved as context
-  turndown.addRule('mediaToLink', {
-    filter: ['video', 'audio', 'iframe'],
-    replacement: (_content, node) => {
-      const el = node as HTMLElement;
-      const src =
-        el.getAttribute('src') ||
-        el.querySelector('source')?.getAttribute('src') ||
-        '';
-      if (!src || src.startsWith('data:')) return '';
-      const tag = el.nodeName.toLowerCase();
-      const title =
-        el.getAttribute('title') || el.getAttribute('alt') || `${tag} content`;
-      return `[${title}](${src})`;
-    },
-  });
-
-  // Flatten block-level elements (headings, divs, paragraphs) inside links
-  // so we get clean `[Title](url)` instead of `[\n\n### Title\n\n](url)`
-  turndown.addRule('flattenLinksWithBlocks', {
-    filter: (node) => {
-      if (node.nodeName.toLowerCase() !== 'a') return false;
-      const href = node.getAttribute('href');
-      if (!href) return false;
-      // Only apply when the link contains block-level children
-      return !!node.querySelector('h1, h2, h3, h4, h5, h6, p, div, section');
-    },
-    replacement: (_content, node) => {
-      const el = node as HTMLElement;
-      const href = el.getAttribute('href') || '';
-      const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
-      if (!text) return '';
-      return `[${text}](${href})`;
-    },
-  });
-
-  return turndown.turndown(html);
-}
 
 export const retrievePdfDoc = async (url: string): Promise<Document | null> => {
   try {
@@ -653,9 +602,24 @@ export const retrieveTypedContentFunc = async (
   return null;
 };
 
+async function cacheAndTruncate(
+  url: string,
+  { title, markdown }: ExtractedPage,
+  truncateToLength: number,
+): Promise<Document> {
+  await writeCachedRecord(url, { pageContent: markdown, title });
+  console.log(
+    `Got content for URL: ${url}, Text Length: ${markdown.length}, Truncated: ${markdown.length > truncateToLength}`,
+  );
+  return new Document({
+    pageContent: markdown.slice(0, truncateToLength),
+    metadata: { title, url },
+  });
+}
+
 /**
  * Fetches web content from a given URL using Playwright.
- * Sanitizes the DOM, parses with Readability, then converts to markdown via Turndown.
+ * Extracts markdown via `extractPageMarkdown`.
  * Returns a Document with clean markdown (including inline links) as pageContent.
  *
  * @param url - The URL to fetch content from.
@@ -738,123 +702,16 @@ export const getWebContent = async (
     // Best-effort: Playwright loader doesn't expose signal; emulate via early return hooks
     if (signal?.aborted) return null;
 
-    // Sanitize the live DOM before extracting HTML — remove non-content
-    // elements and noisy attributes to produce cleaner Readability output
-    await page.evaluate(() => {
-      const removeSelectors = [
-        'script',
-        'style',
-        'noscript',
-        'svg',
-        'link[rel="stylesheet"]',
-        'nav',
-        'header',
-        'footer',
-        'iframe',
-        'video',
-        'audio',
-        'picture',
-        '[role="navigation"]',
-        '[role="banner"]',
-        '[role="contentinfo"]',
-        '[aria-hidden="true"]',
-      ];
-      for (const sel of removeSelectors) {
-        document.querySelectorAll(sel).forEach((el) => el.remove());
-      }
-
-      const noisyAttrs =
-        /^(js|data-|aria-|class|style|id|onclick|onload|srcset|loading|tabindex|role|ve-|jslog|jsname|jsdata|jsaction|jscontroller|jsrenderer|jsmodel|jsshadow)/i;
-      document.querySelectorAll('*').forEach((el) => {
-        for (const attr of [...el.attributes]) {
-          if (noisyAttrs.test(attr.name)) {
-            el.removeAttribute(attr.name);
-          }
-        }
-      });
-
-      // Resolve relative URLs to absolute so links and images are usable outside the page
-      document.querySelectorAll('a[href]').forEach((a) => {
-        (a as HTMLAnchorElement).setAttribute(
-          'href',
-          (a as HTMLAnchorElement).href,
-        );
-      });
-      document.querySelectorAll('img[src]').forEach((img) => {
-        (img as HTMLImageElement).setAttribute(
-          'src',
-          (img as HTMLImageElement).src,
-        );
-      });
-      document
-        .querySelectorAll('video[src], audio[src], source[src]')
-        .forEach((el) => {
-          const src = el.getAttribute('src');
-          if (src) {
-            try {
-              el.setAttribute('src', new URL(src, document.baseURI).href);
-            } catch {}
-          }
-        });
+    const extracted = extractPageMarkdown(await page.content(), url, {
+      aggressive: performAggressiveValidation,
     });
-
-    const html = await page.content();
-
-    const dom = new JSDOM(html, { url });
-    const reader = new Readability(dom.window.document);
-    const article = reader.parse();
-    if (
-      performAggressiveValidation &&
-      (!article ||
-        !article.title ||
-        !article.textContent ||
-        article.textContent.length < 200 ||
-        article.title.length < 5)
-    ) {
+    if (!extracted) {
       throw new Error(
         'Readability parsing failed or returned insufficient content for Playwright-loaded page on url: ' +
           url,
       );
     }
-
-    // Convert Readability's article HTML to clean markdown with inline links.
-    // When Readability returns too little content (common on homepages/SPAs),
-    // fall back to converting the sanitized <body> directly to preserve links.
-    const articleTextLength = article?.textContent?.length || 0;
-    let markdown: string;
-
-    if (articleTextLength < 2000) {
-      console.log(
-        `Readability returned insufficient content (${articleTextLength} chars), falling back to direct body conversion for URL: ${url}`,
-      );
-      const bodyHtml = html.match(/<body[^>]*>([\s\S]*)<\/body>/i)?.[1] || html;
-      markdown = htmlToMarkdown(bodyHtml);
-    } else {
-      markdown = htmlToMarkdown(article?.content || '');
-    }
-
-    // Write to cache
-    await writeCachedRecord(url, {
-      pageContent: markdown,
-      title: article?.title || (await page.title()) || '',
-    });
-
-    const returnDoc = new Document({
-      pageContent:
-        markdown.length > truncateToLength
-          ? markdown.slice(0, truncateToLength)
-          : markdown,
-      metadata: {
-        title: article?.title || (await page.title()) || '',
-        url: url,
-      },
-    });
-
-    console.log(
-      `Got content with Playwright, URL: ${url}, Text Length: ${returnDoc.pageContent.length}, Truncated: ${markdown.length > truncateToLength}`,
-    );
-
-    return returnDoc;
+    return await cacheAndTruncate(url, extracted, truncateToLength);
   } catch (error) {
     console.error(`Error fetching/parsing URL ${url}:`, error);
 
@@ -870,86 +727,16 @@ export const getWebContent = async (
       const rawHtml = await res.text();
 
       if (rawHtml) {
-        // Apply Readability to extract meaningful content from the fetched HTML
-        const dom = new JSDOM(rawHtml, { url });
-
-        // Resolve relative URLs to absolute in the fetched DOM
-        dom.window.document
-          .querySelectorAll('a[href]')
-          .forEach((a: Element) => {
-            const href = a.getAttribute('href');
-            if (href) {
-              try {
-                a.setAttribute('href', new URL(href, url).href);
-              } catch {}
-            }
-          });
-        dom.window.document
-          .querySelectorAll('img[src], video[src], audio[src], source[src]')
-          .forEach((el: Element) => {
-            const src = el.getAttribute('src');
-            if (src) {
-              try {
-                el.setAttribute('src', new URL(src, url).href);
-              } catch {}
-            }
-          });
-
-        const reader = new Readability(dom.window.document);
-        const article = reader.parse();
-        if (
-          performAggressiveValidation &&
-          (!article ||
-            !article.title ||
-            !article.textContent ||
-            article.textContent.length < 200 ||
-            article.title.length < 5)
-        ) {
+        const extracted = extractPageMarkdown(rawHtml, url, {
+          aggressive: performAggressiveValidation,
+        });
+        if (!extracted) {
           console.log(
             `Direct-fetch fallback also failed Readability validation for URL: ${url}`,
           );
           return null;
         }
-
-        // Convert Readability's article HTML to clean markdown with inline links.
-        // When Readability returns too little content (common on homepages/SPAs),
-        // fall back to converting the raw HTML body directly to preserve links.
-        const fallbackArticleTextLength = article?.textContent?.length || 0;
-        let markdown: string;
-
-        if (fallbackArticleTextLength < 2000) {
-          console.log(
-            `Readability returned insufficient content (${fallbackArticleTextLength} chars) in fallback path, falling back to direct body conversion for URL: ${url}`,
-          );
-          const bodyHtml =
-            rawHtml.match(/<body[^>]*>([\s\S]*)<\/body>/i)?.[1] || rawHtml;
-          markdown = htmlToMarkdown(bodyHtml);
-        } else {
-          markdown = htmlToMarkdown(article?.content || '');
-        }
-
-        // Write to cache
-        await writeCachedRecord(url, {
-          pageContent: markdown,
-          title: article?.title || '',
-        });
-
-        const returnDoc = new Document({
-          pageContent:
-            markdown.length > truncateToLength
-              ? markdown.slice(0, truncateToLength)
-              : markdown,
-          metadata: {
-            title: article?.title || '',
-            url: url,
-          },
-        });
-
-        console.log(
-          `Got content with direct fetch fallback + Readability, URL: ${url}, Text Length: ${returnDoc.pageContent.length} Truncated: ${markdown.length > truncateToLength}`,
-        );
-
-        return returnDoc;
+        return await cacheAndTruncate(url, extracted, truncateToLength);
       }
     } catch (fallbackError) {
       console.error(

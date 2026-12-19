@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>YAAWC options</title>
+    <link rel="stylesheet" href="extension.css" />
+    <script type="module" src="options.js"></script>
+  </head>
+  <body class="options">
+    <h1>YAAWC</h1>
+    <section>
+      <label for="base-url">YAAWC address</label>
+      <input id="base-url" type="url" placeholder="http://192.168.1.10:3000" />
+      <div class="row">
+        <button id="save" type="button" class="primary">Save</button>
+        <button id="test" type="button">Test connection</button>
+        <span id="status" class="muted" role="status"></span>
+      </div>
+    </section>
+    <section>
+      <label>Site access</label>
+      <p class="muted">
+        Reading a page the agent asks for, and the sidebar's Attach this page,
+        need access to websites. Context-menu actions work without it.
+      </p>
+      <div class="row">
+        <button id="grant" type="button">Grant access to websites</button>
+        <span id="grant-status" class="muted"></span>
+      </div>
+    </section>
+    <section>
+      <label class="check">
+        <input id="ask" type="checkbox" /> Ask before the agent reads a page
+      </label>
+      <p class="muted">
+        Private windows always ask, start private chats, and never remember
+        "Always on this site". Allow the extension in private windows from
+        Firefox's add-on settings to use it there.
+      </p>
+      <div class="row">
+        <button id="clear-grants" type="button">
+          Forget "Always on this site" choices
+        </button>
+      </div>
+    </section>
+    <section>
+      <label for="denylist"
+        >Never read or name these sites (one host per line)</label
+      >
+      <textarea id="denylist" rows="10"></textarea>
+    </section>
+  </body>
+</html>

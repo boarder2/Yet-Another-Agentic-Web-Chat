@@ -807,6 +807,7 @@ const ChatWindow = ({
           v: 1,
           type: 'requestPageRead',
           approvalId: effect.approvalId,
+          reason: effect.reason,
         });
         break;
       case 'setChatTitle':
@@ -1128,7 +1129,7 @@ const ChatWindow = ({
                       scheduleChangeApprovals: PendingScheduleChangeApproval[];
                       monitorChangeApprovals: PendingMonitorChangeApproval[];
                       mcpApprovals: PendingMcpApproval[];
-                      pageReadIds: string[];
+                      pageReads: Array<{ approvalId: string; reason: string }>;
                     }
                   >();
                   const bucket = (msgId: string) => {
@@ -1140,7 +1141,7 @@ const ChatWindow = ({
                       scheduleChangeApprovals: [],
                       monitorChangeApprovals: [],
                       mcpApprovals: [],
-                      pageReadIds: [],
+                      pageReads: [],
                     };
                     seeds.set(msgId, b);
                     return b;
@@ -1243,7 +1244,10 @@ const ChatWindow = ({
                         status: 'pending',
                       });
                     } else if (approval.toolKind === 'page_read') {
-                      bucket(key).pageReadIds.push(approval.approvalId);
+                      bucket(key).pageReads.push({
+                        approvalId: approval.approvalId,
+                        reason: String(p.reason ?? ''),
+                      });
                     } else if (approval.toolKind === 'mcp_tool') {
                       bucket(key).mcpApprovals.push({
                         approvalId: approval.approvalId,
@@ -1287,9 +1291,7 @@ const ChatWindow = ({
                       ...(b.mcpApprovals.length
                         ? { mcpApprovals: b.mcpApprovals }
                         : {}),
-                      ...(b.pageReadIds.length
-                        ? { pageReadIds: b.pageReadIds }
-                        : {}),
+                      ...(b.pageReads.length ? { pageReads: b.pageReads } : {}),
                     });
                   }
                 },

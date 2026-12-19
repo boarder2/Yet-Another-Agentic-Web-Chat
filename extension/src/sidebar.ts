@@ -1,0 +1,429 @@
+// The sidebar shell: one embed iframe per tab with a chat, the consent bar,
+// and the only place page-read consent is decided. The embed never names a
+// tab: a read always captures the tab its iframe is bound to.
+import type {
+  EmbedToShell,
+  PageReadResult,
+  ShellToEmbed,
+} from '../../src/lib/browserExtension/protocol.ts';
+import { connectEmbed, type EmbedConnection } from './bridge.ts';
+import { captureTab } from './capture.ts';
+import {
+  decideExplicitCapture,
+  decidePageRead,
+  isReadable,
+  originOf,
+} from './policy.ts';
+import type { QueuedAction } from './queue.ts';
+import {
+  ALL_SITES,
+  loadSettings,
+  saveSettings,
+  type Settings,
+} from './settings.ts';
+import {
+  embedPath,
+  keepsFrame,
+  removeTab,
+  setChat,
+  setLive,
+  tabChat,
+  type TabChats,
+} from './tabChats.ts';
+
+interface Frame {
+  tabId: number;
+  iframe: HTMLIFrameElement;
+  connection: EmbedConnection;
+  /** Page-read approvals already handled (the embed re-requests on reconnect). */
+  handled: Set<string>;
+  /** URL of the last capture attached from this tab, for the "page changed" hint. */
+  attachedUrl?: string;
+}
+
+interface ConsentRequest {
+  tabId: number;
+  approvalId: string;
+  reason: string;
+  url: string;
+  title: string;
+}
+
+const el = <T extends HTMLElement = HTMLElement>(id: string) =>
+  document.getElementById(id) as T;
+
+let settings: Settings;
+let windowId: number;
+let isPrivate = false;
+let activeTabId: number | null = null;
+let chats: TabChats = {};
+const frames = new Map<number, Frame>();
+const consents: ConsentRequest[] = [];
+const chatsKey = () => `chats:${windowId}`;
+
+function toast(message: string) {
+  const node = el('toast');
+  node.textContent = message;
+  node.hidden = false;
+  setTimeout(() => (node.hidden = true), 6000);
+}
+
+function showPlaceholder(text: string | null) {
+  el('placeholder').hidden = text === null;
+  el('placeholder-text').textContent = text ?? '';
+}
+
+async function updateChats(next: TabChats) {
+  chats = next;
+  await browser.storage.session.set({ [chatsKey()]: chats });
+}
+
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+};
+
+// ── frames ──────────────────────────────────────────────────────────────────
+
+function createFrame(tabId: number): Frame {
+  const iframe = document.createElement('iframe');
+  iframe.src = settings.baseUrl + embedPath(chats, tabId);
+  iframe.hidden = tabId !== activeTabId;
+  el('frames').append(iframe);
+  const frame: Frame = {
+    tabId,
+    iframe,
+    handled: new Set(),
+    connection: connectEmbed(iframe, {
+      origin: new URL(settings.baseUrl).origin,
+      private: isPrivate,
+      onMessage: (message) => {
+        void onEmbedMessage(frame, message);
+      },
+      onTimeout: () => {
+        if (frames.get(tabId) === frame && tabId === activeTabId) {
+          showPlaceholder(
+            `Can't reach YAAWC at ${settings.baseUrl}, or it refused to load in the sidebar.`,
+          );
+        }
+      },
+    }),
+  };
+  frames.set(tabId, frame);
+  void sendTabContext(frame);
+  return frame;
+}
+
+function removeFrame(tabId: number) {
+  const frame = frames.get(tabId);
+  if (!frame) return;
+  frame.connection.close();
+  frame.iframe.remove();
+  frames.delete(tabId);
+}
+
+/** Drop a hidden tab's embed unless its run is live or it awaits consent. */
+function pruneFrame(tabId: number) {
+  const awaitingConsent = consents.some((c) => c.tabId === tabId);
+  if (!awaitingConsent && !keepsFrame(chats, tabId, tabId === activeTabId)) {
+    removeFrame(tabId);
+  }
+}
+
+async function sendTabContext(frame: Frame) {
+  const tab = await browser.tabs.get(frame.tabId).catch(() => null);
+  if (!tab) return;
+  const url = tab.url ?? '';
+  const readable = isReadable(url, settings);
+  // An unreadable tab is not named to YAAWC at all.
+  frame.connection.send({
+    v: 1,
+    type: 'tabContext',
+    url: readable ? url : '',
+    title: readable ? (tab.title ?? '') : '',
+    readable,
+  });
+}
+
+function activate(tabId: number) {
+  activeTabId = tabId;
+  showPlaceholder(null);
+  if (!frames.has(tabId)) createFrame(tabId);
+  for (const frame of frames.values()) {
+    frame.iframe.hidden = frame.tabId !== tabId;
+  }
+  for (const id of [...frames.keys()]) pruneFrame(id);
+  void renderHint();
+}
+
+function sendTo(tabId: number, message: ShellToEmbed): Frame {
+  const frame = frames.get(tabId) ?? createFrame(tabId);
+  frame.connection.send(message);
+  return frame;
+}
+
+// ── embed messages ──────────────────────────────────────────────────────────
+
+async function onEmbedMessage(frame: Frame, message: EmbedToShell) {
+  const { tabId } = frame;
+  switch (message.type) {
+    case 'ready':
+      if (tabId === activeTabId) showPlaceholder(null);
+      if (message.chatId)
+        await updateChats(setChat(chats, tabId, message.chatId));
+      return;
+    case 'chatChanged':
+      await updateChats(setChat(chats, tabId, message.chatId));
+      return;
+    case 'runState':
+      await updateChats(setLive(chats, tabId, message.live));
+      if (!message.live) pruneFrame(tabId);
+      return;
+    case 'requestPageRead':
+      await handleReadRequest(frame, message.approvalId, message.reason);
+      return;
+  }
+}
+
+function answer(frame: Frame, approvalId: string, result: PageReadResult) {
+  frame.connection.send({ v: 1, type: 'pageRead', approvalId, result });
+}
+
+async function readAndAnswer(frame: Frame, approvalId: string) {
+  try {
+    answer(frame, approvalId, {
+      capture: await captureTab(frame.tabId, 'page'),
+    });
+  } catch (err) {
+    answer(frame, approvalId, {
+      denied:
+        err instanceof Error ? err.message : 'The page could not be read.',
+    });
+  }
+}
+
+const hasSiteAccess = () => browser.permissions.contains(ALL_SITES);
+
+async function handleReadRequest(
+  frame: Frame,
+  approvalId: string,
+  reason: string,
+) {
+  if (frame.handled.has(approvalId)) return;
+  frame.handled.add(approvalId);
+
+  const tab = await browser.tabs.get(frame.tabId).catch(() => null);
+  if (!tab) return answer(frame, approvalId, { denied: 'The tab was closed.' });
+  const url = tab.url ?? '';
+  const decision = decidePageRead(url, {
+    private: isPrivate,
+    settings,
+    siteGrants: settings.siteGrants,
+  });
+  if (decision.action === 'deny') {
+    return answer(frame, approvalId, { denied: decision.reason });
+  }
+  if (decision.action === 'allow' && (await hasSiteAccess())) {
+    return readAndAnswer(frame, approvalId);
+  }
+  consents.push({
+    tabId: frame.tabId,
+    approvalId,
+    reason,
+    url,
+    title: tab.title ?? url,
+  });
+  await renderConsent();
+}
+
+// ── consent bar ─────────────────────────────────────────────────────────────
+
+async function renderConsent() {
+  const request = consents[0];
+  el('consent').hidden = !request;
+  if (!request) return;
+  const access = await hasSiteAccess();
+  const where =
+    request.tabId === activeTabId ? 'this page' : 'a page in another tab';
+  el('consent-text').textContent =
+    `YAAWC wants to read ${where}: “${request.title}” (${hostOf(request.url)}).`;
+  el('consent-reason').textContent = request.reason
+    ? `Reason given: ${request.reason}`
+    : '';
+  el('consent-access').hidden = access;
+  el('grant').hidden = access;
+  el<HTMLButtonElement>('allow-once').disabled = !access;
+  el<HTMLButtonElement>('allow-always').disabled = !access;
+  el('allow-always').hidden = isPrivate;
+}
+
+async function settleConsent(
+  decide: (frame: Frame, c: ConsentRequest) => Promise<void> | void,
+) {
+  const request = consents.shift();
+  if (!request) return;
+  const frame = frames.get(request.tabId);
+  if (frame) await decide(frame, request);
+  await renderConsent();
+  pruneFrame(request.tabId);
+}
+
+el('grant').addEventListener('click', () => {
+  // Called directly in the click so Firefox treats it as a user action.
+  void browser.permissions.request(ALL_SITES).then(renderConsent);
+});
+el('allow-once').addEventListener('click', () =>
+  settleConsent((frame, c) => readAndAnswer(frame, c.approvalId)),
+);
+el('allow-always').addEventListener('click', () =>
+  settleConsent(async (frame, c) => {
+    if (!isPrivate) {
+      const siteGrants = [
+        ...new Set([...settings.siteGrants, originOf(c.url)]),
+      ];
+      settings = { ...settings, siteGrants };
+      await saveSettings({ siteGrants });
+    }
+    await readAndAnswer(frame, c.approvalId);
+  }),
+);
+el('deny').addEventListener('click', () =>
+  settleConsent((frame, c) =>
+    answer(frame, c.approvalId, { denied: 'The user declined.' }),
+  ),
+);
+
+// ── toolbar ─────────────────────────────────────────────────────────────────
+
+async function renderHint() {
+  const frame = activeTabId === null ? undefined : frames.get(activeTabId);
+  const tab = frame
+    ? await browser.tabs.get(frame.tabId).catch(() => null)
+    : null;
+  el('hint').hidden = !frame?.attachedUrl || frame.attachedUrl === tab?.url;
+}
+
+async function attachActivePage() {
+  // Requested first, inside the click, so the prompt counts as a user action.
+  const granted = await browser.permissions.request(ALL_SITES);
+  const tabId = activeTabId;
+  if (tabId === null) return;
+  if (!granted) return toast('Attaching a page needs access to websites.');
+  const tab = await browser.tabs.get(tabId);
+  const decision = decideExplicitCapture(tab.url ?? '');
+  if (decision.action === 'deny') return toast(decision.reason);
+  try {
+    const capture = await captureTab(tabId, 'page');
+    sendTo(tabId, {
+      v: 1,
+      type: 'start',
+      capture,
+      autoSend: false,
+    }).attachedUrl = capture.url;
+    await renderHint();
+  } catch (err) {
+    toast(err instanceof Error ? err.message : 'This page cannot be captured.');
+  }
+}
+
+el('attach').addEventListener('click', () => void attachActivePage());
+el('reattach').addEventListener('click', () => void attachActivePage());
+
+el('new-chat').addEventListener('click', async () => {
+  if (activeTabId === null) return;
+  const tabId = activeTabId;
+  await updateChats(setChat(setLive(chats, tabId, false), tabId, null));
+  removeFrame(tabId);
+  activate(tabId);
+});
+
+el('open').addEventListener('click', () => {
+  const chatId =
+    activeTabId === null ? null : tabChat(chats, activeTabId).chatId;
+  if (!chatId) return toast('This tab has no chat yet.');
+  void browser.tabs.create({ url: `${settings.baseUrl}/c/${chatId}` });
+});
+
+const openOptions = () => void browser.runtime.openOptionsPage();
+el('options').addEventListener('click', openOptions);
+el('placeholder-options').addEventListener('click', openOptions);
+
+// ── browser events ──────────────────────────────────────────────────────────
+
+async function pullQueued() {
+  const actions = (await browser.runtime.sendMessage({
+    kind: 'takeQueued',
+    windowId,
+  })) as QueuedAction[] | undefined;
+  for (const action of actions ?? []) {
+    if ('error' in action) {
+      toast(action.error);
+      continue;
+    }
+    const frame = sendTo(action.tabId, action.start);
+    if (action.start.capture) frame.attachedUrl = action.start.capture.url;
+  }
+  await renderHint();
+}
+
+browser.runtime.onMessage.addListener((message) => {
+  if ((message as { kind?: string }).kind === 'queued') void pullQueued();
+});
+
+browser.tabs.onActivated.addListener(({ tabId, windowId: w }) => {
+  if (w === windowId && settings.baseUrl) activate(tabId);
+});
+
+browser.tabs.onUpdated.addListener((tabId, change) => {
+  if (!change.url && !change.title) return;
+  const frame = frames.get(tabId);
+  if (frame) void sendTabContext(frame);
+  if (tabId === activeTabId) void renderHint();
+});
+
+browser.tabs.onRemoved.addListener((tabId) => {
+  const pending = consents.filter((c) => c.tabId === tabId);
+  const frame = frames.get(tabId);
+  for (const c of pending) {
+    consents.splice(consents.indexOf(c), 1);
+    if (frame) answer(frame, c.approvalId, { denied: 'The tab was closed.' });
+  }
+  void renderConsent();
+  void updateChats(removeTab(chats, tabId));
+  // Give the embed a moment to resume the run with the refusal.
+  if (pending.length > 0) setTimeout(() => removeFrame(tabId), 5000);
+  else removeFrame(tabId);
+});
+
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local') return;
+  if (changes.baseUrl) {
+    location.reload();
+    return;
+  }
+  void loadSettings().then((next) => {
+    settings = next;
+    for (const frame of frames.values()) void sendTabContext(frame);
+  });
+});
+
+async function init() {
+  settings = await loadSettings();
+  const win = await browser.windows.getCurrent();
+  windowId = win.id!;
+  isPrivate = win.incognito;
+  const stored = await browser.storage.session.get(chatsKey());
+  chats = (stored[chatsKey()] as TabChats | undefined) ?? {};
+  if (!settings.baseUrl) {
+    showPlaceholder('Set your YAAWC address in the options to start.');
+    return;
+  }
+  const [tab] = await browser.tabs.query({ active: true, windowId });
+  if (tab?.id !== undefined) activate(tab.id);
+  await pullQueued();
+}
+
+void init();

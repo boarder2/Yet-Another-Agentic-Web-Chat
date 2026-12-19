@@ -155,6 +155,7 @@ test.describe('browser extension embed', () => {
     await frame.locator('button[type="submit"]').click();
 
     const requested = await waitForMessage(page, 'requestPageRead');
+    expect(requested.reason).toBe('To answer about the page.');
     await expect(
       frame.getByText('Waiting for permission in the browser sidebar'),
     ).toBeVisible();

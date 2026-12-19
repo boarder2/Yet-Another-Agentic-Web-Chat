@@ -138,7 +138,7 @@ export type LocalAction =
       scheduleChangeApprovals?: PendingScheduleChangeApproval[];
       monitorChangeApprovals?: PendingMonitorChangeApproval[];
       mcpApprovals?: PendingMcpApproval[];
-      pageReadIds?: string[];
+      pageReads?: Array<{ approvalId: string; reason: string }>;
     }
   | { type: 'set_messages'; updater: (messages: Message[]) => Message[] };
 
@@ -416,8 +416,13 @@ function reduceStreamAction(
           ...state.pendingMcpApprovals,
           [action.messageId]: action.mcpApprovals,
         };
-      for (const approvalId of action.pageReadIds ?? []) {
-        next.pageReads = requestPageRead(next.pageReads, approvalId, effects);
+      for (const { approvalId, reason } of action.pageReads ?? []) {
+        next.pageReads = requestPageRead(
+          next.pageReads,
+          approvalId,
+          reason,
+          effects,
+        );
       }
       return { state: next, effects };
     }
@@ -1026,6 +1031,7 @@ function reduceStreamAction(
 
     case 'page_read_pending': {
       const approvalId = action.data.approvalId;
+      const reason = String(action.data.reason ?? '');
       if (state.pageReads[approvalId]) return { state, effects };
       effects.push({ kind: 'bumpScroll' });
       // A replayed pending read may already be answered; the still-pending
@@ -1038,7 +1044,7 @@ function reduceStreamAction(
                 ...state.pageReads,
                 [approvalId]: { status: 'pending', requested: false },
               }
-            : requestPageRead(state.pageReads, approvalId, effects),
+            : requestPageRead(state.pageReads, approvalId, reason, effects),
         },
         effects,
       };
@@ -1085,13 +1091,14 @@ function reduceStreamAction(
 function requestPageRead(
   pageReads: Record<string, PageReadState>,
   approvalId: string,
+  reason: string,
   effects: StreamEffect[],
 ): Record<string, PageReadState> {
   const current = pageReads[approvalId];
   if (current && (current.requested || current.status !== 'pending')) {
     return pageReads;
   }
-  effects.push({ kind: 'requestPageRead', approvalId });
+  effects.push({ kind: 'requestPageRead', approvalId, reason });
   return { ...pageReads, [approvalId]: { status: 'pending', requested: true } };
 }
 

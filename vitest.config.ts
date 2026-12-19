@@ -13,7 +13,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'extension/src/**/*.test.ts'],
     environment: 'node',
     // Pinned so encryption-touching modules never depend on the developer's
     // config.toml — CI has none, and an ambient passphrase would make results

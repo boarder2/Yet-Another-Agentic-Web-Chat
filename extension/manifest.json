@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "YAAWC",
+  "version": "0.1.0",
+  "description": "Chat with your self-hosted YAAWC about the page you're on.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "browser-extension@yaawc",
+      "strict_min_version": "128.0"
+    }
+  },
+  "permissions": ["activeTab", "menus", "scripting", "storage", "tabs"],
+  "optional_host_permissions": ["<all_urls>"],
+  "background": {
+    "scripts": ["extension/src/background.js"],
+    "type": "module"
+  },
+  "sidebar_action": {
+    "default_title": "YAAWC",
+    "default_panel": "extension/src/sidebar.html",
+    "open_at_install": false
+  },
+  "options_ui": {
+    "page": "extension/src/options.html",
+    "open_in_tab": true
+  },
+  "commands": {
+    "_execute_sidebar_action": {
+      "suggested_key": { "default": "Ctrl+Shift+Y" },
+      "description": "Open the YAAWC sidebar"
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}

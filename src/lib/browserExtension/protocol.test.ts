@@ -130,11 +130,17 @@ describe('parseEmbedMessage', () => {
       chatId: 'c1',
     });
     expect(
-      parseEmbedMessage({ v: 1, type: 'requestPageRead', approvalId: 'ap1' }),
+      parseEmbedMessage({
+        v: 1,
+        type: 'requestPageRead',
+        approvalId: 'ap1',
+        reason: 'r',
+      }),
     ).toEqual({
       v: 1,
       type: 'requestPageRead',
       approvalId: 'ap1',
+      reason: 'r',
     });
     expect(parseEmbedMessage({ v: 1, type: 'runState', live: true })).toEqual({
       v: 1,
@@ -148,6 +154,7 @@ describe('parseEmbedMessage', () => {
       { v: 1, type: 'ready' },
       { v: 1, type: 'chatChanged', chatId: '' },
       { v: 1, type: 'runState', live: 1 },
+      { v: 1, type: 'requestPageRead', approvalId: 'ap1' },
       { v: 1, type: 'hello', private: false },
     ]) {
       expect(parseEmbedMessage(data)).toBeNull();

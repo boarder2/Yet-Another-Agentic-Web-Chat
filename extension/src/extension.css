@@ -1,0 +1,153 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f7f7f8;
+  --surface: #ffffff;
+  --border: #d9d9de;
+  --fg: #1c1c1f;
+  --muted: #6b6b74;
+  --accent: #2563eb;
+  --accent-fg: #ffffff;
+  --danger: #c62828;
+  font:
+    13px/1.4 system-ui,
+    sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1c1c;
+    --surface: #262628;
+    --border: #3a3a3e;
+    --fg: #ececf0;
+    --muted: #9a9aa3;
+  }
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+button {
+  font: inherit;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+button:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+}
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.muted {
+  color: var(--muted);
+}
+
+/* Sidebar shell */
+body.sidebar {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.toolbar #options {
+  margin-left: auto;
+}
+.bar {
+  margin: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.bar p {
+  margin: 0;
+  width: 100%;
+}
+.bar .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.consent {
+  border-color: var(--accent);
+}
+.toast {
+  border-color: var(--danger);
+}
+#frames {
+  flex: 1;
+  position: relative;
+}
+#frames iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.placeholder {
+  position: absolute;
+  inset: 40% 16px auto;
+  text-align: center;
+}
+[hidden] {
+  display: none !important;
+}
+
+/* Options page */
+body.options {
+  max-width: 640px;
+  margin: 24px auto;
+  padding: 0 16px;
+}
+.options section {
+  margin-bottom: 24px;
+}
+.options label {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.options input[type='url'],
+.options textarea {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+.options .row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 6px;
+}
+.options .check {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: normal;
+}

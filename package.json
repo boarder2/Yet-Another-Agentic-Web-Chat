@@ -21,7 +21,8 @@
     "test:e2e:report": "playwright show-report",
     "db:push": "drizzle-kit migrate && drizzle-kit push",
     "db:generate": "drizzle-kit generate",
-    "prepare": "husky"
+    "prepare": "husky",
+    "ext:build": "rm -rf extension/dist && tsc -p extension/tsconfig.json && cp extension/manifest.json extension/dist/ && cp extension/src/*.html extension/src/*.css extension/dist/extension/src/"
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx,mjs,cjs}": [

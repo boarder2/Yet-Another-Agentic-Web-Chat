@@ -19,4 +19,4 @@ export type StreamEffect =
   | { kind: 'restoreDraft'; text: string }
   | { kind: 'attachRun'; userMessageId: string }
   /** The agent wants the bound browser tab; only the embed can answer. */
-  | { kind: 'requestPageRead'; approvalId: string };
+  | { kind: 'requestPageRead'; approvalId: string; reason: string };

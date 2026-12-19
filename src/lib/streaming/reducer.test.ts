@@ -538,8 +538,8 @@ describe('page reads', () => {
       }),
     ]);
     expect(requests(effects)).toEqual([
-      { kind: 'requestPageRead', approvalId: 'p1' },
-      { kind: 'requestPageRead', approvalId: 'p2' },
+      { kind: 'requestPageRead', approvalId: 'p1', reason: 'r' },
+      { kind: 'requestPageRead', approvalId: 'p2', reason: 'r' },
     ]);
     expect(state.pageReads).toEqual({
       p1: { status: 'read', requested: true },
@@ -552,11 +552,19 @@ describe('page reads', () => {
     expect(requests(replayed.effects)).toEqual([]);
 
     const seeded = run(replayed.state, [
-      { type: 'seed_approvals', messageId: AI, pageReadIds: ['p1'] },
-      { type: 'seed_approvals', messageId: AI, pageReadIds: ['p1'] },
+      {
+        type: 'seed_approvals',
+        messageId: AI,
+        pageReads: [{ approvalId: 'p1', reason: 'r' }],
+      },
+      {
+        type: 'seed_approvals',
+        messageId: AI,
+        pageReads: [{ approvalId: 'p1', reason: 'r' }],
+      },
     ]);
     expect(requests(seeded.effects)).toEqual([
-      { kind: 'requestPageRead', approvalId: 'p1' },
+      { kind: 'requestPageRead', approvalId: 'p1', reason: 'r' },
     ]);
   });
 
@@ -567,10 +575,17 @@ describe('page reads', () => {
         type: 'page_read_answered',
         data: { approvalId: 'p1', response: { denied: 'no' } },
       }),
-      { type: 'seed_approvals', messageId: AI, pageReadIds: ['p1', 'p2'] },
+      {
+        type: 'seed_approvals',
+        messageId: AI,
+        pageReads: [
+          { approvalId: 'p1', reason: 'r' },
+          { approvalId: 'p2', reason: 'r' },
+        ],
+      },
     ]);
     expect(requests(effects)).toEqual([
-      { kind: 'requestPageRead', approvalId: 'p2' },
+      { kind: 'requestPageRead', approvalId: 'p2', reason: 'r' },
     ]);
   });
 

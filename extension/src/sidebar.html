@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>YAAWC</title>
+    <link rel="stylesheet" href="extension.css" />
+    <script type="module" src="sidebar.js"></script>
+  </head>
+  <body class="sidebar">
+    <header class="toolbar">
+      <button id="attach" type="button">Attach this page</button>
+      <button id="new-chat" type="button">New chat</button>
+      <button id="open" type="button">Open in YAAWC</button>
+      <button id="options" type="button" title="Options" aria-label="Options">
+        ⚙
+      </button>
+    </header>
+    <div id="hint" class="bar" hidden>
+      <span>This page changed since you attached it.</span>
+      <button id="reattach" type="button">Attach again</button>
+    </div>
+    <section id="consent" class="bar consent" hidden aria-live="polite">
+      <p id="consent-text"></p>
+      <p id="consent-reason" class="muted"></p>
+      <p id="consent-access" class="muted" hidden>
+        YAAWC needs access to websites to read pages.
+      </p>
+      <div class="actions">
+        <button id="grant" type="button" hidden>Grant access</button>
+        <button id="allow-once" type="button" class="primary">
+          Allow once
+        </button>
+        <button id="allow-always" type="button">Always on this site</button>
+        <button id="deny" type="button">Deny</button>
+      </div>
+    </section>
+    <div id="toast" class="bar toast" role="status" hidden></div>
+    <main id="frames"></main>
+    <div id="placeholder" class="placeholder" hidden>
+      <p id="placeholder-text"></p>
+      <button id="placeholder-options" type="button">Check options</button>
+    </div>
+  </body>
+</html>

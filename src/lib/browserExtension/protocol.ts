@@ -28,7 +28,7 @@ export type ShellToEmbed =
 export type EmbedToShell =
   | { v: 1; type: 'ready'; chatId: string | null }
   | { v: 1; type: 'chatChanged'; chatId: string }
-  | { v: 1; type: 'requestPageRead'; approvalId: string }
+  | { v: 1; type: 'requestPageRead'; approvalId: string; reason: string }
   | { v: 1; type: 'runState'; live: boolean };
 
 type Rec = Record<string, unknown>;
@@ -130,8 +130,13 @@ export function parseEmbedMessage(data: unknown): EmbedToShell | null {
         ? { v: 1, type: 'chatChanged', chatId: m.chatId }
         : null;
     case 'requestPageRead':
-      return isId(m.approvalId)
-        ? { v: 1, type: 'requestPageRead', approvalId: m.approvalId }
+      return isId(m.approvalId) && isStr(m.reason)
+        ? {
+            v: 1,
+            type: 'requestPageRead',
+            approvalId: m.approvalId,
+            reason: m.reason,
+          }
         : null;
     case 'runState':
       return isBool(m.live) ? { v: 1, type: 'runState', live: m.live } : null;

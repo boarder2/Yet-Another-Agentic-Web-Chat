@@ -485,7 +485,7 @@ class FakeChatModel extends BaseChatModel {
         : this.modelName.includes('broad')
           ? { query: '', maxResults: 5 }
           : this.modelName.includes('no-match')
-            ? { query: 'zzzxylophone qwerty-unlisted' }
+            ? { query: 'zzzxylophone qwertyuiop' }
             : { query: hostileInput ? userText : 'focus modes' };
       yield capabilityDocsToolChunk(
         args,

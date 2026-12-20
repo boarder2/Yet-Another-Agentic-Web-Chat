@@ -241,7 +241,7 @@ test.describe('capability grounding on top-level chat runs', () => {
   }) => {
     const noMatch = await postChat(request, {
       model: 'test-docs-no-match',
-      content: 'Does YAAWC support zzzxylophone qwerty-unlisted?',
+      content: 'Does YAAWC support zzzxylophone qwertyuiop?',
     });
     expect(joinResponseText(noMatch.events)).toBe(NO_MATCH_ANSWER);
     expectDocsToolCall(noMatch.events);

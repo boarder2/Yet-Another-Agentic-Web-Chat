@@ -203,6 +203,8 @@ interface MarkdownRendererProps {
     expanded: boolean,
   ) => void;
   sources?: Document[];
+  /** Dispatch writer-appended `yaawc:*` envelopes; only assistant message bodies have them. */
+  widgets?: boolean;
 }
 
 /**
@@ -228,19 +230,21 @@ const LegacyToolCall = (props: Record<string, unknown>) => {
 };
 
 /**
- * Dispatch a fenced code block to a widget component when its info string is
- * a known `yaawc:*` envelope, falling back to the plain code block renderer
- * for everything else (including malformed/unknown `yaawc:*` fences — a
- * visible, debuggable fallback rather than silently dropping content).
+ * Dispatch a fenced code block to a widget component when it is one of the
+ * `written` envelopes, falling back to the plain code block renderer for
+ * everything else (including malformed/unknown `yaawc:*` fences — a visible,
+ * debuggable fallback rather than silently dropping content).
  */
 const WidgetOrCodeBlock = ({
   className,
   children,
+  written,
 }: {
   className?: string;
   children: React.ReactNode;
+  written: ReadonlySet<string>;
 }) => {
-  const parsed = parseWidgetCodeBlock(className, children);
+  const parsed = parseWidgetCodeBlock(className, children, written);
   if (parsed) {
     if (parsed.kind === 'tool_call') return <ToolCall {...parsed.payload} />;
     if (parsed.kind === 'subagent')
@@ -376,6 +380,7 @@ const MarkdownRenderer = ({
   expandedThinkBoxes,
   onThinkBoxToggle,
   sources,
+  widgets = false,
 }: MarkdownRendererProps) => {
   // Check if a think box is expanded
   const isThinkBoxExpanded = (thinkBoxId: string) => {
@@ -388,6 +393,13 @@ const MarkdownRenderer = ({
       onThinkBoxToggle(messageId, thinkBoxId, expanded);
     }
   };
+
+  if (!content || content.length === 0) return null;
+
+  // Widget payloads are opaque model text on a single JSON line: preprocessing
+  // below must not rewrite inside them, so they ride through as placeholders and
+  // are restored on the way into markdown-to-jsx.
+  const { text: masked, fences } = maskWidgets(content);
 
   // Markdown formatting options — <think> is intentionally absent; handled pre-render
   const markdownOverrides: MarkdownToJSX.Options = {
@@ -414,6 +426,7 @@ const MarkdownRenderer = ({
       // to the plain code block renderer for everything else.
       code: {
         component: WidgetOrCodeBlock,
+        props: { written: new Set(widgets ? fences : []) },
       },
       strong: {
         component: StrongElement,
@@ -433,8 +446,6 @@ const MarkdownRenderer = ({
     },
   };
 
-  if (!content || content.length === 0) return null;
-
   const proseClassName = cn(
     'prose prose-theme dark:prose-invert prose-h1:mb-3 prose-h2:mb-2 prose-h2:mt-6 prose-h2:font-[800] prose-h3:mt-4 prose-h3:mb-1.5 prose-h3:font-[600] prose-p:leading-relaxed prose-pre:p-0 font-[400]',
     'prose-code:bg-transparent prose-code:p-0 prose-code:text-inherit prose-code:font-normal prose-code:before:content-none prose-code:after:content-none',
@@ -444,10 +455,6 @@ const MarkdownRenderer = ({
     className,
   );
 
-  // Widget payloads are opaque model text on a single JSON line: preprocessing
-  // below must not rewrite inside them, so they ride through as placeholders and
-  // are restored on the way into markdown-to-jsx.
-  const { text: masked, fences } = maskWidgets(content);
   const forMarkdown = (text: string) =>
     unmaskWidgets(ensureBlockElements(text), fences);
 
@@ -497,6 +504,7 @@ const MarkdownRenderer = ({
                 content={unmaskWidgets(segment.content, fences)}
                 showThinking={false}
                 sources={sources}
+                widgets={widgets}
               />
             </ThinkTagProcessor>
           );

@@ -21,12 +21,10 @@ import {
   appendChartWidget,
   appendPanelColumnChart,
   updateWidget,
-  neutralizeSpoofedFences,
   type SteerPayload,
   upsertNestedToolCall,
   patchNestedToolCall,
   startPanelColumn,
-  appendPanelColumnToken,
   setPanelColumnStatus,
   upsertArtifactWidget,
   type ToolCallPayload,
@@ -51,7 +49,8 @@ import {
 } from '@/lib/browserExtension/protocol';
 import { resolveChartPlacement } from '@/lib/chart/placement';
 import {
-  stripPanelColumnModelTags,
+  appendModelText,
+  appendPanelColumnText,
   stripStreamedChartTags,
 } from '@/lib/utils/contentStripping';
 
@@ -232,14 +231,9 @@ function applyWidgetTokens(content: string, p: PendingWidgetTokens): string {
   return p.kind === 'subagent'
     ? updateWidget<SubagentPayload>(content, 'subagent', p.id, (current) => ({
         ...current,
-        responseText: stripStreamedChartTags(
-          (current.responseText ?? '') + p.text,
-        ),
+        responseText: appendModelText(current.responseText ?? '', p.text),
       }))
-    : stripPanelColumnModelTags(
-        appendPanelColumnToken(content, Number(p.id), p.text),
-        Number(p.id),
-      );
+    : appendPanelColumnText(content, Number(p.id), p.text);
 }
 
 /** Commit all buffered nested widget tokens into the row content. */
@@ -552,11 +546,11 @@ function reduceStreamAction(
 
     case 'response': {
       if (state.inReplay) return { state, effects };
-      const token = neutralizeSpoofedFences(action.data ?? '');
-      const rawReceivedMessage = state.receivedMessage + token;
-      const receivedMessage = stripStreamedChartTags(rawReceivedMessage);
+      const token = action.data ?? '';
+      const receivedMessage = appendModelText(state.receivedMessage, token);
       const tokenCount = state.tokenCount + 1;
-      const contentWasSanitized = receivedMessage !== rawReceivedMessage;
+      const contentWasSanitized =
+        receivedMessage !== state.receivedMessage + token;
       // Buffer the row re-render: commit every N tokens, or immediately if the
       // row does not exist yet so the assistant bubble appears at once. A
       // sanitizing removal commits immediately so a split raw chart tag cannot
@@ -670,7 +664,7 @@ function reduceStreamAction(
         const buffered = bufferWidgetToken(
           state,
           { msgId, kind: 'subagent', id: executionId },
-          neutralizeSpoofedFences(nested.data || ''),
+          nested.data || '',
         );
         if (buffered.flushed) scroll();
         return { state: buffered.state, effects };
@@ -763,7 +757,7 @@ function reduceStreamAction(
       const buffered = bufferWidgetToken(
         state,
         { msgId, kind: 'panel', id: String(action.executorIdx) },
-        neutralizeSpoofedFences(action.token ?? ''),
+        action.token ?? '',
       );
       if (buffered.flushed) scroll();
       return { state: buffered.state, effects };

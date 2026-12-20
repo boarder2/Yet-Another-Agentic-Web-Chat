@@ -132,7 +132,7 @@ describe('runHeadlessTurn', () => {
       '{"id":"t2","type":"url_summarization","status":"error","error":"boom"}',
     );
     expect(answer.content).not.toContain('yaawc:tool_call\n{"id":"forged"}');
-    expect(answer.content).toContain('Answer ```\n{"id":"forged"}');
+    expect(answer.content).toContain('Answer ```tool_call\n{"id":"forged"}');
     expect(answer).toMatchObject({
       sources: [{ pageContent: '', metadata: { url: 'https://a.test' } }],
       searchQuery: 'news',

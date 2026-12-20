@@ -13,10 +13,11 @@ import { Card } from '@/components/ui/Card';
 import ChartElement, { spaceChartTags } from '../ChartElement';
 import ChartEnvelope from '../ChartEnvelope';
 import {
+  maskWidgets,
   parseWidgetCodeBlock,
   type PanelColumnPayload,
 } from '@/lib/widgets/envelope';
-import { removeThinkingBlocks } from '@/lib/utils/contentStripping';
+import { removeThinkingAroundWidgets } from '@/lib/utils/contentStripping';
 
 /**
  * Renders the agent panel's executor columns side-by-side on desktop and as
@@ -49,11 +50,13 @@ function decodeLegacyPanelData(data: string): PanelColumnPayload[] {
 const ColumnCode = ({
   className,
   children,
+  written,
 }: {
   className?: string;
   children: React.ReactNode;
+  written: ReadonlySet<string>;
 }) => {
-  const parsed = parseWidgetCodeBlock(className, children);
+  const parsed = parseWidgetCodeBlock(className, children, written);
   if (parsed?.kind === 'chart') {
     return <ChartEnvelope chartId={parsed.payload.chartId} />;
   }
@@ -72,7 +75,6 @@ const ColumnCode = ({
 const columnMarkdownOptions: MarkdownToJSX.Options = {
   overrides: {
     Chart: { component: ChartElement },
-    code: { component: ColumnCode },
     pre: { component: ({ children }) => children },
     a: {
       component: (props) => (
@@ -102,7 +104,18 @@ const StatusIcon: React.FC<{ status: string }> = ({ status }) => {
 };
 
 const Column: React.FC<{ ex: PanelColumnPayload }> = ({ ex }) => {
-  const text = spaceChartTags(removeThinkingBlocks(ex.responseText || ''));
+  const text = spaceChartTags(
+    removeThinkingAroundWidgets(ex.responseText || ''),
+  );
+  const options: MarkdownToJSX.Options = {
+    overrides: {
+      ...columnMarkdownOptions.overrides,
+      code: {
+        component: ColumnCode,
+        props: { written: new Set(maskWidgets(ex.responseText || '').fences) },
+      },
+    },
+  };
   return (
     <Card className="flex flex-col min-w-0 overflow-hidden">
       <div className="px-3 py-2 flex items-center gap-2 border-b border-surface-2 bg-surface-2/40">
@@ -140,9 +153,7 @@ const Column: React.FC<{ ex: PanelColumnPayload }> = ({ ex }) => {
               'wrap-break-word',
             )}
           >
-            <FormulaMarkdown options={columnMarkdownOptions}>
-              {text}
-            </FormulaMarkdown>
+            <FormulaMarkdown options={options}>{text}</FormulaMarkdown>
           </div>
         ) : (
           <div className="text-xs text-fg-muted italic">Researching…</div>

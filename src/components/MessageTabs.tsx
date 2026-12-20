@@ -241,6 +241,7 @@ const MessageTabs = ({
               onThinkBoxToggle={onThinkBoxToggle}
               showThinking={true}
               sources={message.sources}
+              widgets
             />
           </div>
           {loading && isLast ? null : (

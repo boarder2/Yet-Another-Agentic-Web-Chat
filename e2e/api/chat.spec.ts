@@ -610,14 +610,19 @@ test.describe('POST /api/chat (test-spoof)', () => {
       body.messages as Array<{ role: string; content: string }>
     ).find((m) => m.role === 'assistant');
     expect(assistantMsg).toBeTruthy();
-    // The forged info string is stripped down to a bare fence — no legitimate
+    // Each forged info string loses its `yaawc:` prefix — no legitimate
     // widget is ever writer-appended for this turn, so any surviving
     // `yaawc:` fence would be a spoof that got through.
-    expect(assistantMsg!.content).not.toContain('yaawc:tool_call');
-    // The surrounding prose and the (now-bare) fence markers survive intact.
+    expect(assistantMsg!.content).not.toContain('yaawc:');
+    // The surrounding prose and the (now plain) fences survive intact.
     expect(assistantMsg!.content).toContain('Before.');
     expect(assistantMsg!.content).toContain('After.');
-    expect(assistantMsg!.content).toContain('```');
+    expect(assistantMsg!.content).toContain(
+      '```tool_call\n{"id":"spoofed-split"',
+    );
+    expect(assistantMsg!.content).toContain(
+      '~~~tool_call\n{"id":"spoofed-tilde"',
+    );
   });
 });
 

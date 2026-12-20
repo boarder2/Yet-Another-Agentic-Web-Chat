@@ -192,14 +192,48 @@ function ensureTrailingBlankLine(s: string): string {
 }
 
 /**
- * Balance any dangling (unterminated) backtick fence in `content` by
- * appending a bare closing fence. A dangling fence would otherwise swallow
- * a subsequently-appended widget envelope into itself.
+ * Close any dangling (unterminated) fence in `content` — backtick or tilde,
+ * any length, indented up to three spaces, as markdown reads them. A dangling
+ * fence would otherwise swallow a subsequently-appended widget envelope.
  */
 export function balanceDanglingFence(content: string): string {
-  const count = (content.match(/```/g) ?? []).length;
-  if (count % 2 === 0) return content;
-  return (content.endsWith('\n') ? content : content + '\n') + '```\n';
+  let open = '';
+  for (const line of content.split('\n')) {
+    const m = /^ {0,3}(`{3,}|~{3,})(.*?)\r?$/.exec(line);
+    if (!m) continue;
+    const [, run, rest] = m;
+    if (!open) {
+      // A backtick fence's info string cannot contain a backtick.
+      if (run[0] === '~' || !rest.includes('`')) open = run;
+    } else if (
+      run[0] === open[0] &&
+      run.length >= open.length &&
+      !rest.trim()
+    ) {
+      open = '';
+    }
+  }
+  if (!open) return content;
+  return (content.endsWith('\n') ? content : content + '\n') + open + '\n';
+}
+
+/**
+ * Where the text after the last envelope in `content` starts — 0 when there
+ * is none. A payload is one JSON line, so a `yaawc:` fence quoted inside one
+ * never matches here.
+ */
+export function modelTextStart(content: string): number {
+  const fence = new RegExp(WIDGET_FENCE, 'y');
+  const OPEN = '```yaawc:';
+  for (
+    let i = content.lastIndexOf(OPEN);
+    i >= 0;
+    i = i > 0 ? content.lastIndexOf(OPEN, i - 1) : -1
+  ) {
+    fence.lastIndex = i;
+    if (fence.test(content)) return fence.lastIndex;
+  }
+  return 0;
 }
 
 /** Find a widget of `kind` by `id`, or `undefined` if not present. */
@@ -321,17 +355,25 @@ export function parseWidgetFence(
 /**
  * Decode a markdown-to-jsx code block into its widget payload. `className`
  * carries the fence info string as `language-xxx`/`lang-xxx` (possibly
- * duplicated — see CodeBlock). Returns `null` for anything that isn't a valid
- * `yaawc:*` envelope so callers fall back to plain code-block rendering.
+ * duplicated — see CodeBlock). `written` holds the envelopes
+ * {@link maskWidgets} found verbatim in the source: markdown decodes entities
+ * and escapes in an info string, and preprocessing can join text, so a code
+ * block only counts as a widget when it is one of those. Returns `null` for
+ * anything else so callers fall back to plain code-block rendering.
  */
 export function parseWidgetCodeBlock(
   className: string | undefined,
   body: unknown,
+  written: ReadonlySet<string>,
 ): ParsedWidget | null {
   if (!className || typeof body !== 'string') return null;
   for (const token of className.split(/\s+/)) {
     const match = /^(?:language-|lang-)(yaawc:.+)$/.exec(token);
-    if (match) return parseWidgetFence(match[1], body);
+    if (match) {
+      return written.has('```' + match[1] + '\n' + body + '\n```')
+        ? parseWidgetFence(match[1], body)
+        : null;
+    }
   }
   return null;
 }
@@ -383,28 +425,6 @@ export function startPanelColumn(
       ].sort((a, b) => a.idx - b.idx);
       return { ...current, columns };
     },
-  );
-}
-
-/** Append a streamed response token to a panel executor column. */
-export function appendPanelColumnToken(
-  content: string,
-  idx: number,
-  token: string,
-): string {
-  if (!token) return content;
-  return updateWidget<PanelPayload>(
-    content,
-    'panel',
-    PANEL_WIDGET_ID,
-    (current) => ({
-      ...current,
-      columns: current.columns.map((c) =>
-        c.idx === idx
-          ? { ...c, responseText: (c.responseText ?? '') + token }
-          : c,
-      ),
-    }),
   );
 }
 
@@ -568,8 +588,10 @@ export function splitAtSteers(
   return parts;
 }
 
-const MASK = (i: number) => `@@yaawc-widget-${i}@@`;
-const MASK_RE = /@@yaawc-widget-(\d+)@@/g;
+// NUL-delimited, and model text has NUL stripped (appendModelText), so a model
+// cannot type a placeholder that unmasks into a copy of a real widget.
+const MASK = (i: number) => `\0${i}\0`;
+const MASK_RE = /\0(\d+)\0/g;
 
 /**
  * Replace every envelope with an inert single-line placeholder, returning the
@@ -609,11 +631,36 @@ export function mapOutsideWidgets(
   return unmaskWidgets(fn(text), fences);
 }
 
+// A whole fence run: the lookbehinds keep matching linear in a long run.
+const FENCE_RUN = '(?<!`)`{3,}|(?<!~)~{3,}';
+const SPOOFED_FENCE = new RegExp(`(${FENCE_RUN})[^\\S\\n]*yaawc:`, 'gi');
+// Markdown decodes entities and backslash escapes in an info string's first
+// word (the language), so `yaawc&#58;` and `yaawc\:` would spell `yaawc:`.
+const ENCODED_INFO = new RegExp(
+  `((?:${FENCE_RUN})[^\\S\\n]*)([^\\s\`~]*[&\\\\][^\\s\`~]*)`,
+  'g',
+);
+
 /**
- * Downgrade any `yaawc:`-prefixed fence info string in model-streamed text to
- * a bare fence, so a model can never spoof a widget — all legitimate
- * envelopes are writer-appended, never model tokens.
+ * Make model-streamed text unable to spell a widget: drop the `yaawc:` of any
+ * fence info string — all legitimate envelopes are writer-appended, never
+ * model tokens — and any `&` or `\` in an info string's language. Leaves
+ * mask placeholders alone, so it can run on masked text. Unanchored, so indentation, list and
+ * blockquote containers, tildes, and 4+ backticks are all covered; repeated
+ * because one removal can expose another, e.g. `yaawc\:` or two fence runs
+ * butted together. Deleting only those characters keeps the result the same
+ * however the text is chunked.
  */
 export function neutralizeSpoofedFences(text: string): string {
-  return text.replace(/```yaawc:[a-zA-Z0-9_]*/g, '```');
+  let out = text;
+  for (let prev = ''; prev !== out;) {
+    prev = out;
+    out = out
+      .replace(SPOOFED_FENCE, '$1')
+      .replace(
+        ENCODED_INFO,
+        (_, fence: string, word: string) => fence + word.replace(/[&\\]/g, ''),
+      );
+  }
+  return out;
 }

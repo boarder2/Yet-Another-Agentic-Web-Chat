@@ -21,7 +21,6 @@ import {
   appendWidget,
   appendChartWidget,
   updateWidget,
-  neutralizeSpoofedFences,
   type ToolCallPayload,
 } from '@/lib/widgets/envelope';
 import {
@@ -33,7 +32,7 @@ import { createTurnTracker } from '@/lib/tokens/tracker';
 import { onStreamEvent } from '@/lib/streaming/events';
 import { resolveChartPlacement } from '@/lib/chart/placement';
 import { ChartSpecSchema, type ChartSpec } from '@/lib/chart/chartSpec';
-import { stripStreamedChartTags } from '@/lib/utils/contentStripping';
+import { appendModelText } from '@/lib/utils/contentStripping';
 import {
   buildAgentModelConfigAudit,
   type AgentRunConfig,
@@ -220,9 +219,7 @@ export async function runHeadlessTurn({
   await new Promise<void>((resolve, reject) => {
     onStreamEvent(emitter, (event) => {
       if (event.type === 'response') {
-        content = stripStreamedChartTags(
-          content + neutralizeSpoofedFences(event.data),
-        );
+        content = appendModelText(content, event.data);
       } else if (event.type === 'sources' || event.type === 'sources_added') {
         sources = event.data as unknown as Array<Record<string, unknown>>;
         if (event.searchQuery) searchQuery = event.searchQuery;

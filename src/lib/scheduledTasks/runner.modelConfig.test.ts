@@ -83,11 +83,10 @@ vi.mock('@/lib/widgets/envelope', () => ({
   appendWidget: (content: string) => content,
   appendChartWidget: (content: string) => content,
   updateWidget: (content: string) => content,
-  neutralizeSpoofedFences: (content: string) => content,
 }));
 vi.mock('@/lib/chart/placement', () => ({ resolveChartPlacement: vi.fn() }));
 vi.mock('@/lib/utils/contentStripping', () => ({
-  stripStreamedChartTags: (content: string) => content,
+  appendModelText: (content: string, chunk: string) => content + chunk,
 }));
 
 import { runSchedule } from './runner';

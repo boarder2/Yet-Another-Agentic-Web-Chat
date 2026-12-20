@@ -40,8 +40,7 @@ import {
 import type { TokenTracker } from '@/lib/tokens/tracker';
 import type { ReasoningEffort } from '@/lib/providers/reasoningEffort';
 import { TurnChartRegistry } from '@/lib/chart/turnChartRegistry';
-import { stripStreamedChartTags } from '@/lib/utils/contentStripping';
-import { neutralizeSpoofedFences } from '@/lib/widgets/envelope';
+import { appendModelText } from '@/lib/utils/contentStripping';
 import { createAgentRunConfig } from '@/lib/search/agentRunConfig';
 import type { RunClock } from '@/lib/clock';
 
@@ -238,8 +237,8 @@ export class PanelCoordinator {
 
     onStreamEvent(isolated, (event) => {
       if (event.type === 'response') {
-        const token = neutralizeSpoofedFences(event.data || '');
-        collected.text = stripStreamedChartTags(collected.text + token);
+        const token = event.data || '';
+        collected.text = appendModelText(collected.text, token);
         if (token) {
           this.emit({ type: 'panel_executor_data', executorIdx: idx, token });
         }

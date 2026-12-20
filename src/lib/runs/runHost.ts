@@ -4,18 +4,17 @@ import {
   upsertNestedToolCall,
   patchNestedToolCall,
   startPanelColumn,
-  appendPanelColumnToken,
   setPanelColumnStatus,
   appendChartWidget,
   appendPanelColumnChart,
-  neutralizeSpoofedFences,
   upsertArtifactWidget,
   type ToolCallPayload,
   type SteerPayload,
   type SubagentPayload,
 } from '@/lib/widgets/envelope';
 import {
-  stripPanelColumnModelTags,
+  appendModelText,
+  appendPanelColumnText,
   stripStreamedChartTags,
 } from '@/lib/utils/contentStripping';
 import { ChartSpecSchema, type ChartSpec } from '@/lib/chart/chartSpec';
@@ -1427,17 +1426,14 @@ export async function attachRunHost(params: {
     if (terminated) return;
 
     if (event.type === 'response') {
-      // Neutralize before either the wire push or persistence: a model can
-      // never forge a widget, and both the live stream and persisted content
-      // must agree (the client reducer's own neutralization is defense in
-      // depth, not the sole guard).
-      const data = neutralizeSpoofedFences(event.data);
+      // The client reducer folds the same chunks through appendModelText, so
+      // the live stream and persisted content agree.
       pushEvent(run, {
         type: 'response',
-        data,
+        data: event.data,
         messageId: aiMessageId,
       });
-      recievedMessage = stripStreamedChartTags(recievedMessage + data);
+      recievedMessage = appendModelText(recievedMessage, event.data);
       scheduleFlush(false);
     } else if (event.type === 'sources' || event.type === 'sources_added') {
       if (event.searchQuery) searchQuery = event.searchQuery;
@@ -1535,9 +1531,9 @@ export async function attachRunHost(params: {
             executionId,
             (current) => ({
               ...current,
-              responseText: stripStreamedChartTags(
-                (current.responseText ?? '') +
-                  neutralizeSpoofedFences(nestedEvent.data || ''),
+              responseText: appendModelText(
+                current.responseText ?? '',
+                nestedEvent.data || '',
               ),
             }),
           );
@@ -1606,17 +1602,7 @@ export async function attachRunHost(params: {
       event.type === 'panel_executor_completed' ||
       event.type === 'panel_executor_error'
     ) {
-      const panelEvent =
-        event.type === 'panel_executor_data'
-          ? {
-              ...event,
-              token: neutralizeSpoofedFences(event.token ?? ''),
-            }
-          : event;
-      pushEvent(run, {
-        ...panelEvent,
-        messageId: aiMessageId,
-      } as StreamEvent);
+      pushEvent(run, { ...event, messageId: aiMessageId } as StreamEvent);
       const idx = event.executorIdx;
       if (event.type === 'panel_executor_started') {
         recievedMessage = startPanelColumn(
@@ -1625,13 +1611,10 @@ export async function attachRunHost(params: {
           event.model ?? `Model ${idx + 1}`,
         );
       } else if (event.type === 'panel_executor_data') {
-        recievedMessage = stripPanelColumnModelTags(
-          appendPanelColumnToken(
-            recievedMessage,
-            idx,
-            panelEvent.type === 'panel_executor_data' ? panelEvent.token : '',
-          ),
+        recievedMessage = appendPanelColumnText(
+          recievedMessage,
           idx,
+          event.token ?? '',
         );
       } else if (event.type === 'panel_executor_completed') {
         recievedMessage = setPanelColumnStatus(

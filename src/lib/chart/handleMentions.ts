@@ -18,10 +18,14 @@ const BRACKETED_MENTION =
 const BRACKETED_MENTION_RE = new RegExp(BRACKETED_MENTION, 'g');
 
 /** A whole line that is only a mention or the bare tool name. */
-const MENTION_LINE_RE = new RegExp(
-  `^[ \\t]*(?:${BRACKETED_MENTION}|chart_\\d+|show_chart)[ \\t]*(?:\\r?\\n|$)`,
-  'gm',
-);
+const mentionLine = (end: string) =>
+  new RegExp(
+    `^[ \\t]*(?:${BRACKETED_MENTION}|chart_\\d+|show_chart)[ \\t]*${end}`,
+    'gm',
+  );
+const MENTION_LINE_RE = mentionLine('(?:\\r?\\n|$)');
+// While text streams, `$` is only the end of the tokens so far.
+const STREAMED_MENTION_LINE_RE = mentionLine('\\r?\\n');
 
 /**
  * The handles of every complete bracketed mention, in the order they appear.
@@ -37,6 +41,17 @@ export function findChartHandleMentions(text: string): string[] {
 /** Remove every narrated mention, dropping the line when it holds nothing else. */
 export function stripChartHandleMentions(text: string): string {
   return text.replace(MENTION_LINE_RE, '').replace(BRACKETED_MENTION_RE, '');
+}
+
+/**
+ * {@link stripChartHandleMentions} for text still streaming: a mention line is
+ * dropped only once its newline arrives, so a line that merely starts with
+ * `show_chart` survives.
+ */
+export function stripStreamedChartHandleMentions(text: string): string {
+  return text
+    .replace(STREAMED_MENTION_LINE_RE, '')
+    .replace(BRACKETED_MENTION_RE, '');
 }
 
 /**

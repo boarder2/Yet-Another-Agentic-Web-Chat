@@ -3,10 +3,15 @@
  * content. Kept separate from contentUtils.ts so client bundles can import them
  * without pulling in LangChain.
  */
-import { stripChartHandleMentions } from '@/lib/chart/handleMentions';
+import {
+  stripChartHandleMentions,
+  stripStreamedChartHandleMentions,
+} from '@/lib/chart/handleMentions';
 import {
   mapOutsideWidgets,
   mapPanelColumnText,
+  modelTextStart,
+  neutralizeSpoofedFences,
   stripWidgets,
 } from '@/lib/widgets/envelope';
 
@@ -32,6 +37,15 @@ export const removeThinkingBlocks = (text: string): string => {
 };
 
 /**
+ * {@link removeThinkingBlocks} for model text that holds envelopes: they are
+ * kept intact, and the join a removal makes cannot close up a copy of one.
+ */
+export const removeThinkingAroundWidgets = (text: string): string =>
+  mapOutsideWidgets(text, (t) =>
+    neutralizeSpoofedFences(removeThinkingBlocks(t)),
+  );
+
+/**
  * Removes widget markup: fenced `yaawc:*` envelopes (current format) and
  * legacy `<ToolCall>`/`<SubagentExecution>`/`<PanelColumns>` tags (old
  * messages, no data migration). UI-only artifacts that would otherwise bloat
@@ -53,8 +67,8 @@ export const removeToolCallMarkup = (text: string): string => {
  * Removes <Chart .../> markup (self-closing and paired).
  *
  * Historical chat rows and dashboard output still use this legacy renderer;
- * new stream writers call {@link stripStreamedChartTags} on accumulated model
- * content instead of changing those read paths.
+ * new stream writers append model text through {@link appendModelText}
+ * instead of changing those read paths.
  */
 export const removeChartMarkup = (text: string): string =>
   text
@@ -72,11 +86,36 @@ export const stripStreamedChartTags = (text: string): string =>
     stripChartHandleMentions(removeChartMarkup(chunk)),
   );
 
-/** Remove model-authored chart tags from one panel column, preserving nested widgets. */
-export const stripPanelColumnModelTags = (
+/**
+ * Append one model-streamed chunk to a stream's accumulated content: strip
+ * chart tags, then neutralize spoofed fences. Only the text after the last
+ * envelope is rewritten — it holds no envelopes, so there is nothing to mask,
+ * a chart tag can never span (and delete) a writer widget, and a fence the
+ * model splits across chunks, or that a stripped tag closes up, is caught.
+ */
+export const appendModelText = (content: string, chunk: string): string => {
+  // From the envelope's closing-fence line, so model text glued onto that
+  // run is neutralized too; nothing here can rewrite the run itself.
+  const end = modelTextStart(content);
+  const start = end && content.lastIndexOf('\n', end - 1) + 1;
+  return (
+    content.slice(0, start) +
+    neutralizeSpoofedFences(
+      stripStreamedChartHandleMentions(
+        // NUL delimits mask placeholders (maskWidgets).
+        removeChartMarkup((content.slice(start) + chunk).replaceAll('\0', '')),
+      ),
+    )
+  );
+};
+
+/** {@link appendModelText} into one panel executor column. */
+export const appendPanelColumnText = (
   content: string,
   idx: number,
-): string => mapPanelColumnText(content, idx, stripStreamedChartTags);
+  chunk: string,
+): string =>
+  mapPanelColumnText(content, idx, (text) => appendModelText(text, chunk));
 
 /**
  * Strips citation markers like [1] or [1, 2] from text.

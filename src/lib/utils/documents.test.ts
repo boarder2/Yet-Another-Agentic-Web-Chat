@@ -14,7 +14,11 @@ vi.mock('playwright', () => ({
   chromium: { launch: mocks.launch },
 }));
 
-import { retrieveYoutubeTranscript } from './documents';
+import {
+  getWebContent,
+  retrievePdfDoc,
+  retrieveYoutubeTranscript,
+} from './documents';
 
 const videoUrl = 'https://www.youtube.com/watch?v=abcdefghijk';
 
@@ -809,5 +813,25 @@ describe('retrieveYoutubeTranscript', () => {
 
     expect(browser.close).toHaveBeenCalledOnce();
     expect(mocks.writeCachedRecord).not.toHaveBeenCalled();
+  });
+});
+
+describe('scheme allowlist', () => {
+  it('refuses a local file before any cache read, browser, or fetch', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const fileUrl = ' FILE:///etc/passwd';
+
+    await expect(getWebContent(fileUrl)).rejects.toThrow(
+      'Unsupported URL scheme',
+    );
+    await expect(retrieveYoutubeTranscript(fileUrl)).rejects.toThrow(
+      'Unsupported URL scheme',
+    );
+    await expect(retrievePdfDoc(fileUrl)).resolves.toBeNull();
+
+    expect(mocks.loadCachedRecord).not.toHaveBeenCalled();
+    expect(mocks.launch).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

@@ -18,9 +18,11 @@ import {
   selectCaptionTrack,
   type YouTubeCaptionTrack,
 } from '@/lib/utils/youtubeCaptions';
+import { requireHttpUrl } from '@/lib/utils/url';
 
 export const retrievePdfDoc = async (url: string): Promise<Document | null> => {
   try {
+    url = requireHttpUrl(url);
     // Read pdf into a Blob and pass to WebPDFLoader
     console.log('[retrievePdfDoc] Retrieving PDF content for URL:', url);
     const cached = await loadCachedRecord(url + '_pdf');
@@ -430,6 +432,7 @@ export const retrieveYoutubeTranscript = async (
   url: string,
   signal?: AbortSignal,
 ): Promise<Document | null> => {
+  url = requireHttpUrl(url);
   const cached = await loadCachedRecord(url + '_youtube');
   if (cached) {
     console.log('[retrieveYoutubeTranscript] Cache hit for URL:', url);
@@ -622,7 +625,7 @@ async function cacheAndTruncate(
  * Extracts markdown via `extractPageMarkdown`.
  * Returns a Document with clean markdown (including inline links) as pageContent.
  *
- * @param url - The URL to fetch content from.
+ * @param url - The http(s) URL to fetch content from; any other scheme throws.
  * @param truncateToLength - Maximum length of the returned text content.
  * @param signal - Optional AbortSignal to cancel the operation.
  * @param performAggressiveValidation - If true, performs additional validation on the fetched content. Like ensuring the parsed article has a title and sufficient length.
@@ -636,6 +639,8 @@ export const getWebContent = async (
   performAggressiveValidation: boolean = false,
   retrieveTypedContent: boolean = false,
 ): Promise<Document | null> => {
+  // Validated before the try: its catch falls back to a direct fetch.
+  url = requireHttpUrl(url);
   let browser: Browser | null = null;
   let context: BrowserContext | null = null;
   let page: Page | null = null;

@@ -6,6 +6,7 @@ import { SimplifiedAgentStateType } from '@/lib/state/chatAgentState';
 import { ToolMessage } from '@langchain/core/messages';
 import { removeThinkingBlocks } from '@/lib/utils/contentUtils';
 import { defineTool } from '@/lib/tools/defineTool';
+import { requireHttpUrl } from '@/lib/utils/url';
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10 MB
 
 const ALLOWED_MIME_PREFIXES = [
@@ -51,7 +52,7 @@ export const imageAnalysisTool = defineTool(
           ? AbortSignal.any([retrievalSignal, AbortSignal.timeout(30000)])
           : AbortSignal.timeout(30000);
 
-        const response = await fetch(url, {
+        const response = await fetch(requireHttpUrl(url), {
           signal: fetchSignal,
           headers: {
             Accept: 'image/*',

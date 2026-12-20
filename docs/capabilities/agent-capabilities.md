@@ -18,6 +18,8 @@ The top-level agent chooses tools from the active focus mode and the current run
 | Browser page reading (`read_page`)      | Reads the browser tab a sidebar chat belongs to, as the user sees it, after the user allows it                                 | Interactive chats from the [browser extension](./browser-extension.md)                                         |
 | Browser screenshots (`screenshot_page`) | Shows the model an image of that tab's visible area or whole page, after the user allows it                                    | Interactive sidebar chats whose Chat model accepts images; see the [browser extension](./browser-extension.md) |
 
+URL retrieval, image analysis, PDF loading, and YouTube transcripts fetch only `http` and `https` URLs; any other scheme, such as `file:`, is refused.
+
 ## Answers, charts, and media
 
 - `todo_list` maintains a visible plan of up to 10 tasks. It is state management and does not call an external model.

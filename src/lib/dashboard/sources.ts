@@ -5,9 +5,10 @@ import { Source } from '@/lib/types/widget';
 // Phase 2 sample_source.
 //
 // DELIBERATE NON-DECISION — NO SSRF GUARD.
-// This intentionally does NOT block private/loopback/metadata addresses or
-// restrict the scheme, and it follows redirects like a normal fetch. That is a
-// conscious choice, not an oversight:
+// This intentionally does NOT block private/loopback/metadata addresses, and
+// it follows redirects like a normal fetch (Web Page sources still inherit
+// getWebContent's http(s) scheme allowlist). That is a conscious choice, not
+// an oversight:
 //   - YAAWC is self-hosted and single-user; the operator already has full
 //     network access to the host. Source URLs are authored and approved by that
 //     same operator and are plainly visible in the widget editor (and in the

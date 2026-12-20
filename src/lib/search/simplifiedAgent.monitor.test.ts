@@ -12,6 +12,8 @@ vi.mock('@/lib/monitors/service', () => ({
   }),
 }));
 
+vi.mock('@/lib/artifacts/roster', () => ({ listChatRoster: () => [] }));
+
 import { SimplifiedAgent } from './simplifiedAgent';
 import { createAgentRunConfig } from './agentRunConfig';
 import { localClock } from '@/lib/clock';

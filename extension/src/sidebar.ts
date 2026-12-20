@@ -11,10 +11,12 @@ import type {
 import { connectEmbed, type EmbedConnection } from './bridge.ts';
 import { captureTab, screenshotTab } from './capture.ts';
 import {
+  captureMatches,
   decideExplicitCapture,
   decidePageRead,
   isReadable,
   originOf,
+  type ReadDecision,
 } from './policy.ts';
 import type { QueuedAction } from './queue.ts';
 import {
@@ -198,15 +200,23 @@ function answer(frame: Frame, approvalId: string, result: PageReadResult) {
   frame.connection.send({ v: 1, type: 'pageRead', approvalId, result });
 }
 
+/** Capture the bound tab, unless it left the site `decidedUrl` was decided on. */
 async function readAndAnswer(
   frame: Frame,
   { approvalId, mode }: PageReadRequest,
+  decidedUrl: string,
 ) {
   try {
     const capture =
       mode === 'text'
         ? await captureTab(frame.tabId, 'page')
         : await screenshotTab(frame.tabId, mode === 'fullPage');
+    // A screenshot's URL is measured before its pixels, so check the tab too.
+    const tab = await browser.tabs.get(frame.tabId).catch(() => null);
+    const urls = [capture.url, tab?.url ?? ''];
+    if (!urls.every((u) => captureMatches(decidedUrl, u, settings))) {
+      throw new Error('The page changed before it could be read.');
+    }
     answer(frame, approvalId, { capture });
   } catch (err) {
     answer(frame, approvalId, {
@@ -218,7 +228,18 @@ async function readAndAnswer(
 
 const hasSiteAccess = () => browser.permissions.contains(ALL_SITES);
 
-/** Text reads and screenshots share one policy, grants included. */
+/** Text reads and screenshots share one policy, grants included; no site access asks. */
+async function policyFor(url: string): Promise<ReadDecision> {
+  const decision = decidePageRead(url, {
+    private: isPrivate,
+    settings,
+    siteGrants: settings.siteGrants,
+  });
+  return decision.action === 'allow' && !(await hasSiteAccess())
+    ? { action: 'ask' }
+    : decision;
+}
+
 async function handleReadRequest(frame: Frame, request: PageReadRequest) {
   const { approvalId } = request;
   if (frame.handled.has(approvalId)) return;
@@ -227,17 +248,11 @@ async function handleReadRequest(frame: Frame, request: PageReadRequest) {
   const tab = await browser.tabs.get(frame.tabId).catch(() => null);
   if (!tab) return answer(frame, approvalId, { denied: 'The tab was closed.' });
   const url = tab.url ?? '';
-  const decision = decidePageRead(url, {
-    private: isPrivate,
-    settings,
-    siteGrants: settings.siteGrants,
-  });
+  const decision = await policyFor(url);
   if (decision.action === 'deny') {
     return answer(frame, approvalId, { denied: decision.reason });
   }
-  if (decision.action === 'allow' && (await hasSiteAccess())) {
-    return readAndAnswer(frame, request);
-  }
+  if (decision.action === 'allow') return readAndAnswer(frame, request, url);
   consents.push({
     ...request,
     tabId: frame.tabId,
@@ -245,6 +260,37 @@ async function handleReadRequest(frame: Frame, request: PageReadRequest) {
     title: tab.title ?? url,
   });
   await renderConsent();
+}
+
+/**
+ * Keep a tab's pending reads naming the page it shows. Leaving their site
+ * re-decides them, so a denylisted or always-allowed site skips the bar.
+ */
+async function refreshConsents(tabId: number) {
+  const frame = frames.get(tabId);
+  if (!frame || !consents.some((c) => c.tabId === tabId)) return;
+  const tab = await browser.tabs.get(tabId).catch(() => null);
+  if (!tab) return;
+  const url = tab.url ?? '';
+  const decision = await policyFor(url);
+  // No awaits from here until the bar re-renders, so a click sees one queue.
+  const settled: ConsentRequest[] = [];
+  for (const c of consents.filter((c) => c.tabId === tabId)) {
+    if (decision.action !== 'ask' && originOf(c.url) !== originOf(url)) {
+      consents.splice(consents.indexOf(c), 1);
+      settled.push(c);
+    } else {
+      Object.assign(c, { url, title: tab.title ?? url });
+    }
+  }
+  await renderConsent();
+  for (const c of settled) {
+    if (decision.action === 'deny') {
+      answer(frame, c.approvalId, { denied: decision.reason });
+    } else {
+      void readAndAnswer(frame, c, url);
+    }
+  }
 }
 
 // ── consent bar ─────────────────────────────────────────────────────────────
@@ -284,7 +330,7 @@ el('grant').addEventListener('click', () => {
   void browser.permissions.request(ALL_SITES).then(renderConsent);
 });
 el('allow-once').addEventListener('click', () =>
-  settleConsent((frame, c) => readAndAnswer(frame, c)),
+  settleConsent((frame, c) => readAndAnswer(frame, c, c.url)),
 );
 el('allow-always').addEventListener('click', () =>
   settleConsent(async (frame, c) => {
@@ -295,7 +341,7 @@ el('allow-always').addEventListener('click', () =>
       settings = { ...settings, siteGrants };
       await saveSettings({ siteGrants });
     }
-    await readAndAnswer(frame, c);
+    await readAndAnswer(frame, c, c.url);
   }),
 );
 el('deny').addEventListener('click', () =>
@@ -390,6 +436,7 @@ browser.tabs.onUpdated.addListener((tabId, change) => {
   const frame = frames.get(tabId);
   if (frame) void sendTabContext(frame);
   if (tabId === activeTabId) void renderHint();
+  void refreshConsents(tabId);
 });
 
 browser.tabs.onRemoved.addListener((tabId) => {

@@ -13,7 +13,7 @@ A sidebar that frames YAAWC's `/embed/chat` per tab and decides every page read.
   2. Sidebar (Ctrl+Shift+Y) loads the embed; with YAAWC stopped → placeholder with "Check options".
   3. Each menu item: Summarize this link (Web Search), Summarize this page (auto-sends with the chip), Ask YAAWC about selection (chip in the composer, not sent). On `about:addons` → toast.
   4. Attach this page → chip; navigate the tab → "This page changed" hint → Attach again.
-  5. Agent read (and, with a vision chat model, a screenshot — the bar says "a screenshot of"; ask for a full-page one on a long page): Ask before reading on → consent bar; without site access → Grant access first; Allow once, Always on this site (next read is silent), Deny (card shows the refusal). A denylisted site → refused without a prompt.
+  5. Agent read (and, with a vision chat model, a screenshot — the bar says "a screenshot of"; ask for a full-page one on a long page): Ask before reading on → consent bar; without site access → Grant access first; Allow once, Always on this site (next read is silent), Deny (card shows the refusal). A denylisted site → refused without a prompt. With the consent bar up, navigate the tab to another site → the bar names the new page; to a denylisted site → the bar closes and the card shows the refusal.
   6. Private window (extension allowed there): chat is private, every read asks, no "Always on this site".
   7. Background-tab read: start a read-triggering question, switch tabs before it asks → the bar names "a page in another tab"; answering completes the run.
   8. Close the sidebar while a read is pending, reopen → the request reappears once; close the bound tab while pending → the card shows the refusal.

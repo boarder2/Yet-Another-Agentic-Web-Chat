@@ -9,7 +9,7 @@ A Firefox MV3 extension (`extension/`) frames YAAWC's chromeless `/embed/chat` i
 
 ## Trust boundary
 
-The extension decides every page read; YAAWC never names a tab. A read always captures the tab the requesting iframe is bound to, after the shell's policy (`extension/src/policy.ts`: denylist, restricted pages, ask/allow, per-origin grants never applied in private windows) and, when it says ask, the consent bar. User actions (context menu, Attach this page) are consent in themselves. Captured HTML is extracted server-side, so the extension ships no parser.
+The extension decides every page read; YAAWC never names a tab. A read always captures the tab the requesting iframe is bound to, after the shell's policy (`extension/src/policy.ts`: denylist, restricted pages, ask/allow, per-origin grants never applied in private windows) and, when it says ask, the consent bar. A capture whose site differs from the one decided on (the tab navigated meanwhile) is refused, never sent. User actions (context menu, Attach this page) are consent in themselves. Captured HTML is extracted server-side, so the extension ships no parser.
 
 ## Bridge (`src/lib/browserExtension/protocol.ts`)
 

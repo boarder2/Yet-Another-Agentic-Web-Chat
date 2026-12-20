@@ -95,6 +95,18 @@ export function decidePageRead(
   return ctx.settings.askBeforeRead ? { action: 'ask' } : { action: 'allow' };
 }
 
+/**
+ * Whether a capture taken for an agent read is still the site that was decided
+ * on: the tab can navigate between the decision (or consent bar) and capture.
+ */
+export const captureMatches = (
+  decidedUrl: string,
+  capturedUrl: string,
+  settings: ReadSettings,
+) =>
+  isReadable(capturedUrl, settings) &&
+  originOf(capturedUrl) === originOf(decidedUrl);
+
 /** A user action (menu, Attach this page) is consent; only restricted pages fail. */
 export function decideExplicitCapture(url: string): ReadDecision {
   return isRestricted(url)

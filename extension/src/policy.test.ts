@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_DENYLIST,
+  captureMatches,
   decideExplicitCapture,
   decidePageRead,
   isReadable,
@@ -78,6 +79,18 @@ describe('decidePageRead', () => {
         grants: ['https://news.example.com'],
       }),
     ).toBe('ask');
+  });
+});
+
+describe('captureMatches', () => {
+  it.each([
+    ['same page', PAGE, true],
+    ['same site, another path', 'https://news.example.com/other', true],
+    ['another site', 'https://other.example.com/', false],
+    ['a denylisted site', 'https://mail.google.com/mail/u/0/', false],
+    ['a restricted page', 'about:addons', false],
+  ])('%s', (_, captured, expected) => {
+    expect(captureMatches(PAGE, captured, settings)).toBe(expected);
   });
 });
 

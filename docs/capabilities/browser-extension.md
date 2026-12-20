@@ -38,6 +38,7 @@ When you chat from the sidebar, the agent has a `read_page` tool that reads the 
 - **Allow once** reads the page this time. **Always on this site** reads it now and stops asking for that site. **Deny** tells the agent you declined.
 - With **Ask before the agent reads a page** turned off, reads happen without the bar.
 - Pages on the denylist are refused without asking.
+- If the tab moves to another site while the bar is up, the bar names the new page; a denylisted site is refused and an always-allowed one is read without it.
 
 Every read appears in the chat as a tool card: **Read the browser page** with the title, or the refusal. Page tools are offered only in interactive chats from the sidebar, not in Agent Panel runs, scheduled runs, or monitor checks. A read can come from a tab you are not looking at; its chat stays loaded, and the bar says the page is in another tab.
 
@@ -73,4 +74,5 @@ Allow the extension in private windows from its Firefox add-on settings to use i
 | Attachment expired before sending                                 | "The attached page expired. Attach it again."                                                 |
 | Site access not granted when the agent asks to read or screenshot | The consent bar offers **Grant access** before you can allow                                  |
 | Tab closed while a read is waiting                                | The agent is told the tab was closed                                                          |
+| Tab moved to another site before the read was taken               | Nothing is read; the agent is told the page changed                                           |
 | Sidebar closed while a read is waiting                            | The run stays waiting; reopening the sidebar shows the consent bar again, or stop it in YAAWC |

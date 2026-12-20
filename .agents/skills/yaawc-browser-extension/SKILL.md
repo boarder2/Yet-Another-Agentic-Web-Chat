@@ -5,7 +5,9 @@ description: 'Firefox sidebar extension: the /embed/chat route, the MessagePort 
 
 # Browser extension
 
-A Firefox MV3 extension (`extension/`) frames YAAWC's chromeless `/embed/chat` in its sidebar, one iframe per tab. The embed makes every YAAWC API call through the normal client stack; the extension never calls the API. Capability doc: `docs/capabilities/browser-extension.md`. Working inside `extension/` (build, types, manual checklist): `extension/CLAUDE.md`.
+A Firefox MV3 extension (`extension/`) frames YAAWC's chromeless `/embed/chat` in its sidebar, one iframe per tab. The embed makes every YAAWC API call through the normal client stack; the extension never calls the API. Capability doc: `docs/capabilities/browser-extension.md`. Working inside `extension/` (build, release, types, manual checklist): `extension/CLAUDE.md`.
+
+Distribution: builds are signed on AMO's unlisted channel — by CI into the `browser-extension` GitHub release (`browser-extension-develop`, a separate add-on, from `develop`), bundled into the Docker image and updating from GitHub, or by `npm run ext:release` into `DATA_DIR/browser-extension/` (updating from YAAWC). `src/lib/browserExtension/releases.ts` looks in `DATA_DIR` before the image's folder; `GET /api/browser-extension/releases` names the newest version for Settings → Browser Extension's install link, and `/releases/[file]` serves `updates.json` and versioned `.xpi`s only.
 
 ## Trust boundary
 

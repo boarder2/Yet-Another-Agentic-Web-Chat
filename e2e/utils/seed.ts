@@ -1109,3 +1109,28 @@ export function seedMonitorProposal(
   );
   return id;
 }
+
+/**
+ * Signed browser-extension builds in the test DATA_DIR. Instance-wide, so every
+ * spec seeds this same set: the newest is `EXTENSION_RELEASE.version`.
+ */
+export const EXTENSION_RELEASE = {
+  version: '1.2.3',
+  xpi: 'signed-xpi-bytes',
+  updates: '{"addons":{}}\n',
+};
+
+export function seedExtensionReleases(): void {
+  const dir = path.resolve('e2e/.test-data/browser-extension');
+  fs.mkdirSync(dir, { recursive: true });
+  // Rename into place so a concurrent spec's request never reads a partial file.
+  const write = (name: string, body: string) => {
+    const tmp = path.join(dir, `.${name}.${crypto.randomUUID()}`);
+    fs.writeFileSync(tmp, body);
+    fs.renameSync(tmp, path.join(dir, name));
+  };
+  write('updates.json', EXTENSION_RELEASE.updates);
+  write('yaawc-1.1.0.xpi', 'older');
+  write(`yaawc-${EXTENSION_RELEASE.version}.xpi`, EXTENSION_RELEASE.xpi);
+  write('notes.txt', 'private');
+}

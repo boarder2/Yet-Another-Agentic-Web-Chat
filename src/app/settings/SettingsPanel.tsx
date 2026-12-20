@@ -44,6 +44,7 @@ import {
   DesktopSettingsNav,
 } from './components/SettingsNav';
 import AutomationSection from './sections/AutomationSection';
+import BrowserExtensionSection from './sections/BrowserExtensionSection';
 import PersonalizationSection from './sections/PersonalizationSection';
 import AppearanceSection from './sections/AppearanceSection';
 import VoiceSection from './sections/VoiceSection';
@@ -843,6 +844,10 @@ export default function SettingsPanel({
                     }
                     config={config}
                   />
+                )}
+
+                {activeSection === 'browser-extension' && (
+                  <BrowserExtensionSection />
                 )}
 
                 {activeSection === 'retention' && <RetentionSection />}

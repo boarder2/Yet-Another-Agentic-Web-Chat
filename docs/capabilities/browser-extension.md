@@ -4,12 +4,30 @@ The YAAWC Firefox extension opens a chat in Firefox's sidebar beside the page yo
 
 ## Install the extension
 
-The extension is not published on addons.mozilla.org. Load it as a temporary add-on, which Firefox removes when it restarts:
+The extension is not listed on addons.mozilla.org. Release Firefox installs only add-ons Mozilla has signed, so builds are signed through Mozilla's unlisted channel, which is automated and never lists them.
 
-1. In a YAAWC source checkout, run `npm install` and then `npm run ext:build`.
-2. In Firefox 128 or later, open `about:debugging`, choose **This Firefox**, then **Load Temporary Add-on**, and select `extension/dist/manifest.json`.
+Open **Settings → Browser Extension** in Firefox 128 or later and choose **Install for Firefox**. The button appears when this YAAWC server has a signed build; otherwise the section says there is none. Firefox may first ask you to allow the site to install add-ons. Firefox 140 and later list browsing activity and website content in the install prompt as data the add-on sends; it sends them only to the YAAWC server you set in its options.
 
-Repeat step 2 after each Firefox restart. Release Firefox only installs signed add-ons permanently.
+Installed copies update themselves. Firefox checks about once a day; **Check for Updates** in the gear menu of `about:addons` checks now. A copy installed from the official Docker image updates from the project's `browser-extension` GitHub release, so Firefox contacts GitHub for updates.
+
+The `develop` image offers **YAAWC (develop)** instead: a separate add-on that updates from the `browser-extension-develop` release. It installs beside the main one. Firefox gives **Ctrl+Shift+Y** to only one of them; change the other's in `about:addons` → gear → **Manage Extension Shortcuts**.
+
+### Sign your own copy
+
+Sign your own when your image has no build, or to have your copies update from your own YAAWC instead of GitHub. You need:
+
+- YAAWC reachable over HTTPS from each Firefox. Firefox checks for updates only over HTTPS.
+- A free addons.mozilla.org account and its API key and secret, from **Manage API Keys** in the Add-on Developer Hub.
+
+To release:
+
+1. In a YAAWC source checkout, run `npm install` and raise `version` in `extension/manifest.json` above any version already released. Each release needs a higher version.
+2. Run `DATA_DIR=<YAAWC's data directory> YAAWC_URL=https://<your YAAWC address> WEB_EXT_API_KEY=<key> WEB_EXT_API_SECRET=<secret> npm run ext:release`. This builds the extension, has Mozilla sign it, and writes it with `updates.json` to the `browser-extension` folder in `DATA_DIR`. With Docker, give a local `DATA_DIR`, then copy the folder into the container with `docker compose cp <DATA_DIR>/browser-extension app:/home/yaawc/data/`.
+3. Install it from **Settings → Browser Extension**. A build in `DATA_DIR` is offered over the image's when its version is higher.
+
+An add-on ID belongs to the addons.mozilla.org account that first signs it, and the official build's ID is taken. Set `YAAWC_EXTENSION_ID` to one of your own, such as `yaawc@example.com`, and keep it the same across releases; Firefox treats a new ID as a different add-on.
+
+For development, run `npm run ext:build` and load `extension/dist/manifest.json` from `about:debugging` → **This Firefox** → **Load Temporary Add-on**. Firefox removes it when it restarts, and it does not update itself.
 
 ## Set it up
 
@@ -67,6 +85,8 @@ Allow the extension in private windows from its Firefox add-on settings to use i
 
 | Situation                                                         | What you see                                                                                  |
 | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `npm run ext:release` with an `http:` `YAAWC_URL`                 | It stops: installed copies could never update                                                 |
+| `npm run ext:release` with a version already released             | It stops and asks you to raise `version`                                                      |
 | YAAWC unreachable, or it refused to load in Firefox               | The sidebar says it can't reach YAAWC, with **Check options**                                 |
 | No YAAWC address set                                              | The sidebar asks you to set one in the options                                                |
 | Page cannot be captured                                           | A message in the sidebar; the action does nothing                                             |

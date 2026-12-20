@@ -1,3 +1,7 @@
+# CI overrides this stage with the signed browser extension
+# (`--build-context extension=<dir>`); other builds ship without one.
+FROM scratch AS extension
+
 FROM node:24-slim AS builder
 
 WORKDIR /home/yaawc
@@ -48,6 +52,7 @@ COPY drizzle ./drizzle
 COPY --from=builder /home/yaawc/migrator/build ./build
 COPY --from=builder /home/yaawc/migrator/index.js ./migrate.js
 
+COPY --from=extension / ./browser-extension/
 COPY entrypoint.sh ./entrypoint.sh
 
 # Plain-JS TTS worker (src/lib/tts/ttsWorker.js). It is forked at runtime via a

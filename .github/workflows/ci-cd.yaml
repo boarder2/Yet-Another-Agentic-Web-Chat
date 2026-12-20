@@ -14,15 +14,72 @@ concurrency:
 env:
   NEXT_TELEMETRY_DISABLED: '1'
   ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+  # develop signs a separate add-on that installs beside main's and updates
+  # from its own release; every other ref uses main's.
+  EXTENSION_RELEASE: ${{ github.ref == 'refs/heads/develop' && 'browser-extension-develop' || 'browser-extension' }}
 
 jobs:
+  extension:
+    # Signs extension/manifest.json's version on AMO's unlisted channel the
+    # first time main (or develop) carries it, and publishes it to the
+    # $EXTENSION_RELEASE release, whose updates.json installed copies poll.
+    # Skipped when the version is already released or the AMO secrets are
+    # absent (forks).
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+      WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+      YAAWC_EXTENSION_ID: ${{ github.ref == 'refs/heads/develop' && 'browser-extension-develop@yaawc' || '' }}
+      YAAWC_EXTENSION_NAME: ${{ github.ref == 'refs/heads/develop' && 'YAAWC (develop)' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        run: |
+          xpi="yaawc-$(jq -r .version extension/manifest.json).xpi"
+          if [ -z "$WEB_EXT_API_KEY" ]; then echo "AMO secrets not set"; exit 0; fi
+          if gh release view "$EXTENSION_RELEASE" --json assets -q '.assets[].name' 2>/dev/null | grep -qx "$xpi"; then
+            echo "$xpi is already released"; exit 0
+          fi
+          echo "sign=true" >> "$GITHUB_OUTPUT"
+      - if: steps.check.outputs.sign
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      # Only tsc and web-ext run here, so skip the app's native install scripts.
+      - if: steps.check.outputs.sign
+        run: npm ci --ignore-scripts --fetch-timeout=600000
+      - if: steps.check.outputs.sign
+        run: |
+          DATA_DIR=signed npm run ext:release
+          gh release view "$EXTENSION_RELEASE" > /dev/null 2>&1 ||
+            gh release create "$EXTENSION_RELEASE" --target "$GITHUB_SHA" --latest=false \
+              --title "$EXTENSION_RELEASE" --notes "Signed Firefox extension builds; installed copies update from updates.json here."
+          gh release upload "$EXTENSION_RELEASE" signed/browser-extension/* --clobber
+        env:
+          EXTENSION_RELEASES_URL: ${{ github.server_url }}/${{ github.repository }}/releases/download/${{ env.EXTENSION_RELEASE }}
+
   docker:
     # The image build is the single gate: app.dockerfile runs lint + tsc + next
     # build, so a PR that fails any of them fails here. Push only on
     # push-to-main/develop or release; PRs build for validation but never publish.
+    needs: extension
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Fetch the signed browser extension
+        run: |
+          mkdir browser-extension-build
+          xpi="yaawc-$(jq -r .version extension/manifest.json).xpi"
+          gh release download "$EXTENSION_RELEASE" -p "$xpi" -D browser-extension-build ||
+            echo "No signed $xpi; the image ships without the extension"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
         if: github.event_name != 'pull_request'
@@ -44,6 +101,7 @@ jobs:
         with:
           context: .
           file: app.dockerfile
+          build-contexts: extension=./browser-extension-build
           platforms: linux/amd64
           push: ${{ github.event_name != 'pull_request' }}
           provenance: false

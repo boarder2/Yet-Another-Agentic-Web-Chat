@@ -22,7 +22,8 @@
     "db:push": "drizzle-kit migrate && drizzle-kit push",
     "db:generate": "drizzle-kit generate",
     "prepare": "husky",
-    "ext:build": "rm -rf extension/dist && tsc -p extension/tsconfig.json && cp extension/manifest.json extension/dist/ && cp extension/src/*.html extension/src/*.css extension/dist/extension/src/"
+    "ext:build": "rm -rf extension/dist && tsc -p extension/tsconfig.json && cp extension/manifest.json extension/dist/ && cp extension/src/*.html extension/src/*.css extension/dist/extension/src/ && mkdir extension/dist/icons && cp public/icon.png public/icon-50.png public/icon-100.png extension/dist/icons/",
+    "ext:release": "npm run ext:build && node extension/release.mjs"
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx,mjs,cjs}": [
@@ -118,7 +119,8 @@
     "prettier": "^3.8.1",
     "tailwindcss": "^4.0.0",
     "typescript": "^5",
-    "vitest": "^4.1.9"
+    "vitest": "^4.1.9",
+    "web-ext": "^10.10.0"
   },
   "overrides": {
     "onnxruntime-node": "1.24.3"

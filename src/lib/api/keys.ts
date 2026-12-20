@@ -28,6 +28,7 @@ export const qk = {
     ['openai-compatible-providers', id] as const,
   tools: ['tools'] as const,
   voices: ['tts', 'voices'] as const,
+  extensionRelease: ['browser-extension', 'release'] as const,
   workspaces: (archived?: boolean) => ['workspaces', { archived }] as const,
   workspace: (id: string) => ['workspaces', id] as const,
   files: filesKey,

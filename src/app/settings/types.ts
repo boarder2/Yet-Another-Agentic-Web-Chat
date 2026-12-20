@@ -38,6 +38,7 @@ export interface SettingsType {
 export type SectionKey =
   | 'appearance'
   | 'automation'
+  | 'browser-extension'
   | 'personalization'
   | 'voice'
   | 'memory'
@@ -66,6 +67,11 @@ export const SETTINGS_SECTIONS: {
 }[] = [
   { key: 'appearance', label: 'Appearance', group: 'General' },
   { key: 'automation', label: 'Automation', group: 'General' },
+  {
+    key: 'browser-extension',
+    label: 'Browser Extension',
+    group: 'General',
+  },
   { key: 'mcp-servers', label: 'MCP Servers', group: 'General' },
   { key: 'memory', label: 'Memory', group: 'General' },
   { key: 'persona-prompts', label: 'Persona Prompts', group: 'General' },

@@ -44,6 +44,7 @@ data/
 # AI stuff for planning and implementation
 .ai/
 docs/superpowers/
+docs/plans/
 .claude/settings.local.json
 
 certificates

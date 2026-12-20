@@ -31,7 +31,9 @@ RUN apt-get update \
   && apt-get clean && rm -rf /var/lib/apt/lists/* \
   && echo 'node ALL=(root) NOPASSWD:ALL' > /etc/sudoers.d/node \
   && chmod 0440 /etc/sudoers.d/node \
-  && chsh -s /usr/bin/zsh node
+  && chsh -s /usr/bin/zsh node \
+  && printf '%s\n' '# herdr-core serve strips containerEnv from its terminals; restore it from pid 1 without overriding what is set.' \
+  '[[ -n $HC_TERMINAL_ID ]] && while IFS= read -r -d "" kv; do [[ -v ${kv%%=*} ]] || export "$kv"; done < /proc/1/environ' >> /etc/zsh/zshenv
 
 # Enable Yarn via Corepack (ships with Node)
 RUN corepack enable
@@ -69,18 +71,14 @@ claude "$@"
 }
 EOF
 RUN curl -s https://ohmyposh.dev/install.sh | bash -s && echo 'eval "$(oh-my-posh init zsh --config /home/node/.omp/config/negligible-mine.omp.json)"' >> /home/node/.zshrc && \
-  curl -fsSL https://opencode.ai/install | bash && \
   curl -fsSL https://herdr.dev/install.sh | sh
 
-RUN mkdir -p /home/node/.persist/.claude /home/node/.persist/gh /home/node/.persist/keyrings /home/node/.persist/opencode-config /home/node/.persist/opencode-data /home/node/.persist/opencode-state /home/node/.persist/herdr /home/node/.persist/herdr-core /home/node/.persist/pi /home/node/.config /home/node/.local/share /home/node/.local/state \
+RUN mkdir -p /home/node/.persist/.claude /home/node/.persist/gh /home/node/.persist/keyrings /home/node/.persist/herdr /home/node/.persist/herdr-core /home/node/.persist/pi /home/node/.config /home/node/.local/share \
   && touch /home/node/.persist/.claude.json /home/node/.persist/.zsh_history \
   && printf '%s\n' '# Herdr.app drives the container through herdr-core (`hc`), which reads this config, not ~/.config/herdr.' 'shell = ["/usr/bin/zsh"]' > /home/node/.persist/herdr-core/config.toml \
   && if [ -d /home/node/.claude ] && [ ! -L /home/node/.claude ]; then cp -a /home/node/.claude/. /home/node/.persist/.claude/ && rm -rf /home/node/.claude; fi \
   && if [ -d /home/node/.config/gh ] && [ ! -L /home/node/.config/gh ]; then cp -a /home/node/.config/gh/. /home/node/.persist/gh/ && rm -rf /home/node/.config/gh; fi \
   && if [ -d /home/node/.local/share/keyrings ] && [ ! -L /home/node/.local/share/keyrings ]; then cp -a /home/node/.local/share/keyrings/. /home/node/.persist/keyrings/ && rm -rf /home/node/.local/share/keyrings; fi \
-  && if [ -d /home/node/.config/opencode ] && [ ! -L /home/node/.config/opencode ]; then cp -a /home/node/.config/opencode/. /home/node/.persist/opencode-config/ && rm -rf /home/node/.config/opencode; fi \
-  && if [ -d /home/node/.local/share/opencode ] && [ ! -L /home/node/.local/share/opencode ]; then cp -a /home/node/.local/share/opencode/. /home/node/.persist/opencode-data/ && rm -rf /home/node/.local/share/opencode; fi \
-  && if [ -d /home/node/.local/state/opencode ] && [ ! -L /home/node/.local/state/opencode ]; then cp -a /home/node/.local/state/opencode/. /home/node/.persist/opencode-state/ && rm -rf /home/node/.local/state/opencode; fi \
   && if [ -d /home/node/.config/herdr ] && [ ! -L /home/node/.config/herdr ]; then cp -a /home/node/.config/herdr/. /home/node/.persist/herdr/ && rm -rf /home/node/.config/herdr; fi \
   && if [ -d /home/node/.pi ] && [ ! -L /home/node/.pi ]; then cp -a /home/node/.pi/. /home/node/.persist/pi/ && rm -rf /home/node/.pi; fi \
   && if [ -f /home/node/.claude.json ] && [ ! -L /home/node/.claude.json ]; then cp /home/node/.claude.json /home/node/.persist/.claude.json && rm -f /home/node/.claude.json; fi \
@@ -88,9 +86,6 @@ RUN mkdir -p /home/node/.persist/.claude /home/node/.persist/gh /home/node/.pers
   && ln -sfn /home/node/.persist/.claude /home/node/.claude \
   && ln -sfn /home/node/.persist/gh /home/node/.config/gh \
   && ln -sfn /home/node/.persist/keyrings /home/node/.local/share/keyrings \
-  && ln -sfn /home/node/.persist/opencode-config /home/node/.config/opencode \
-  && ln -sfn /home/node/.persist/opencode-data /home/node/.local/share/opencode \
-  && ln -sfn /home/node/.persist/opencode-state /home/node/.local/state/opencode \
   && ln -sfn /home/node/.persist/herdr /home/node/.config/herdr \
   && ln -sfn /home/node/.persist/herdr-core /home/node/.config/herdr-core \
   && ln -sfn /home/node/.persist/pi /home/node/.pi \

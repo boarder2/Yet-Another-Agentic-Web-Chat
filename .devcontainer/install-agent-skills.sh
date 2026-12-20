@@ -24,5 +24,5 @@ install_skill() {
   printf '%s\n' "$skill" > "$1/SKILL.md"
 }
 
-install_skill "$HOME/.agents/skills/herdr-core" # Pi, and OpenCode's compatibility source
+install_skill "$HOME/.agents/skills/herdr-core" # Pi
 install_skill "$HOME/.claude/skills/herdr-core" # Claude Code personal skills

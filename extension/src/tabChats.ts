@@ -30,6 +30,12 @@ export function removeTab(map: TabChats, tabId: number): TabChats {
   return rest;
 }
 
+/** The tab shows an unsent new chat: nothing to start fresh from. */
+export const isFreshChat = (map: TabChats, tabId: number) => {
+  const { chatId, live } = tabChat(map, tabId);
+  return !chatId && !live;
+};
+
 /** One embed per tab: kept while the tab is shown or its run is live. */
 export const keepsFrame = (map: TabChats, tabId: number, active: boolean) =>
   active || tabChat(map, tabId).live;

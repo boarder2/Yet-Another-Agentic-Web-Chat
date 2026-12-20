@@ -13,6 +13,8 @@ Distribution: builds are signed on AMO's unlisted channel — by CI into the `br
 
 The extension decides every page read; YAAWC never names a tab. A read always captures the tab the requesting iframe is bound to, after the shell's policy (`extension/src/policy.ts`: denylist, restricted pages, ask/allow, per-origin grants never applied in private windows) and, when it says ask, the consent bar. A capture whose site differs from the one decided on (the tab navigated meanwhile) is refused, never sent. User actions (context menu, Attach this page) are consent in themselves. Captured HTML is extracted server-side, so the extension ships no parser.
 
+Context-menu actions (`extension/src/menus.ts`) go to the tab's sidebar chat, or a fresh one when the options say so, except the two new-tab summaries: those open a detached `/?q=Summarize <url>` tab (`&private=1` from a private window) that has no bridge, so it never gets tab context or page reads. `ChatWindow` holds auto-send `start`s and sends them one at a time whenever the chat is idle, since a steer is text-only and cannot carry a capture.
+
 ## Bridge (`src/lib/browserExtension/protocol.ts`)
 
 Import-free and versioned (`BRIDGE_VERSION`), because the extension imports it as a plain ES module. The shell posts `hello` with a `MessagePort` to the embed's origin, retrying until `ready`; everything after flows over the port. Shell → embed: `hello{private}`, `tabContext{url,title,readable}`, `start{prompt?,capture?,focusMode?,autoSend}`, `pageRead{approvalId,result}`. Embed → shell: `ready{chatId}`, `chatChanged`, `requestPageRead{approvalId,reason}`, `runState{live}`. Both sides validate with `parse*Message`, which drop malformed, unknown, or wrong-version messages.

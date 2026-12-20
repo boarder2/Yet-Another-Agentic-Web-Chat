@@ -1,6 +1,6 @@
 # Browser extension
 
-The YAAWC Firefox extension opens a chat in Firefox's sidebar beside the page you are reading. Each tab keeps its own chat. You can attach the page, summarize a link or the page from the context menu, ask about a selection, and let the agent read the live page after you approve it. The sidebar shows YAAWC itself, so chats use your normal models, settings, and history.
+The YAAWC Firefox extension opens a chat in Firefox's sidebar beside the page you are reading. Each tab keeps its own chat. You can attach the page, summarize a link or the page from the context menu (in the sidebar or a new YAAWC tab), ask about a selection, and let the agent read the live page after you approve it. The sidebar shows YAAWC itself, so chats use your normal models, settings, and history.
 
 ## Install the extension
 
@@ -34,6 +34,7 @@ For development, run `npm run ext:build` and load `extension/dist/manifest.json`
 Open the extension's options (the gear in the sidebar, or **Settings** for YAAWC in `about:addons`):
 
 - **YAAWC address**: the base URL you use to open YAAWC, such as `http://192.168.1.10:3000`. Firefox must be able to reach it directly. **Test connection** loads YAAWC the way the sidebar does and reports whether it answered.
+- **Context-menu actions in the sidebar use**: **This tab's chat** (the default) or **A new chat**, which starts a fresh chat for the tab first. It applies to every context-menu action except the new-tab summaries.
 - **Site access**: reading a page for the agent and the sidebar's **Attach this page** need access to websites, which Firefox asks you to grant. Context-menu actions work without it.
 - **Ask before the agent reads a page** (on by default), **Forget "Always on this site" choices**, and the **denylist**: sites the extension never reads or names to YAAWC. The list starts with common webmail, bank, and payment sites; add one host per line, and subdomains are included.
 
@@ -46,6 +47,11 @@ Open the sidebar with **Ctrl+Shift+Y** or Firefox's sidebar menu. Its toolbar ha
 - **Summarize this page** (page context menu): captures the page and sends "Summarize this page" with it.
 - **Summarize this link** (link context menu): asks YAAWC to summarize the linked URL in Web Search, which fetches it from the YAAWC server.
 - **Ask YAAWC about selection** (selection context menu): attaches the selected text and focuses the composer for your question.
+- **Summarize this page in a new YAAWC tab** / **Summarize this link in a new YAAWC tab** (http and https pages and links only): open a new chat in a regular YAAWC tab beside the page, which asks YAAWC to summarize the URL in Web Search. The YAAWC server fetches the URL, so it sees what a signed-out visitor sees, not the page as captured. The tab has no link to the extension: it gets no tab context, and its agent cannot read the browser page. Summaries started this way use your default search model when one is set (**Settings → Default Search**), and from a private window they start a private chat.
+
+When Firefox shows more than one YAAWC item in a menu, it groups them under a **YAAWC** submenu.
+
+If the tab's chat is still answering when you choose a summary, a notice says so and the summary sends as soon as the answer finishes. Choosing several queues them in order.
 
 An attached page is converted to Markdown on the YAAWC server, shown as an **Attached page** source, and kept with your message in the chat. Editing or rewriting that message sends it without the page.
 
@@ -88,7 +94,7 @@ Allow the extension in private windows from its Firefox add-on settings to use i
 | `npm run ext:release` with an `http:` `YAAWC_URL`                 | It stops: installed copies could never update                                                 |
 | `npm run ext:release` with a version already released             | It stops and asks you to raise `version`                                                      |
 | YAAWC unreachable, or it refused to load in Firefox               | The sidebar says it can't reach YAAWC, with **Check options**                                 |
-| No YAAWC address set                                              | The sidebar asks you to set one in the options                                                |
+| No YAAWC address set                                              | The sidebar asks you to set one in the options; a new-tab summary opens the options instead   |
 | Page cannot be captured                                           | A message in the sidebar; the action does nothing                                             |
 | Page too large                                                    | "This page is too large to attach (10 MiB limit)."                                            |
 | Attachment expired before sending                                 | "The attached page expired. Attach it again."                                                 |

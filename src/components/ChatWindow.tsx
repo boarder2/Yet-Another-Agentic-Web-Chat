@@ -1831,10 +1831,11 @@ const ChatWindow = ({
     }: EmbedStart) => {
       if (requestedFocusMode) setFocusMode(requestedFocusMode);
       if (autoSend && prompt) {
-        sendMessage(prompt, {
-          focusMode: requestedFocusMode,
-          pageCapture: attachment,
-        });
+        if (loading) toast('Still answering. Your request sends next.');
+        setHeldStarts((held) => [
+          ...held,
+          { prompt, attachment, focusMode: requestedFocusMode, autoSend },
+        ]);
         return;
       }
       if (attachment) embed?.setAttachment(attachment);
@@ -1842,6 +1843,20 @@ const ChatWindow = ({
     },
     pageRead: answerPageRead,
   };
+  // Auto-sends wait for an idle chat, one per run: a steer is text-only, so a
+  // capture cannot ride on one.
+  const [heldStarts, setHeldStarts] = useState<EmbedStart[]>([]);
+  useEffect(() => {
+    const [next, ...rest] = heldStarts;
+    if (!next?.prompt || loading) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    sendMessage(next.prompt, {
+      focusMode: next.focusMode,
+      pageCapture: next.attachment,
+    });
+    setHeldStarts(rest);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heldStarts, loading]);
   const latestEmbedHandlers = useRef(embedHandlers);
   useEffect(() => {
     latestEmbedHandlers.current = embedHandlers;
@@ -1857,11 +1872,13 @@ const ChatWindow = ({
     return () => setEmbedHandlers(null);
   }, [setEmbedHandlers, isReady]);
 
-  // Keeps the tab's iframe alive in the sidebar while the run is live.
+  // Keeps the tab's iframe alive in the sidebar while the run is live or a
+  // held start still has to send.
   const postToShell = embed?.post;
+  const live = loading || heldStarts.length > 0;
   useEffect(() => {
-    postToShell?.({ v: 1, type: 'runState', live: loading });
-  }, [postToShell, loading]);
+    postToShell?.({ v: 1, type: 'runState', live });
+  }, [postToShell, live]);
 
   // Pick up a first message handed off from the home route (see
   // pendingWorkspaceFirstSend) once this shell-wrapped /c/new instance is ready.

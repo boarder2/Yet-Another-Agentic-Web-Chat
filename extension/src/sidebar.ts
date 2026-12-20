@@ -27,6 +27,7 @@ import {
 } from './settings.ts';
 import {
   embedPath,
+  isFreshChat,
   keepsFrame,
   removeTab,
   setChat,
@@ -386,12 +387,14 @@ async function attachActivePage() {
 el('attach').addEventListener('click', () => void attachActivePage());
 el('reattach').addEventListener('click', () => void attachActivePage());
 
-el('new-chat').addEventListener('click', async () => {
-  if (activeTabId === null) return;
-  const tabId = activeTabId;
+async function newChat(tabId: number) {
   await updateChats(setChat(setLive(chats, tabId, false), tabId, null));
   removeFrame(tabId);
-  activate(tabId);
+  if (tabId === activeTabId) activate(tabId);
+}
+
+el('new-chat').addEventListener('click', () => {
+  if (activeTabId !== null) void newChat(activeTabId);
 });
 
 el('open').addEventListener('click', () => {
@@ -416,6 +419,9 @@ async function pullQueued() {
     if ('error' in action) {
       toast(action.error);
       continue;
+    }
+    if (settings.menuChat === 'new' && !isFreshChat(chats, action.tabId)) {
+      await newChat(action.tabId);
     }
     const frame = sendTo(action.tabId, action.start);
     if (action.start.capture) frame.attachedUrl = action.start.capture.url;

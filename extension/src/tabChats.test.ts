@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   embedPath,
+  isFreshChat,
   keepsFrame,
   removeTab,
   setChat,
@@ -34,5 +35,11 @@ describe('tab ↔ chat map', () => {
     expect(tabChat(map, 1)).toEqual({ chatId: null, live: false });
     map = removeTab(setChat(map, 1, 'chat-b'), 1);
     expect(map).toEqual({});
+  });
+
+  it('a tab is on a fresh chat until it has one or a run is live', () => {
+    expect(isFreshChat({}, 1)).toBe(true);
+    expect(isFreshChat(setLive({}, 1, true), 1)).toBe(false);
+    expect(isFreshChat(setChat({}, 1, 'chat-a'), 1)).toBe(false);
   });
 });

@@ -7,6 +7,7 @@ const el = <T extends HTMLElement = HTMLElement>(id: string) =>
 const baseUrl = el<HTMLInputElement>('base-url');
 const ask = el<HTMLInputElement>('ask');
 const denylist = el<HTMLTextAreaElement>('denylist');
+const menuChat = el<HTMLSelectElement>('menu-chat');
 const status = (text: string) => (el('status').textContent = text);
 
 async function renderAccess() {
@@ -20,6 +21,7 @@ async function init() {
   baseUrl.value = settings.baseUrl;
   ask.checked = settings.askBeforeRead;
   denylist.value = settings.denylist.join('\n');
+  menuChat.value = settings.menuChat;
   await renderAccess();
 }
 
@@ -33,6 +35,7 @@ el('save').addEventListener('click', async () => {
     baseUrl: normalized,
     askBeforeRead: ask.checked,
     denylist: hosts,
+    menuChat: menuChat.value === 'new' ? 'new' : 'current',
   });
   status('Saved.');
 });

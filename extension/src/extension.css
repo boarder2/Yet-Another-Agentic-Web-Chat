@@ -129,6 +129,7 @@ body.options {
   font-weight: 600;
 }
 .options input[type='url'],
+.options select,
 .options textarea {
   box-sizing: border-box;
   width: 100%;

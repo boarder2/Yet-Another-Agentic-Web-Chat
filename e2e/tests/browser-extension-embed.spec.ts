@@ -136,6 +136,64 @@ test.describe('browser extension embed', () => {
     await expect(chip).toHaveCount(0);
   });
 
+  test('an auto-send start while a run is live sends with its capture once the run ends', async ({
+    page,
+    request,
+  }) => {
+    const workspaceId = await seedWorkspace(request, {
+      modelOverride: {
+        chatProvider: 'test',
+        chatModel: 'test-slow',
+        systemProvider: 'test',
+        systemModel: 'test-direct',
+      },
+    });
+    const frame = await openEmbed(page, `/embed/chat?workspace=${workspaceId}`);
+    const chatBodies: {
+      message: { content: string };
+      pageCaptureId?: string;
+    }[] = [];
+    page.on('request', (r) => {
+      if (r.url().endsWith('/api/chat') && r.method() === 'POST') {
+        chatBodies.push(r.postDataJSON());
+      }
+    });
+    await frame.locator('#message-input').fill('Answer slowly');
+    await frame.locator('button[type="submit"]').click();
+    await expect
+      .poll(async () =>
+        (await received(page)).filter((m) => m.type === 'runState').at(-1),
+      )
+      .toMatchObject({ live: true });
+
+    await send(page, {
+      type: 'start',
+      prompt: 'Summarize this page',
+      capture: {
+        ...TAB,
+        capturedAt: Date.now(),
+        html: '<html><body><p>Run the installer.</p></body></html>',
+      },
+      autoSend: true,
+    });
+    await expect(frame.getByText('Still answering.')).toBeVisible();
+    expect(chatBodies).toHaveLength(1);
+
+    await expect.poll(() => chatBodies.length, { timeout: 30_000 }).toBe(2);
+    expect(chatBodies[1].message.content).toBe('Summarize this page');
+    expect(chatBodies[1].pageCaptureId).toEqual(expect.any(String));
+    // The shell never sees the run end between the two turns, so a hidden
+    // tab's frame survives until the held start has sent.
+    await expect
+      .poll(async () =>
+        (await received(page))
+          .filter((m) => m.type === 'runState')
+          .map((m) => m.live)
+          .filter((live, i, all) => live !== all[i - 1]),
+      )
+      .toEqual([true, false]);
+  });
+
   test('an agent page read is requested from the shell and its answer completes the run', async ({
     page,
     request,

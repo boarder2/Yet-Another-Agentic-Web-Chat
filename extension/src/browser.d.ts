@@ -35,6 +35,8 @@ declare namespace browser {
       id: string;
       title: string;
       contexts: readonly string[];
+      documentUrlPatterns?: readonly string[];
+      targetUrlPatterns?: readonly string[];
     }): void;
     function removeAll(): Promise<void>;
     const onClicked: Event<(info: OnClickData, tab?: Tab) => void>;
@@ -73,7 +75,11 @@ declare namespace browser {
       active?: boolean;
       windowId?: number;
     }): Promise<Tab[]>;
-    function create(props: { url: string }): Promise<Tab>;
+    function create(props: {
+      url: string;
+      windowId?: number;
+      openerTabId?: number;
+    }): Promise<Tab>;
     /** Resolves to a data URL; needs the all-sites host permission. */
     function captureTab(
       tabId: number,

@@ -6,6 +6,8 @@ export interface Settings extends ReadSettings {
   baseUrl: string;
   /** Origins the user chose "Always on this site" for (never in private windows). */
   siteGrants: string[];
+  /** Where context-menu actions bound for the sidebar start: the tab's chat or a new one. */
+  menuChat: 'current' | 'new';
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -13,6 +15,7 @@ export const DEFAULT_SETTINGS: Settings = {
   askBeforeRead: true,
   denylist: DEFAULT_DENYLIST,
   siteGrants: [],
+  menuChat: 'current',
 };
 
 export async function loadSettings(): Promise<Settings> {

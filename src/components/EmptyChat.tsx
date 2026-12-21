@@ -26,6 +26,7 @@ const HOME_PEEK_MIN_HEIGHT =
 
 const EmptyChat = ({
   sendMessage,
+  draft,
   focusMode,
   setFocusMode,
   systemPromptIds,
@@ -53,6 +54,7 @@ const EmptyChat = ({
   enabledSkills,
 }: {
   sendMessage: (message: string) => void;
+  draft?: { text: string };
   focusMode: string;
   setFocusMode: (mode: string) => void;
   systemPromptIds: string[];
@@ -137,6 +139,7 @@ const EmptyChat = ({
       firstMessage={true}
       loading={false}
       sendMessage={sendMessage}
+      draft={draft}
       focusMode={focusMode}
       setFocusMode={setFocusMode}
       fileIds={fileIds}

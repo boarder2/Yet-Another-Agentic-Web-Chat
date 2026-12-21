@@ -159,7 +159,8 @@ const MessageInput = ({
         modelsData?.chatModelProviders,
       ));
   const [message, setMessage] = useState(initialMessage || '');
-  const [appliedDraft, setAppliedDraft] = useState(draft);
+  // Starts unapplied: a rejected first send remounts the composer with its draft.
+  const [appliedDraft, setAppliedDraft] = useState<{ text: string }>();
   if (draft !== appliedDraft) {
     setAppliedDraft(draft);
     if (draft) setMessage((cur) => withDraft(draft.text, cur));

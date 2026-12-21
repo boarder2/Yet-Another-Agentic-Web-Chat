@@ -81,7 +81,7 @@ While the agent works, a message sent from the composer redirects it instead of 
 
 ## Search from a browser
 
-YAAWC publishes an OpenSearch descriptor at `/api/opensearch`. A browser search-engine entry can send `?q=` requests to the home route, which starts a chat using the saved default search model. Autocomplete is provided by the resolved search provider when that capability is available.
+YAAWC publishes an OpenSearch descriptor at `/api/opensearch`. A browser search-engine entry can send `?q=` requests to the home route, which starts a chat using the saved default search model. If that model is unavailable, the query is left in the composer and your previous Chat model is selected again. Autocomplete is provided by the resolved search provider when that capability is available.
 
 ## Prerequisites and limits
 
@@ -94,5 +94,7 @@ YAAWC publishes an OpenSearch descriptor at `/api/opensearch`. A browser search-
 ## If a run does not work
 
 A missing model or encryption passphrase is reported before the run starts. Search providers can return no results or fail to provide a particular capability; the UI reflects unavailable image or video panels rather than inventing results. A URL that cannot be fetched, a PDF without extractable text, or a video without a usable transcript cannot be cited. If a run is stopped, cancelled, interrupted for user input, or disconnected, open it again from History to see its persisted state.
+
+A message the server does not accept creates no chat and changes no thread: your text, images, and attached page return to the composer. A rejected edit or regenerate leaves the thread as it was, and an edit's new text returns to the composer. An expired page attachment has to be attached again. If sending fails after the server saved the message, the chat opens with what was saved.
 
 For data boundaries, external services, private sessions, and deletion behavior, see [Privacy and data](./privacy-and-data.md). For provider setup, see [Models and providers](./models-and-providers.md).

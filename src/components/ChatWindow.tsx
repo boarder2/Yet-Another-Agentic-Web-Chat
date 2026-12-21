@@ -93,6 +93,7 @@ import NextError from 'next/error';
 import {
   useLocalStorageBoolean,
   useLocalStorageString,
+  writeLocalStorageBatch,
 } from '@/lib/hooks/useLocalStorage';
 import { DEFAULT_CONTEXT_WINDOW } from '@/lib/models/presets';
 import { placeCompactionMarkers } from '@/lib/utils/compactionMarkers';
@@ -182,6 +183,24 @@ const checkConfig = async (
 };
 
 type MonitorLink = { id: string; role: 'main' | 'check' };
+
+/** Whether the server kept `content` as `messageId`, for a send that failed. */
+const isMessageSaved = async (
+  chatId: string,
+  messageId: string,
+  content: string,
+) => {
+  try {
+    const data = await apiFetch<{
+      messages: { messageId: string; content: string }[];
+    }>(`/api/chats/${chatId}`);
+    return data.messages.some(
+      (m) => m.messageId === messageId && m.content === content,
+    );
+  } catch {
+    return false;
+  }
+};
 
 const loadMessages = async (
   chatId: string,
@@ -348,6 +367,7 @@ const loadMessages = async (
 let pendingWorkspaceFirstSend: {
   message: string;
   images?: ImageAttachment[];
+  onRejected?: (error: string) => string;
 } | null = null;
 
 // Fields of ChatStreamState that affect what is rendered. A reducer transition
@@ -689,6 +709,9 @@ const ChatWindow = ({
   // reader loop keeps the request open after navigation, making the run look
   // "still watched" and marking it read.
   const streamAbortRef = useRef<AbortController | null>(null);
+  // Set while a send awaits the server's answer; `hidden` records that the tab
+  // was hidden meanwhile.
+  const pendingSendRef = useRef<{ hidden: boolean } | null>(null);
   // The active run's user message id (run key). Tracked so resume-submit
   // handlers can re-attach to the stream after answering an approval — needed
   // when the run was reconstructed (server restart / hub eviction) and no live
@@ -1013,6 +1036,11 @@ const ChatWindow = ({
   useEffect(() => {
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
+        // Disconnecting an unanswered send would miss its rejection.
+        if (pendingSendRef.current) {
+          pendingSendRef.current.hidden = true;
+          return;
+        }
         const ac = streamAbortRef.current;
         if (ac && !ac.signal.aborted) {
           ac.abort();
@@ -1358,6 +1386,8 @@ const ChatWindow = ({
       images?: ImageAttachment[];
       focusMode?: string;
       pageCapture?: PageCaptureRef;
+      /** The server saved nothing; returns the error to show. */
+      onRejected?: (error: string) => string;
     },
   ) => {
     setScrollTrigger((x) => (x === 0 ? -1 : 0));
@@ -1401,18 +1431,26 @@ const ChatWindow = ({
           : pendingImages.length > 0
             ? [...pendingImages]
             : undefined;
-      pendingWorkspaceFirstSend = { message, images: deferredImages };
+      pendingWorkspaceFirstSend = {
+        message,
+        images: deferredImages,
+        onRejected: options?.onRejected,
+      };
       router.replace(`/workspaces/${targetWorkspaceId}/c/new`);
       return;
     }
 
     setLoading(true);
+    // A returned draft lasts until the next send, so a remounted composer
+    // still picks it up.
+    setComposerDraft(undefined);
 
     // If the user is editing or rewriting a message, truncate local UI state.
     // The server handles DB truncation in handleHistorySave (authoritative).
     const rewriteIndex = messages.findIndex(
       (msg) => msg.messageId === options?.messageId,
     );
+    const truncated = rewriteIndex === -1 ? [] : messages.slice(rewriteIndex);
     if (rewriteIndex !== -1) {
       setMessages((prev) => {
         return [...prev.slice(0, rewriteIndex)];
@@ -1479,59 +1517,63 @@ const ChatWindow = ({
     setPendingImages([]);
     if (pageCapture) embed?.setAttachment(null);
 
-    // If this is a new chat (no chatId in URL), replace the URL to include the
-    // new chatId. Use history.replaceState rather than router.replace: a real
-    // route navigation would unmount this streaming ChatWindow and mount a
-    // fresh one (different page component + key) that reloads from the DB,
-    // making the chat content visibly disappear and re-render mid-stream. Next
-    // syncs usePathname/useSearchParams from history.replaceState, so the URL
-    // updates in place while this instance keeps streaming uninterrupted.
-    if (messages.length <= 1) {
-      const wsId = workspaceId ?? selectedWorkspaceId;
-      const newUrl = embed
-        ? `/embed/chat/${chatId}`
-        : wsId
-          ? `/workspaces/${wsId}/c/${chatId}`
-          : `/c/${chatId}`;
-      window.history.replaceState(null, '', newUrl);
-      embed?.post({ v: 1, type: 'chatChanged', chatId: chatId! });
-      // The interim title (matches what chat creation writes to the DB) until
-      // the auto-title `setChatTitle` effect replaces it when the first answer
-      // completes.
-      setTitle(message);
-      // The chat row is created server-side on this first message; invalidate
-      // the cached chat lists so history/sidebar show it instead of waiting out
-      // the default staleTime.
-      queryClient.invalidateQueries({ queryKey: qk.chatsRoot });
-    }
+    // Applied once the server accepts the send, so a rejected one leaves no
+    // trace of a chat that was never created.
+    const commitSend = () => {
+      // If this is a new chat (no chatId in URL), replace the URL to include
+      // the new chatId. Use history.replaceState rather than router.replace: a
+      // real route navigation would unmount this streaming ChatWindow and mount
+      // a fresh one (different page component + key) that reloads from the DB,
+      // making the chat content visibly disappear and re-render mid-stream.
+      // Next syncs usePathname/useSearchParams from history.replaceState, so the
+      // URL updates in place while this instance keeps streaming uninterrupted.
+      if (messages.length <= 1) {
+        const wsId = workspaceId ?? selectedWorkspaceId;
+        const newUrl = embed
+          ? `/embed/chat/${chatId}`
+          : wsId
+            ? `/workspaces/${wsId}/c/${chatId}`
+            : `/c/${chatId}`;
+        window.history.replaceState(null, '', newUrl);
+        embed?.post({ v: 1, type: 'chatChanged', chatId: chatId! });
+        // The interim title (matches what chat creation writes to the DB) until
+        // the auto-title `setChatTitle` effect replaces it when the first answer
+        // completes.
+        setTitle(message);
+        // The chat row is created server-side on this first message; invalidate
+        // the cached chat lists so history/sidebar show it instead of waiting
+        // out the default staleTime.
+        queryClient.invalidateQueries({ queryKey: qk.chatsRoot });
+      }
 
-    // Optimistically register this run in the active-runs cache. While this
-    // chat stays open the entry is the foreground run and is filtered out of
-    // the sidebar's in-progress flare; the moment the user navigates away it
-    // becomes a backgrounded run, so seeding it here lets the flare surface
-    // immediately instead of waiting for the next poll/refetch round-trip.
-    queryClient.setQueryData<ActiveRunsData>(qk.activeRuns, (old) => {
-      const base = old ?? {
-        active: [],
-        stale: [],
-        unreadCount: 0,
-        monitorUnreadCount: 0,
-        awaitingAttentionCount: 0,
-      };
-      if (base.active.some((r) => r.chatId === chatId)) return base;
-      return {
-        ...base,
-        active: [
-          ...base.active,
-          {
-            chatId: chatId!,
-            messageId,
-            startedAt: Date.now(),
-            status: 'running' as const,
-          },
-        ],
-      };
-    });
+      // Optimistically register this run in the active-runs cache. While this
+      // chat stays open the entry is the foreground run and is filtered out of
+      // the sidebar's in-progress flare; the moment the user navigates away it
+      // becomes a backgrounded run, so seeding it here lets the flare surface
+      // immediately instead of waiting for the next poll/refetch round-trip.
+      queryClient.setQueryData<ActiveRunsData>(qk.activeRuns, (old) => {
+        const base = old ?? {
+          active: [],
+          stale: [],
+          unreadCount: 0,
+          monitorUnreadCount: 0,
+          awaitingAttentionCount: 0,
+        };
+        if (base.active.some((r) => r.chatId === chatId)) return base;
+        return {
+          ...base,
+          active: [
+            ...base.active,
+            {
+              chatId: chatId!,
+              messageId,
+              startedAt: Date.now(),
+              status: 'running' as const,
+            },
+          ],
+        };
+      });
+    };
 
     const contextWindowSize = parseInt(
       localStorage.getItem('contextWindowSize') ||
@@ -1655,7 +1697,9 @@ const ChatWindow = ({
     const abortController = new AbortController();
     streamAbortRef.current = abortController;
 
-    let res: Response;
+    const pending = { hidden: false };
+    pendingSendRef.current = pending;
+    let res: Response | undefined;
     try {
       res = await clientFetch('/api/chat', {
         method: 'POST',
@@ -1667,16 +1711,64 @@ const ChatWindow = ({
       });
     } catch (err) {
       // Aborted on unmount/navigation — run continues server-side.
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      throw err;
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        pendingSendRef.current = null;
+        return;
+      }
+      console.error('Failed to send the message:', err);
     }
 
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      dispatch({
-        type: 'error',
-        data: body.error ?? body.message ?? 'Failed to send the message.',
-      });
+    const stillHidden = () =>
+      pending.hidden && document.visibilityState === 'hidden';
+
+    if (!res?.ok) {
+      const body = await res?.json().catch(() => ({}));
+      const error =
+        body?.error ?? body?.message ?? 'Failed to send the message.';
+      // A 4xx is turned away before anything is saved; otherwise ask.
+      const saved =
+        (!res || res.status >= 500) &&
+        (await isMessageSaved(chatId!, messageId, message));
+      pendingSendRef.current = null;
+      if (abortController.signal.aborted) return;
+      // Nothing is streaming, so hiding the tab has nothing to resume.
+      streamAbortRef.current = null;
+
+      if (saved) {
+        commitSend();
+        dispatch({ type: 'error', data: error });
+        if (stillHidden()) suspendedForHiddenRef.current = true;
+        else resumeFromHiddenRef.current();
+        return;
+      }
+
+      setMessages((prev) => [
+        ...prev.filter((m) => m.messageId !== messageId),
+        ...truncated,
+      ]);
+      // A regenerate re-sends what the thread already shows.
+      if (message && (!options?.messageId || options.editMode)) {
+        setComposerDraft({ text: message });
+      }
+      // An edit's images are its own; any others came from the composer.
+      if (messageImages && !options?.editMode) {
+        setPendingImages((current) => [...messageImages, ...current]);
+      }
+      // An expired capture cannot be sent again.
+      if (!options?.messageId && pageCapture && res?.status !== 410) {
+        embed?.setAttachment(pageCapture);
+      }
+      dispatch({ type: 'error', data: options?.onRejected?.(error) ?? error });
+      return;
+    }
+
+    pendingSendRef.current = null;
+    if (abortController.signal.aborted) return;
+    commitSend();
+    // Hidden while unanswered: disconnect now, so the run counts as unwatched.
+    if (stillHidden()) {
+      abortController.abort();
+      suspendedForHiddenRef.current = true;
       return;
     }
     if (!res.body) throw new Error('No response body');
@@ -1784,6 +1876,8 @@ const ChatWindow = ({
       // model for one half of the selection.
       const hasSearchModelOverride =
         searchChatModelProvider !== null || searchChatModel !== null;
+      const previousProvider = localStorage.getItem('chatModelProvider');
+      const previousModel = localStorage.getItem('chatModel');
       if (hasSearchModelOverride) {
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setChatModelProvider({
@@ -1798,7 +1892,27 @@ const ChatWindow = ({
         localStorage.setItem('chatModel', searchChatModel ?? '');
       }
 
-      sendMessage(initialMessage);
+      sendMessage(initialMessage, {
+        onRejected: (error) => {
+          // The query is back in the composer; a reload must not resend it.
+          const url = new URL(window.location.href);
+          url.searchParams.delete('q');
+          window.history.replaceState(null, '', url);
+
+          // A half-set override is rejected as a malformed reference.
+          const searchModelAtFault =
+            hasSearchModelOverride &&
+            (error === 'Invalid chat model' ||
+              !searchChatModel ||
+              !searchChatModelProvider);
+          if (!searchModelAtFault) return error;
+          writeLocalStorageBatch([
+            ['chatModelProvider', previousProvider],
+            ['chatModel', previousModel],
+          ]);
+          return `${error}. Check the Default Search model in Settings.`;
+        },
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isConfigReady, isReady, initialMessage]);
@@ -1889,10 +2003,10 @@ const ChatWindow = ({
       // One-shot auto-send of the handed-off message, mirroring the initial
       // query effect above.
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      sendMessage(
-        pending.message,
-        pending.images ? { images: pending.images } : undefined,
-      );
+      sendMessage(pending.message, {
+        images: pending.images,
+        onRejected: pending.onRejected,
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isConfigReady, isReady]);
@@ -2394,6 +2508,7 @@ const ChatWindow = ({
               ) : (
                 <EmptyChat
                   sendMessage={sendMessage}
+                  draft={composerDraft}
                   focusMode={focusMode}
                   setFocusMode={setFocusMode}
                   systemPromptIds={systemPromptIds}

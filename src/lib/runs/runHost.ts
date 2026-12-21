@@ -10,6 +10,7 @@ import {
   upsertArtifactWidget,
   type ToolCallPayload,
   type SteerPayload,
+  scrubRunningToolMarkup,
   type SubagentPayload,
 } from '@/lib/widgets/envelope';
 import {
@@ -96,19 +97,6 @@ setEventPersister((run, seqEvent) => {
 });
 
 // ── Helpers ────────────────────────────────────────────────────────────────
-
-/**
- * Rewrite any still-"running" tool/subagent widgets in persisted content to a
- * terminal state. On cancel the run is over, so nothing should keep spinning;
- * without this a cancelled chat renders frozen spinners for the in-flight tool.
- * Handles both the current fenced-JSON format and legacy `status="running"`
- * attribute markup (old messages, no data migration).
- */
-function scrubRunningToolMarkup(content: string): string {
-  return content
-    .replace(/"status":"running"/g, '"status":"error"')
-    .replace(/status="running"/g, 'status="error"');
-}
 
 function isModelStatsV2(value: unknown): value is ModelStatsV2 {
   if (!value || typeof value !== 'object') return false;
@@ -1516,6 +1504,7 @@ export async function attachRunHost(params: {
           {
             id: event.executionId,
             name: event.name ?? '',
+            title: event.title,
             task: event.task ?? '',
             status: 'running',
             toolCalls: [],
@@ -1869,6 +1858,7 @@ export async function attachRunHost(params: {
       closeSteers(run);
       pushEvent(run, { type: 'error', data: event.data });
 
+      recievedMessage = scrubRunningToolMarkup(recievedMessage);
       deleteCheckpoint(run.threadId).catch(console.warn);
       terminate('errored', {
         createdAt: new Date(),

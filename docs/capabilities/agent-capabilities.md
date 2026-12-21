@@ -45,6 +45,8 @@ If a model narrates a placement instead of calling `show_chart` — writing `{ch
 
 Deep Research sends one focused task to an independent subagent. The subagent receives a limited recent context and can use `web_search`, `url_fetch`, `image_search`, `image_analysis`, and `pdf_loader`. It cannot use file search, code execution, ask-user, charts, artifact tools, or another deep-research run. A subagent is limited to about 10 turns and at most 8 web searches for its task.
 
+Each session appears as a collapsed card in the answer, labeled with a short title when the agent supplies one. While it runs, the card previews the current step (such as the search or the pages being read) and, on wider screens, counts searches and pages; a failed session shows its error. Expand the card for the full task, every tool call, and the response.
+
 The parent agent receives the subagent summary and its source documents. A failed subagent does not make up evidence; the parent can report the failure or continue with other sources.
 
 ## Skills and instructions

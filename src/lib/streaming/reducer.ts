@@ -28,6 +28,7 @@ import {
   setPanelColumnStatus,
   upsertArtifactWidget,
   type ToolCallPayload,
+  scrubRunningToolMarkup,
   type SubagentPayload,
 } from '@/lib/widgets/envelope';
 import type {
@@ -442,6 +443,12 @@ function reduceStreamAction(
       return {
         state: {
           ...restorePendingSteers(state, effects),
+          receivedMessage: scrubRunningToolMarkup(state.receivedMessage),
+          messages: state.messages.map((m) =>
+            m.messageId === state.activeAiMessageId
+              ? { ...m, content: scrubRunningToolMarkup(m.content) }
+              : m,
+          ),
           pendingQuestions: {},
           pendingExecutions: {},
           pendingEditApprovals: {},
@@ -624,6 +631,7 @@ function reduceStreamAction(
         appendWidget<SubagentPayload>(content, 'subagent', {
           id: action.executionId,
           name: action.name ?? '',
+          title: action.title,
           task: action.task ?? '',
           status: 'running',
           toolCalls: [],

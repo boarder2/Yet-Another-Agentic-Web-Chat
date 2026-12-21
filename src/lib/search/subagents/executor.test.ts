@@ -9,18 +9,31 @@ const mocks = vi.hoisted(() => ({
   prompts: [] as string[],
   register: vi.fn(() => ({ record: vi.fn() })),
   scopeUsage: vi.fn(() => undefined),
+  failure: undefined as string | undefined,
 }));
 
 vi.mock('@/lib/search/simplifiedAgent', () => ({
   SimplifiedAgent: class FakeSimplifiedAgent {
-    constructor(options: { run: Record<string, unknown> }) {
+    private emitter: EventEmitter;
+
+    constructor(options: {
+      run: Record<string, unknown>;
+      dependencies: { emitter: EventEmitter };
+    }) {
       mocks.runs.push(options.run);
+      this.emitter = options.dependencies.emitter;
     }
 
     async searchAndAnswer(input: {
       customSystemPrompt: string;
     }): Promise<void> {
       mocks.prompts.push(input.customSystemPrompt);
+      if (mocks.failure) {
+        emitStreamEvent(this.emitter, {
+          type: 'agent_error',
+          data: mocks.failure,
+        });
+      }
     }
   },
 }));
@@ -32,6 +45,7 @@ vi.mock('@/lib/tools/agents/artifactTools', () => ({
   ARTIFACT_TOOL_NAMES: [],
 }));
 
+import { emitStreamEvent, onStreamEvent } from '@/lib/streaming/events';
 import { SubagentExecutor } from './executor';
 
 const CLOCK = { now: '2026-10-03T12:00:00Z', timeZone: 'America/Chicago' };
@@ -111,5 +125,38 @@ describe('SubagentExecutor reasoning routing', () => {
         role: 'system',
       }),
     );
+  });
+});
+
+describe('SubagentExecutor failures', () => {
+  it('reports an error the child agent emitted instead of threw', async () => {
+    mocks.failure = 'provider down';
+    const parent = new EventEmitter();
+    const events: string[] = [];
+    onStreamEvent(parent, (event) => events.push(event.type));
+
+    const result = await new SubagentExecutor(
+      definition,
+      {} as never,
+      {} as never,
+      {} as CachedEmbeddings,
+      parent,
+      new AbortController().signal,
+      'parent-message',
+      undefined,
+      undefined,
+      undefined,
+      CLOCK,
+      {
+        register: mocks.register,
+        scopeUsage: mocks.scopeUsage,
+      } as unknown as TokenTracker,
+      { provider: 'openai', model: 'gpt-5.4' },
+      { provider: 'openai', model: 'gpt-5.4' },
+    ).execute('investigate this', [], []);
+    mocks.failure = undefined;
+
+    expect(result).toMatchObject({ status: 'error', error: 'provider down' });
+    expect(events).toEqual(['subagent_started', 'subagent_error']);
   });
 });

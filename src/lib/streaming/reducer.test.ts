@@ -763,6 +763,43 @@ describe('nested widget token buffering', () => {
   });
 });
 
+describe('a run ending mid-subagent', () => {
+  it('stops its widget from claiming to be running', () => {
+    const { state } = reduceStreamEvent(
+      liveStart(),
+      ev({
+        type: 'subagent_started',
+        executionId: 's1',
+        name: 'Deep Research',
+        task: 'dig',
+      }),
+    );
+    expect(rowContent(state)).toContain('"status":"running"');
+    const ended = reduceStreamEvent(
+      state,
+      ev({ type: 'error', data: 'Request cancelled by user' }),
+    ).state;
+    expect(rowContent(ended)).toContain('"status":"error"');
+    expect(rowContent(ended)).not.toContain('"status":"running"');
+  });
+});
+
+describe('subagent title', () => {
+  it('lands on the widget', () => {
+    const { state } = reduceStreamEvent(
+      liveStart(),
+      ev({
+        type: 'subagent_started',
+        executionId: 's1',
+        name: 'Deep Research',
+        title: 'Albuquerque food scene',
+        task: 'dig',
+      }),
+    );
+    expect(rowContent(state)).toContain('"title":"Albuquerque food scene"');
+  });
+});
+
 describe('replay idempotency', () => {
   it('yields identical row content when a subagent milestone is replayed', () => {
     const started = ev({

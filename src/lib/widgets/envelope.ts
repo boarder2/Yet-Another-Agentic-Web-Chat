@@ -72,6 +72,8 @@ export interface ToolCallPayload {
 export interface SubagentPayload {
   id: string;
   name: string;
+  /** Short label the parent agent gave this session. */
+  title?: string;
   task: string;
   status: 'running' | 'success' | 'error';
   toolCalls: ToolCallPayload[];
@@ -663,4 +665,17 @@ export function neutralizeSpoofedFences(text: string): string {
       );
   }
   return out;
+}
+
+/**
+ * Rewrite any still-"running" tool/subagent widgets to a terminal
+ * state. On cancel the run is over, so nothing should keep spinning;
+ * without this a cancelled chat renders frozen spinners for the in-flight tool.
+ * Handles both the current fenced-JSON format and legacy `status="running"`
+ * attribute markup (old messages, no data migration).
+ */
+export function scrubRunningToolMarkup(content: string): string {
+  return content
+    .replace(/"status":"running"/g, '"status":"error"')
+    .replace(/status="running"/g, 'status="error"');
 }

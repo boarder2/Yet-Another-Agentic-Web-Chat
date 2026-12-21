@@ -112,6 +112,7 @@ export class SubagentExecutor {
     task: string,
     context: BaseMessage[],
     fileIds: string[],
+    title?: string,
   ): Promise<SubagentExecution> {
     const executionId = `subagent_${Date.now()}_${Math.random().toString(36).substring(7)}`;
     const startTime = Date.now();
@@ -127,6 +128,7 @@ export class SubagentExecutor {
       type: 'subagent_started',
       executionId,
       name: this.definition.name,
+      title,
       task,
     });
 
@@ -140,6 +142,7 @@ export class SubagentExecutor {
       const collectedData = {
         documents: [] as Document[],
         responseText: '',
+        error: undefined as string | undefined,
       };
 
       onStreamEvent(isolatedEmitter, (event) => {
@@ -149,6 +152,8 @@ export class SubagentExecutor {
           if (Array.isArray(event.data)) {
             collectedData.documents.push(...event.data);
           }
+        } else if (event.type === 'agent_error') {
+          collectedData.error = event.data;
         }
       });
 
@@ -244,6 +249,11 @@ export class SubagentExecutor {
 
       // Wait a bit for all events to be processed
       await new Promise((resolve) => setTimeout(resolve, 100));
+
+      // searchAndAnswer reports failures as an event instead of throwing.
+      if (collectedData.error !== undefined) {
+        throw new Error(collectedData.error);
+      }
 
       const endTime = Date.now();
 

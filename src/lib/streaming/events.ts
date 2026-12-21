@@ -226,6 +226,7 @@ export type AgentEmitEvent =
       type: 'subagent_started';
       executionId: string;
       name: string;
+      title?: string;
       task: string;
     }
   | ({ type: 'subagent_completed' } & SubagentExecution)
@@ -330,6 +331,7 @@ export type StreamEvent =
       type: 'subagent_started';
       executionId: string;
       name: string;
+      title?: string;
       task: string;
     } & WithMessageId)
   | ({ type: 'subagent_completed' } & SubagentExecution & WithMessageId)

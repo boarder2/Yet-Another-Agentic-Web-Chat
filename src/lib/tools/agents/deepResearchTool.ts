@@ -8,6 +8,12 @@ import { defineTool } from '@/lib/tools/defineTool';
 
 // Schema for deep research tool input
 const DeepResearchToolSchema = z.object({
+  title: z
+    .string()
+    .optional()
+    .describe(
+      'Label shown to the user, 2-6 words, naming what sets this task apart from parallel ones.',
+    ),
   task: z.string().describe('Focused task with all needed context.'),
 });
 
@@ -25,7 +31,7 @@ const DeepResearchToolSchema = z.object({
 export const deepResearchTool = defineTool(
   async (input: z.infer<typeof DeepResearchToolSchema>, runtime) => {
     try {
-      const { task } = input;
+      const { task, title } = input;
 
       // Get current state for conversation history context
       const currentState = getCurrentTaskInput() as SimplifiedAgentStateType;
@@ -92,6 +98,7 @@ export const deepResearchTool = defineTool(
         task,
         currentState.messages,
         fileIds,
+        title,
       );
 
       console.log(

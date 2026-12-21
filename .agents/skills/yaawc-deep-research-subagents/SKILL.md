@@ -34,9 +34,9 @@ The tool passes the turn's shared `TokenTracker` and root model identities into 
 
 ## UI & events
 
-One `yaawc:subagent` widget per execution (`{ id, name, task, status, toolCalls, responseText?, summary?, error?, tokenUsage? }`) — nested tool calls are a typed **array** field, not nested markup (immune to the markdown block-splitting bug the legacy tags had). `subagent_started` appends the widget; `subagent_data` patches `toolCalls`/`responseText` via `upsertNestedToolCall`/`patchNestedToolCall`; `subagent_completed`/`_error` set terminal status. Both writers (client reducer, server `runHost`) share the codec — event payloads in `yaawc-streaming-events`, codec in `src/lib/widgets/envelope.ts`.
+One `yaawc:subagent` widget per execution (`{ id, name, title?, task, status, toolCalls, responseText?, summary?, error?, tokenUsage? }`) — nested tool calls are a typed **array** field, not nested markup (immune to the markdown block-splitting bug the legacy tags had). `subagent_started` appends the widget; `subagent_data` patches `toolCalls`/`responseText` via `upsertNestedToolCall`/`patchNestedToolCall`; `subagent_completed`/`_error` set terminal status. Both writers (client reducer, server `runHost`) share the codec — event payloads in `yaawc-streaming-events`, codec in `src/lib/widgets/envelope.ts`.
 
-`SubagentExecution.tsx` renders it: collapsed (name, truncated task, status icon) / expanded (full task, nested `ToolCall`s always visible, one collapsible "Response" section — final summary when available, streaming text until then).
+`SubagentExecution.tsx` renders it: collapsed (name + agent-supplied `title`, status icon, search/page counts, and a live one-line preview from `src/lib/widgets/subagentActivity.ts` or the error) / expanded (full task, nested `ToolCall`s always visible, one collapsible "Response" section — final summary when available, streaming text until then).
 
 `run-ID attribution` sets in `simplifiedAgent.ts` (`deepResearchRunIds`, `parentToolsNodeRunIds`, `activeAgentLlmRunIds`) keep child events out of the parent's tool-call/token streams — LangChain's `AsyncLocalStorage` propagates parent callbacks into nested executions.
 

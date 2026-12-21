@@ -17,6 +17,10 @@ import FormulaMarkdown from '@/components/FormulaMarkdown';
 import { cn } from '@/lib/utils';
 import { ToolCall } from './ToolCall';
 import type { ToolCallPayload } from '@/lib/widgets/envelope';
+import {
+  describeSubagentActivity,
+  summarizeSubagentProgress,
+} from '@/lib/widgets/subagentActivity';
 
 /**
  * Strip think-tag content from text, handling both properly paired
@@ -38,6 +42,7 @@ const stripThinkContent = (text: string): string => {
 interface SubagentExecutionProps {
   id?: string;
   name?: string;
+  title?: string;
   task?: string;
   status?: string; // running | success | error
   summary?: string;
@@ -96,6 +101,7 @@ const responseMarkdownOptions: MarkdownToJSX.Options = {
 export const SubagentExecution: React.FC<SubagentExecutionProps> = ({
   id: _id,
   name,
+  title,
   task,
   status = 'running',
   summary,
@@ -119,6 +125,17 @@ export const SubagentExecution: React.FC<SubagentExecutionProps> = ({
   // Strip think-tag content so thinking text doesn't leak into the subagent response panel
   const responseContent = stripThinkContent(decodedSummary || decodedResponse);
 
+  // Legacy tag markup has no typed tool calls, so it gets no live preview.
+  const progress = toolCalls ? summarizeSubagentProgress(toolCalls) : '';
+  const activity =
+    !expanded && status === 'running' && toolCalls
+      ? describeSubagentActivity(toolCalls)
+      : '';
+  const failure =
+    !expanded && status === 'error' && error ? decodeHtmlEntities(error) : '';
+  // A titled card swaps its task line for the preview, keeping its height.
+  const showTask = task && !(title && (activity || failure));
+
   const getStatusIcon = () => {
     switch (status) {
       case 'running':
@@ -135,7 +152,7 @@ export const SubagentExecution: React.FC<SubagentExecutionProps> = ({
   const getSubagentIcon = (subagentName: string) => {
     switch (subagentName) {
       case 'Deep Research':
-        return <Search size={16} className="text-accent" />;
+        return <Search size={16} className="shrink-0 text-accent" />;
       case 'File Analyzer':
         return <FileText size={16} className="text-success" />;
       case 'Content Synthesizer':
@@ -160,9 +177,20 @@ export const SubagentExecution: React.FC<SubagentExecutionProps> = ({
         <div className="flex-1 text-left min-w-0">
           <div className="flex items-center gap-2">
             {name && getSubagentIcon(name)}
-            <span className="font-semibold text-sm">{name || 'Subagent'}</span>
+            <span className="font-semibold text-sm truncate">
+              <span className={cn(title && 'max-sm:hidden')}>
+                {name || 'Subagent'}
+                {title && ': '}
+              </span>
+              {title}
+            </span>
+            {progress && (
+              <span className="ml-auto shrink-0 text-xs text-fg-subtle max-sm:hidden">
+                {progress}
+              </span>
+            )}
           </div>
-          {task && (
+          {showTask && (
             <div
               className={cn(
                 'text-xs text-fg-muted mt-1',
@@ -170,6 +198,17 @@ export const SubagentExecution: React.FC<SubagentExecutionProps> = ({
               )}
             >
               {decodeHtmlEntities(task)}
+            </div>
+          )}
+          {(activity || failure) && (
+            <div
+              data-subagent-preview
+              className={cn(
+                'text-xs mt-1 truncate',
+                failure ? 'text-danger' : 'text-fg',
+              )}
+            >
+              {activity || failure}
             </div>
           )}
         </div>

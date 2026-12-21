@@ -26,6 +26,10 @@ Token usage is forwarded back to your run, so each call is roughly the cost of a
 
 It does **not** have: `code_execution`, `ask_user`, `create_chart`, `file_search`, `deep_research` itself (no recursion), or access to your local files/uploads. If the task depends on any of those, extract what's needed yourself first and inline the relevant data into the `task` string.
 
+## Writing the `title`
+
+Always pass a 2–6 word `title`. The user sees it on the session's card, so parallel sessions must be distinguishable at a glance: "Albuquerque food scene", not "Vacation research". The subagent does not see it — everything it needs goes in `task`.
+
 ## Writing the `task`
 
 This is the single most important thing. The subagent has **no context** beyond what you write here.

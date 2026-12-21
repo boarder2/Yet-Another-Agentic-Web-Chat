@@ -248,6 +248,13 @@ export async function seedFormulaChat(
     ].join('\n'),
   });
 
+  setAnswerContent(chatId, renderedContent);
+
+  return { chatId, content: renderedContent };
+}
+
+/** Overwrite a seeded chat's latest answer, e.g. with writer-owned envelopes. */
+export function setAnswerContent(chatId: string, content: string): void {
   const sqlite = new Database(E2E_DB_PATH);
   try {
     const assistant = sqlite
@@ -256,18 +263,16 @@ export async function seedFormulaChat(
       )
       .get(chatId) as { id: number } | undefined;
     if (!assistant) {
-      throw new Error('seedFormulaChat: expected assistant row');
+      throw new Error('setAnswerContent: expected assistant row');
     }
     sqlite
       .prepare(
         'UPDATE messages SET content = ?, sanitized_content = ? WHERE id = ?',
       )
-      .run(renderedContent, '', assistant.id);
+      .run(content, '', assistant.id);
   } finally {
     sqlite.close();
   }
-
-  return { chatId, content: renderedContent };
 }
 
 export interface SeededGeneratedImage {

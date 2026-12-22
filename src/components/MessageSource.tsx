@@ -11,7 +11,7 @@ import {
 
 interface MessageSourceProps {
   source: Document;
-  index?: number;
+  number?: number;
   style?: React.CSSProperties;
   className?: string;
   oneLiner?: boolean;
@@ -55,7 +55,7 @@ function SourceIcon({
 
 const MessageSource = ({
   source,
-  index,
+  number,
   style,
   className,
   oneLiner = false,
@@ -93,8 +93,8 @@ const MessageSource = ({
           <SourceIcon source={source} compact={false} />
         </div>
         <div className="flex flex-row items-center space-x-1 text-xs text-fg-subtle">
-          {typeof index === 'number' && (
-            <span className="font-semibold">{index + 1}</span>
+          {number !== undefined && (
+            <span className="font-semibold">{number}</span>
           )}
           {source.metadata.processingType === 'preview-only' && (
             <span title="Partial content analyzed" className="inline-flex">

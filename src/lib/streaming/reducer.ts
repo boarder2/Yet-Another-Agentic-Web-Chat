@@ -517,7 +517,16 @@ function reduceStreamAction(
     case 'sources_added': {
       const searchQuery = action.searchQuery;
       if (!searchQuery?.trim()) return { state, effects };
-      const docs = action.data;
+      // A source is re-sent once its page is read; it is already listed.
+      const listed = new Set(
+        state.gatheringSources.flatMap((g) =>
+          g.sources.map((source) => source.metadata?.sourceId),
+        ),
+      );
+      const docs = action.data.filter(
+        ({ metadata }) => !metadata?.sourceId || !listed.has(metadata.sourceId),
+      );
+      if (docs.length === 0) return { state, effects };
       const existingIndex = state.gatheringSources.findIndex(
         (g) => g.searchQuery === searchQuery,
       );

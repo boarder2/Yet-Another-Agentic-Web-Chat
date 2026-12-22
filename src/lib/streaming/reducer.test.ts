@@ -245,6 +245,17 @@ describe('sources', () => {
     expect(s.gatheringSources[0].sources).toHaveLength(2);
   });
 
+  it('lists a source once when its page is read after the search', () => {
+    const cited = { pageContent: 'x', metadata: { sourceId: 1 } } as never;
+    const s = run(liveStart(), [
+      ev({ type: 'sources_added', data: [cited], searchQuery: 'search' }),
+      ev({ type: 'sources_added', data: [cited], searchQuery: 'fetch' }),
+    ]).state;
+    expect(s.gatheringSources).toEqual([
+      { searchQuery: 'search', sources: [cited] },
+    ]);
+  });
+
   it('sets final sources on the assistant row', () => {
     const doc = { pageContent: 'x', metadata: {} } as never;
     const s = reduceStreamEvent(

@@ -5,6 +5,7 @@ import type { CachedEmbeddings } from '@/lib/utils/cachedEmbeddings';
 import type { TokenTracker, Recorder } from '@/lib/tokens/tracker';
 import type { CapabilityRuntimeFacts } from '@/lib/capabilities/availability';
 import type { TurnChartRegistry } from '@/lib/chart/turnChartRegistry';
+import type { SourceRegistry } from '@/lib/search/sourceRegistry';
 import { runClockSchema } from '@/lib/clock';
 import { agentMonitorConfigSchema } from '@/lib/search/agentRunConfig';
 
@@ -39,6 +40,8 @@ export const toolContextSchema = z.object({
   systemRecorder: z.custom<Recorder>(),
   /** Current turn's short-handle → private chart registry. */
   chartRegistry: z.custom<TurnChartRegistry>(),
+  /** Numbers every source a tool returns, so its citation resolves. */
+  sourceRegistry: z.custom<SourceRegistry>(),
   /** Set when the turn belongs to a monitor; gates the monitor tools. */
   monitor: agentMonitorConfigSchema.optional(),
   /**

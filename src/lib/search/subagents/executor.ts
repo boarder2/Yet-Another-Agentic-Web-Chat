@@ -148,10 +148,8 @@ export class SubagentExecutor {
       onStreamEvent(isolatedEmitter, (event) => {
         if (event.type === 'response') {
           collectedData.responseText += event.data || '';
-        } else if (event.type === 'sources_added' || event.type === 'sources') {
-          if (Array.isArray(event.data)) {
-            collectedData.documents.push(...event.data);
-          }
+        } else if (event.type === 'sources') {
+          collectedData.documents = event.data;
         } else if (event.type === 'agent_error') {
           collectedData.error = event.data;
         }

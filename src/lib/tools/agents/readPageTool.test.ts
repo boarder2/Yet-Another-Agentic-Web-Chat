@@ -8,6 +8,7 @@ vi.mock('@langchain/langgraph', async (importOriginal) => ({
 }));
 
 import { createReadPageTool, createScreenshotPageTool } from './readPageTool';
+import { SourceRegistry } from '@/lib/search/sourceRegistry';
 import { createPageCapture } from '@/lib/browserExtension/captures';
 
 const tab = { url: 'https://a.test/page', title: 'A page' };
@@ -36,7 +37,10 @@ async function invoke(
       id: 'call-1',
       args: { reason: 'Need it', ...target.args },
     },
-    { context: { interactiveSession }, toolCallId: 'call-1' },
+    {
+      context: { interactiveSession, sourceRegistry: new SourceRegistry() },
+      toolCallId: 'call-1',
+    },
   )) as Command;
   return result.update as Update;
 }
@@ -83,7 +87,9 @@ describe('read_page', () => {
     interrupt.mockReturnValue({ pageCaptureId: id });
     const update = await invoke();
     expect(text(update)).toContain('Private dashboard text');
+    expect(text(update)).toContain('sourceId 1');
     expect(update.relevantDocuments?.[0].metadata).toEqual({
+      sourceId: 1,
       title: tab.title,
       url: tab.url,
     });

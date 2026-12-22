@@ -83,7 +83,7 @@ import {
   encodeAgentRunConfig,
   type AgentRunConfig,
 } from '@/lib/search/agentRunConfig';
-import { deduplicateDocuments } from '@/lib/search/agentStreamDriver';
+import { deduplicateDocuments } from '@/lib/search/sourceRegistry';
 import { getPageCapture } from '@/lib/browserExtension/captures';
 
 // ── Types ──────────────────────────────────────────────────────────────────

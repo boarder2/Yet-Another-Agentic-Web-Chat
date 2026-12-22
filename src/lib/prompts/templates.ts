@@ -11,7 +11,7 @@ export const formattingAndCitationsWeb: Prompt = {
   content: `## Formatting & Citations
 
 ### Citations
-- The citation number refers to the index of the source in the relevantDocuments state array.
+- The citation number is the \`sourceId\` of the source in your tool results. Numbers in earlier answers belong to those answers; never reuse them.
 - **Grouping:** Do NOT cite every single sentence. Instead, group citations at the end of a paragraph or a logical section to ground the preceding information.
 - **Notation:** Use [number] notation. If multiple sources apply to a paragraph, list them together, e.g., [1][2].
 - **Placement:** Integrate citations naturally at the end of the final sentence of a paragraph or a distinct thematic block.
@@ -57,10 +57,10 @@ export const formattingAndCitationsLocal: Prompt = {
   content: `## Formatting & Citations
 
 ### Citations
-- The citation number refers to the index of the source in the relevantDocuments state array.
+- The citation number is the \`sourceId\` of the source in your tool results. Numbers in earlier answers belong to those answers; never reuse them.
 - **Grouping:** Do NOT cite every single sentence. Instead, group citations at the end of a paragraph or thematic section to ground the preceding analysis.
 - **Notation:** Use [number] notation. If multiple documents support a section, list them together, e.g., [1][2].
-- **Filenames:** Cite only documents that appear in the relevantDocuments array, using their exact filenames as the source identifier.
+- **Filenames:** Cite only documents your tools returned. When naming one, use its exact filename.
 - **Placement:** Integrate citations naturally at the end of the final sentence of a paragraph or distinct analytical block. For example, "The quarterly report outlines a 15% increase in revenue, driven primarily by expansion into new markets[1]."
 - **Internal Knowledge:**
   - Statements based on AI model inference or training data must be marked [AI].
@@ -119,7 +119,7 @@ export const formattingAndCitationsScholarly: Prompt = {
 - **Starting:** Begin with "## Abstract" as the opening section (no H1 title unless requested).
 
 ### Citations
-- **Notation:** Cite claims using [number] notation corresponding to sources from the provided context. Prefer multiple sources for important claims (e.g., "...[2][5].").
+- **Notation:** Cite claims using [number] notation, where the number is the \`sourceId\` of the source in your tool results. Numbers in earlier answers belong to those answers; never reuse them. Prefer multiple sources for important claims (e.g., "...[2][5].").
 - **Source Identification:**
   - File citations: When citing attached files, use the filename as the source title.
   - Web citations: When citing web sources, use the page title and URL as the source.

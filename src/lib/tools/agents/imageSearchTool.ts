@@ -1,8 +1,7 @@
 import { z } from 'zod';
 import { Document } from '@langchain/core/documents';
 import { getImageSearchProvider } from '@/lib/search/providers';
-import { Command, getCurrentTaskInput } from '@langchain/langgraph';
-import { SimplifiedAgentStateType } from '@/lib/state/chatAgentState';
+import { Command } from '@langchain/langgraph';
 import { ToolMessage } from '@langchain/core/messages';
 import { defineTool } from '@/lib/tools/defineTool';
 
@@ -15,8 +14,6 @@ export const imageSearchTool = defineTool(
   async (input: z.infer<typeof ImageSearchToolSchema>, runtime) => {
     try {
       const { query, maxResults = 12 } = input;
-      const currentState = getCurrentTaskInput() as SimplifiedAgentStateType;
-      let currentDocCount = currentState.relevantDocuments?.length ?? 0;
 
       const { retrievalSignal, isPrivate } = runtime.context;
 
@@ -62,21 +59,22 @@ export const imageSearchTool = defineTool(
         });
       }
 
-      const documents: Document[] = images.map(
-        (img) =>
-          new Document({
-            pageContent: `${img.title || 'Image'}\n${img.url}`,
-            metadata: {
-              sourceId: ++currentDocCount,
-              title: img.title || 'Image',
-              url: img.url,
-              source: img.url,
-              img_src: img.img_src,
-              thumbnail: img.thumbnail || undefined,
-              processingType: 'image-search',
-              searchQuery: query,
-            },
-          }),
+      const documents = runtime.context.sourceRegistry.register(
+        images.map(
+          (img) =>
+            new Document({
+              pageContent: `${img.title || 'Image'}\n${img.url}`,
+              metadata: {
+                title: img.title || 'Image',
+                url: img.url,
+                source: img.url,
+                img_src: img.img_src,
+                thumbnail: img.thumbnail || undefined,
+                processingType: 'image-search',
+                searchQuery: query,
+              },
+            }),
+        ),
       );
 
       await runtime.persist({
@@ -92,7 +90,12 @@ export const imageSearchTool = defineTool(
           relevantDocuments: documents,
           messages: [
             new ToolMessage({
-              content: JSON.stringify({ images }),
+              content: JSON.stringify({
+                images: images.map((image, i) => ({
+                  sourceId: documents[i].metadata.sourceId,
+                  ...image,
+                })),
+              }),
               tool_call_id: runtime.toolCallId,
             }),
           ],

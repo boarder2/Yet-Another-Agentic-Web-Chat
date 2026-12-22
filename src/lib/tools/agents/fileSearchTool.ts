@@ -1,8 +1,7 @@
 import { z } from 'zod';
 import { Document } from '@langchain/core/documents';
-import { Command, getCurrentTaskInput } from '@langchain/langgraph';
+import { Command } from '@langchain/langgraph';
 import { ToolMessage } from '@langchain/core/messages';
-import { SimplifiedAgentStateType } from '@/lib/state/chatAgentState';
 import {
   processFilesToDocuments,
   getRankedDocs,
@@ -29,9 +28,6 @@ export const fileSearchTool = defineTool(
   async (input: z.infer<typeof FileSearchToolSchema>, runtime) => {
     try {
       const { query, maxResults = 12, similarityThreshold = 0.3 } = input;
-
-      const currentState = getCurrentTaskInput() as SimplifiedAgentStateType;
-      let currentDocCount = currentState.relevantDocuments?.length ?? 0;
 
       const { retrievalSignal, embeddings, systemLlm } = runtime.context;
 
@@ -124,22 +120,23 @@ export const fileSearchTool = defineTool(
       );
 
       // Add search metadata to documents and remove embeddings to reduce context size
-      const documentsWithMetadata = rankedDocuments.map((doc) => {
-        // Extract metadata and exclude embeddings
-        const { embeddings: _embeddings, ...metadataWithoutEmbeddings } =
-          doc.metadata || {};
+      const documentsWithMetadata = runtime.context.sourceRegistry.register(
+        rankedDocuments.map((doc) => {
+          // Extract metadata and exclude embeddings
+          const { embeddings: _embeddings, ...metadataWithoutEmbeddings } =
+            doc.metadata || {};
 
-        return new Document({
-          pageContent: doc.pageContent,
-          metadata: {
-            ...metadataWithoutEmbeddings,
-            sourceId: ++currentDocCount,
-            source: 'file_search',
-            searchQuery: query,
-            similarityScore: doc.metadata?.similarity || 0,
-          },
-        });
-      });
+          return new Document({
+            pageContent: doc.pageContent,
+            metadata: {
+              ...metadataWithoutEmbeddings,
+              source: 'file_search',
+              searchQuery: query,
+              similarityScore: doc.metadata?.similarity || 0,
+            },
+          });
+        }),
+      );
 
       console.log(
         `FileSearchTool: Created ${documentsWithMetadata.length} documents from file search`,

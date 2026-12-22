@@ -1,7 +1,6 @@
 import { getWebSearchProvider, TIME_RANGES } from '@/lib/search/providers';
-import { SimplifiedAgentStateType } from '@/lib/state/chatAgentState';
 import { ToolMessage } from '@langchain/core/messages';
-import { Command, getCurrentTaskInput } from '@langchain/langgraph';
+import { Command } from '@langchain/langgraph';
 import { Document } from '@langchain/core/documents';
 import { z } from 'zod';
 import { defineTool } from '@/lib/tools/defineTool';
@@ -28,10 +27,8 @@ export const simpleWebSearchTool = defineTool(
   async (input: z.infer<typeof SimpleWebSearchToolSchema>, runtime) => {
     try {
       const { query, timeRange } = input;
-      const currentState = getCurrentTaskInput() as SimplifiedAgentStateType;
-      let currentDocCount = currentState.relevantDocuments?.length ?? 0;
 
-      const { retrievalSignal, isPrivate } = runtime.context;
+      const { retrievalSignal, isPrivate, sourceRegistry } = runtime.context;
 
       console.log(
         `SimpleWebSearchTool: Performing web search for query: "${query}" (private=${isPrivate})`,
@@ -62,13 +59,11 @@ export const simpleWebSearchTool = defineTool(
         });
       }
 
-      const documents: Document[] = searchResults.results
-        .slice(0, MAX_RESULTS)
-        .map((result) => {
+      const documents = sourceRegistry.register(
+        searchResults.results.slice(0, MAX_RESULTS).map((result) => {
           return new Document({
             pageContent: `${result.title || 'Untitled'}\n\n${result.content || ''}`,
             metadata: {
-              sourceId: ++currentDocCount,
               title: result.title || 'Untitled',
               url: result.url,
               source: result.url,
@@ -76,7 +71,8 @@ export const simpleWebSearchTool = defineTool(
               searchQuery: query,
             },
           });
-        });
+        }),
+      );
 
       console.log(
         `SimpleWebSearchTool: Created ${documents.length} documents from search results`,
@@ -86,8 +82,8 @@ export const simpleWebSearchTool = defineTool(
         kind: 'web_search',
         body: `[web_search query="${query}" provider=${provider.id}${timeRange ? ` timeRange=${timeRange}` : ''}]\n${documents
           .map(
-            (d, i) =>
-              `[${i + 1}] ${d.metadata.title} — ${d.metadata.url}\n${d.pageContent}`,
+            (d) =>
+              `[${d.metadata.sourceId}] ${d.metadata.title} — ${d.metadata.url}\n${d.pageContent}`,
           )
           .join('\n\n')}`,
         metadataExtras: { query, engine: provider.id, timeRange },

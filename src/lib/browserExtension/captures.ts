@@ -78,13 +78,15 @@ export function getPageCapture(
 export function formatPageCapture(
   capture: PageCapture,
   invoker: 'user' | 'agent',
+  sourceId?: number,
 ): string {
   const who =
     invoker === 'user'
       ? 'attached by the user'
       : 'read from the user’s browser';
   const note = capture.truncated ? ' (truncated)' : '';
-  return `[Page ${who}: ${capture.title} (${capture.url})${note}]\n${capture.markdown}`;
+  const cite = sourceId === undefined ? '' : `, sourceId ${sourceId}`;
+  return `[Page ${who}${cite}: ${capture.title} (${capture.url})${note}]\n${capture.markdown}`;
 }
 
 /** A citable source for a capture. */

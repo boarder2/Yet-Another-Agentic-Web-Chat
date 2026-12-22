@@ -1,8 +1,7 @@
 import { z } from 'zod';
 import { Document } from '@langchain/core/documents';
 import { HumanMessage } from '@langchain/core/messages';
-import { Command, getCurrentTaskInput } from '@langchain/langgraph';
-import { SimplifiedAgentStateType } from '@/lib/state/chatAgentState';
+import { Command } from '@langchain/langgraph';
 import { ToolMessage } from '@langchain/core/messages';
 import { removeThinkingBlocks } from '@/lib/utils/contentUtils';
 import { defineTool } from '@/lib/tools/defineTool';
@@ -200,20 +199,18 @@ Be factual and specific. Describe only what you can actually see in the image.`;
         });
       }
 
-      const currentState = getCurrentTaskInput() as SimplifiedAgentStateType;
-      const currentDocCount = currentState.relevantDocuments?.length ?? 0;
-
-      const document = new Document({
-        pageContent: analysisContent,
-        metadata: {
-          sourceId: currentDocCount + 1,
-          title: `Image Analysis: ${query.slice(0, 100)}`,
-          url: url,
-          source: url,
-          processingType: 'image-analysis',
-          searchQuery: query,
-        },
-      });
+      const [document] = runtime.context.sourceRegistry.register([
+        new Document({
+          pageContent: analysisContent,
+          metadata: {
+            title: `Image Analysis: ${query.slice(0, 100)}`,
+            url: url,
+            source: url,
+            processingType: 'image-analysis',
+            searchQuery: query,
+          },
+        }),
+      ]);
 
       console.log(
         `ImageAnalysisTool: Successfully analyzed image (${analysisContent.length} chars)`,

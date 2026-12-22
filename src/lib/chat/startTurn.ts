@@ -7,6 +7,7 @@ import {
   getMethodologyInstructions,
 } from '@/lib/utils/prompts';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import type { Document } from '@langchain/core/documents';
 import { SystemMessage } from '@langchain/core/messages';
 import { loadChatHistory } from './history';
 import { monitorChatHistory } from '@/lib/monitors/history';
@@ -64,6 +65,7 @@ import { buildOrchestratorSynthesisContext } from '@/lib/prompts/panel/orchestra
 import { validatePanelConfig, type PanelConfig } from '@/lib/types/panel';
 import { buildMcpLangchainTools } from '@/lib/mcp/toolFactory';
 import { TurnChartRegistry } from '@/lib/chart/turnChartRegistry';
+import { deduplicateDocuments } from '@/lib/search/sourceRegistry';
 import {
   agentBrowserTabSchema,
   createAgentRunConfig,
@@ -323,7 +325,17 @@ export async function startChatTurn(
   const pageCaptureContext = pageCapture
     ? formatPageCapture(pageCapture, 'user')
     : undefined;
-  const pageCaptureDocs = pageCapture ? [pageCaptureDocument(pageCapture)] : [];
+  const pageCaptureDocs = pageCapture
+    ? deduplicateDocuments([pageCaptureDocument(pageCapture)])
+    : [];
+  const pageTurnContext = (documents: Document[]) =>
+    pageCapture &&
+    formatPageCapture(
+      pageCapture,
+      'user',
+      documents.find(({ metadata }) => metadata.url === pageCapture.url)
+        ?.metadata.sourceId,
+    );
 
   // --- Workspace context (load early so workspaceId is available for model-
   // override enforcement and memory scoping). Load workspaceId from the CHAT
@@ -841,13 +853,17 @@ export async function startChatTurn(
             new SystemMessage(synthesisContext),
           ];
 
+          const initialDocuments = deduplicateDocuments([
+            ...mergedSources,
+            ...pageCaptureDocs,
+          ]);
           await handler.searchAndAnswer({
             query: message.content,
             history: orchestratorHistory,
             messageImageIds: body.messageImageIds,
             extraTools: workspaceTools,
-            initialDocuments: [...mergedSources, ...pageCaptureDocs],
-            turnContext: pageCaptureContext,
+            initialDocuments,
+            turnContext: pageTurnContext(initialDocuments),
           });
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : String(err);
@@ -863,7 +879,7 @@ export async function startChatTurn(
         messageImageIds: body.messageImageIds,
         extraTools: workspaceTools,
         initialDocuments: pageCaptureDocs,
-        turnContext: pageCaptureContext,
+        turnContext: pageTurnContext(pageCaptureDocs),
       });
     }
 

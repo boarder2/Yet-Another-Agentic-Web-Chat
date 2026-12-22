@@ -39,7 +39,7 @@ Responses stream into the conversation while the agent works. The answer can sho
 
 Web search can be limited to pages from the past day, week, month, or year; the agent chooses this per search, and the tool-call card shows the range. Every built-in search provider supports it: SearXNG applies it only through its engines that support time filtering, Brave uses the page's reported date, and Mojeek its last-modified date.
 
-A citation is usable only when the corresponding tool returned a source document. Search snippets may be followed by URL retrieval, PDF text extraction, or a YouTube transcript before the final answer is written. A provider error, blocked page, missing transcript, or empty result can leave a tool without a source.
+A citation is usable only when the corresponding tool returned a source document. Each source keeps one number for the whole response, including when the agent opens a page it first found in search and when findings come from Deep Research or an Agent Panel. Search snippets may be followed by URL retrieval, PDF text extraction, or a YouTube transcript before the final answer is written. A provider error, blocked page, missing transcript, or empty result can leave a tool without a source.
 
 ## Mathematical notation
 

@@ -1,6 +1,6 @@
 import { Document } from '@langchain/core/documents';
 import { ToolMessage } from '@langchain/core/messages';
-import { Command, getCurrentTaskInput } from '@langchain/langgraph';
+import { Command } from '@langchain/langgraph';
 import { z } from 'zod';
 import { getCapabilityDocsCatalog } from '@/lib/capabilities/catalog';
 import {
@@ -18,7 +18,6 @@ import {
   type CapabilityAvailability,
 } from '@/lib/capabilities/availability';
 import { defineTool } from '@/lib/tools/defineTool';
-import type { SimplifiedAgentStateType } from '@/lib/state/chatAgentState';
 
 const MAX_STATUS_REQUESTS = 8;
 const MAX_TOOL_RESULT_LENGTH = 24_000;
@@ -84,15 +83,6 @@ function safeQuery(query: string): string {
   );
 }
 
-function currentDocumentCount(): number {
-  try {
-    const state = getCurrentTaskInput() as SimplifiedAgentStateType;
-    return state.relevantDocuments?.length ?? 0;
-  } catch {
-    return 0;
-  }
-}
-
 function statusCapabilities(input: YAAWCDocsInput): string[] {
   const requested = (
     typeof input.status === 'string' ? [input.status] : (input.status ?? [])
@@ -104,7 +94,6 @@ function statusCapabilities(input: YAAWCDocsInput): string[] {
 
 function documentForSection(
   section: CapabilitySection,
-  sourceId: number,
   query: string,
 ): Document {
   return new Document({
@@ -113,7 +102,6 @@ function documentForSection(
       CAPABILITY_DOC_MAX_CONTENT_LENGTH,
     ),
     metadata: {
-      sourceId,
       title: boundedText(
         `${section.pageTitle} — ${section.heading}`,
         MAX_TITLE_LENGTH,
@@ -130,15 +118,10 @@ function documentForSection(
   });
 }
 
-function documentForPage(
-  page: CapabilityPage,
-  sourceId: number,
-  query: string,
-): Document {
+function documentForPage(page: CapabilityPage, query: string): Document {
   return new Document({
     pageContent: boundedText(page.markdown, CAPABILITY_DOC_MAX_CONTENT_LENGTH),
     metadata: {
-      sourceId,
       title: boundedText(page.title, MAX_TITLE_LENGTH),
       url: capabilityPageUrl(page),
       source: 'yaawc_docs',
@@ -233,7 +216,8 @@ export const yaawcDocsTool = defineTool(
         : null;
     const statusPayload = statuses ? { availability: statuses } : {};
 
-    const ok = (documents: Document[]) => {
+    const ok = (sections: Document[]) => {
+      const documents = runtime.context.sourceRegistry.register(sections);
       const budget = sectionContentBudget(documents.length);
       return responseCommand(
         documents,
@@ -268,9 +252,7 @@ export const yaawcDocsTool = defineTool(
       if (!pageResult.ok) return failure(pageResult.kind, pageResult.message);
 
       if (!sectionAnchor) {
-        return ok([
-          documentForPage(pageResult.value, currentDocumentCount() + 1, query),
-        ]);
+        return ok([documentForPage(pageResult.value, query)]);
       }
       const section = getSectionByAnchor(pageResult.value, sectionAnchor);
       if (!section) {
@@ -279,9 +261,7 @@ export const yaawcDocsTool = defineTool(
           'No matching YAAWC capability section was found.',
         );
       }
-      return ok([
-        documentForSection(section, currentDocumentCount() + 1, query),
-      ]);
+      return ok([documentForSection(section, query)]);
     }
 
     const result = await catalog.search(query, {
@@ -300,13 +280,7 @@ export const yaawcDocsTool = defineTool(
     }
 
     return ok(
-      result.value.map((hit, index) =>
-        documentForSection(
-          hit.section,
-          currentDocumentCount() + index + 1,
-          query,
-        ),
-      ),
+      result.value.map((hit) => documentForSection(hit.section, query)),
     );
   },
   {

@@ -26,6 +26,7 @@ import MessageBoxLoading from './MessageBoxLoading';
 import ComposerOptionRow from './MessageInputActions/ComposerOptionRow';
 import { Document } from '@langchain/core/documents';
 import { mapOutsideWidgets } from '@/lib/widgets/envelope';
+import { findCitedSource, replaceCitations } from '@/lib/utils/citations';
 
 type PanelType = 'sources' | 'images' | 'videos';
 
@@ -125,7 +126,6 @@ const MessageTabs = ({
   // Process message content into rendered citations (speech is handled
   // server-side from the raw content by the TTS route).
   const parsedMessage = useMemo(() => {
-    const regex = /\[(\d+)\]/g;
     let processedMessage = message.content;
 
     if (message.role === 'assistant' && processedMessage.includes('<think>')) {
@@ -137,42 +137,25 @@ const MessageTabs = ({
       }
     }
 
-    if (
-      message.role === 'assistant' &&
-      message?.sources &&
-      message.sources.length > 0
-    ) {
+    const sources = message.sources;
+    if (message.role === 'assistant' && sources && sources.length > 0) {
       // Widget envelopes are skipped: their payload is one line of JSON, and
       // splicing citation HTML into it destroys the widget. Executor/subagent
       // citations are numbered per-run anyway, so they wouldn't index into this
       // message's merged sources.
       return mapOutsideWidgets(processedMessage, (text) =>
-        text.replace(regex, (_, capturedContent: string) => {
-          const numbers = capturedContent
-            .split(',')
-            .map((numStr) => numStr.trim());
-
-          const linksHtml = numbers
-            .map((numStr) => {
-              const number = parseInt(numStr);
-
-              if (isNaN(number) || number <= 0) {
-                return `[${numStr}]`;
-              }
-
-              const source = message.sources?.[number - 1];
-              const url = source?.metadata?.url;
-
-              if (url) {
-                return `<a href="${url}" target="_blank" data-citation="${number}" className="bg-surface px-1 rounded-control ml-1 no-underline text-xs relative hover:bg-surface-2 transition-colors duration-150">${numStr}</a>`;
-              } else {
-                return `[${numStr}]`;
-              }
-            })
-            .join('');
-
-          return linksHtml;
-        }),
+        replaceCitations(
+          text,
+          (numbers, marker) =>
+            numbers
+              .map((number) => {
+                const url = findCitedSource(sources, number)?.metadata?.url;
+                return url
+                  ? `<a href="${url}" target="_blank" data-citation="${number}">${number}</a>`
+                  : '';
+              })
+              .join('') || marker,
+        ),
       );
     }
 

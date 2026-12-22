@@ -7,6 +7,7 @@ import FormulaMarkdown from './FormulaMarkdown';
 import ThinkBox from './ThinkBox';
 import { CodeBlock } from './CodeBlock';
 import { Document } from '@langchain/core/documents';
+import { findCitedSource } from '@/lib/utils/citations';
 import CitationLink from './CitationLink';
 import { decodeBase64 } from '@/lib/utils/html';
 import { ToolCall } from './MessageActions/ToolCall';
@@ -312,7 +313,7 @@ const MarkdownAnchor = ({
 
   if (sources && citationNumber) {
     const number = parseInt(citationNumber);
-    const source = sources[number - 1];
+    const source = findCitedSource(sources, number);
 
     if (source) {
       return (

@@ -10,9 +10,8 @@
  * active persona / methodology so each model researches in the user's configured
  * voice; the orchestrator then synthesizes their results in that same voice.
  *
- * After all executors settle, their sources are merged + deduped (by URL, or by
- * title+content for URL-less file snippets) into a single citation set (with
- * 1-based `sourceId`s) for the orchestrator.
+ * After all executors settle, their sources are merged into a single citation
+ * set and each answer's citations are renumbered to match it.
  */
 
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
@@ -41,6 +40,7 @@ import type { TokenTracker } from '@/lib/tokens/tracker';
 import type { ReasoningEffort } from '@/lib/providers/reasoningEffort';
 import { TurnChartRegistry } from '@/lib/chart/turnChartRegistry';
 import { appendModelText } from '@/lib/utils/contentStripping';
+import { SourceRegistry } from '@/lib/search/sourceRegistry';
 import { createAgentRunConfig } from '@/lib/search/agentRunConfig';
 import type { RunClock } from '@/lib/clock';
 
@@ -196,9 +196,13 @@ export class PanelCoordinator {
       throw new Error('All panel executors failed; no answers to synthesize.');
     }
 
-    const mergedSources = this.mergeSources(executorResults);
+    const registry = new SourceRegistry();
+    const renumbered = executorResults.map((result) => {
+      const { text, documents } = registry.adopt(result.text, result.sources);
+      return { ...result, text, sources: documents };
+    });
 
-    return { executorResults, mergedSources };
+    return { executorResults: renumbered, mergedSources: registry.documents };
   }
 
   private async runOne(
@@ -386,40 +390,6 @@ export class PanelCoordinator {
         error,
       };
     }
-  }
-
-  /**
-   * Merge + dedupe executor sources by URL into a single ordered set with
-   * 1-based `sourceId`s for the orchestrator's citation indexing.
-   */
-  private mergeSources(results: PanelExecutorResult[]): Document[] {
-    const seen = new Set<string>();
-    const merged: Document[] = [];
-    for (const r of results) {
-      for (const doc of r.sources) {
-        const meta = doc.metadata ?? {};
-        const url = (meta.url as string) || '';
-        const source = (meta.source as string) || '';
-        // Prefer a real URL, then a meaningful `source`. File-search snippets
-        // all carry the sentinel `source: 'file_search'`, which is NOT a unique
-        // identity — using it would collapse every file snippet into one. For
-        // those (and any other URL-less doc) fall back to title+content so the
-        // same snippet returned by multiple executors dedupes to a single entry
-        // while distinct snippets/files (different title or text) are kept.
-        const stableId =
-          url || (source && source !== 'file_search' ? source : '');
-        const key = stableId || `${meta.title ?? ''}::${doc.pageContent}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        merged.push(
-          new Document({
-            pageContent: doc.pageContent,
-            metadata: { ...doc.metadata, sourceId: merged.length + 1 },
-          }),
-        );
-      }
-    }
-    return merged;
   }
 
   private emit(event: AgentEmitEvent): void {

@@ -88,18 +88,27 @@ export function createReadPageTool(tab: AgentBrowserTab) {
       const capture = requestPage(runtime, tab, reason, 'text');
       if (capture instanceof Command) return capture;
 
-      const content = formatPageCapture(capture, 'agent');
       await persistFromToolContext({
         context: runtime.context,
         kind: 'page_capture',
-        body: content,
+        body: formatPageCapture(capture, 'agent'),
         metadataExtras: { url: capture.url },
       });
+      const [document] = runtime.context.sourceRegistry.register([
+        pageCaptureDocument(capture),
+      ]);
       return new Command({
         update: {
-          relevantDocuments: [pageCaptureDocument(capture)],
+          relevantDocuments: [document],
           messages: [
-            new ToolMessage({ content, tool_call_id: runtime.toolCallId }),
+            new ToolMessage({
+              content: formatPageCapture(
+                capture,
+                'agent',
+                document.metadata.sourceId,
+              ),
+              tool_call_id: runtime.toolCallId,
+            }),
           ],
         },
       });

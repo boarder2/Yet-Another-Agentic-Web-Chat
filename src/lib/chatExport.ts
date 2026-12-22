@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf';
 import { Message } from '@/components/ChatWindow';
+import { sourceNumber } from '@/lib/utils/citations';
 
 export const downloadFile = (
   filename: string,
@@ -31,9 +32,9 @@ export const exportAsMarkdown = (messages: Message[], title: string) => {
     md += `> ${msg.content.replace(/\n/g, '\n> ')}\n`;
     if (msg.sources && msg.sources.length > 0) {
       md += `\n**Citations:**\n`;
-      msg.sources.forEach((src: { metadata: { url?: string } }, i: number) => {
+      msg.sources.forEach((src, i) => {
         const url = src.metadata?.url || '';
-        md += `- [${i + 1}] [${url}](${url})\n`;
+        md += `- [${sourceNumber(src, i)}] [${url}](${url})\n`;
       });
     }
   });
@@ -89,13 +90,13 @@ export const exportAsPDF = (messages: Message[], title: string) => {
       }
       doc.text('Citations:', 12, y);
       y += 5;
-      msg.sources.forEach((src: { metadata: { url?: string } }, i: number) => {
+      msg.sources.forEach((src, i) => {
         const url = src.metadata?.url || '';
         if (y > pageHeight - 15) {
           doc.addPage();
           y = 15;
         }
-        doc.text(`- [${i + 1}] ${url}`, 15, y);
+        doc.text(`- [${sourceNumber(src, i)}] ${url}`, 15, y);
         y += 5;
       });
       doc.setTextColor(30);

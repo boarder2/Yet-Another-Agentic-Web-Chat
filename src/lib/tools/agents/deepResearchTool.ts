@@ -1,10 +1,12 @@
 import { SimplifiedAgentStateType } from '@/lib/state/chatAgentState';
+import type { Document } from '@langchain/core/documents';
 import { ToolMessage } from '@langchain/core/messages';
 import { Command, getCurrentTaskInput } from '@langchain/langgraph';
 import { z } from 'zod';
 import { SubagentExecutor } from '@/lib/search/subagents/executor';
 import { getSubagentDefinition } from '@/lib/search/subagents/definitions';
 import { defineTool } from '@/lib/tools/defineTool';
+import { replaceCitations } from '@/lib/utils/citations';
 
 // Schema for deep research tool input
 const DeepResearchToolSchema = z.object({
@@ -16,6 +18,22 @@ const DeepResearchToolSchema = z.object({
     ),
   task: z.string().describe('Focused task with all needed context.'),
 });
+
+/** The titles behind a summary's citation numbers. */
+function formatCitedSources(summary: string, documents: Document[]): string {
+  const cited = new Set<number>();
+  replaceCitations(summary, (numbers) => {
+    numbers.forEach((number) => cited.add(number));
+    return '';
+  });
+  const lines = documents
+    .filter((document) => cited.has(document.metadata.sourceId))
+    .map(
+      ({ metadata }) =>
+        `[${metadata.sourceId}] ${metadata.title || metadata.url} — ${metadata.url}`,
+    );
+  return lines.length > 0 ? `\n\nSources:\n${lines.join('\n')}` : '';
+}
 
 /**
  * DeepResearchTool - Spawns a focused research subagent for comprehensive investigation
@@ -48,6 +66,7 @@ export const deepResearchTool = defineTool(
         userProfile,
         clock,
         tracker,
+        sourceRegistry,
       } = runtime.context;
       const signal = runtime.signal;
 
@@ -105,13 +124,19 @@ export const deepResearchTool = defineTool(
         `DeepResearchTool: Subagent completed with status: ${execution.status}`,
       );
 
-      if (execution.status === 'success' && execution.summary) {
+      const { text: summary, documents } = sourceRegistry.adopt(
+        execution.summary,
+        execution.documents,
+      );
+      const findings = `${summary}${formatCitedSources(summary, documents)}`;
+
+      if (execution.status === 'success' && summary) {
         await runtime.persist({
           kind: 'deep_research',
-          body: `[deep_research task="${task}"]\n${execution.summary}`,
+          body: `[deep_research task="${task}"]\n${findings}`,
           metadataExtras: {
             query: task,
-            documentCount: execution.documents?.length ?? 0,
+            documentCount: documents.length,
           },
         });
       }
@@ -121,12 +146,12 @@ export const deepResearchTool = defineTool(
       // Summary goes into a ToolMessage so the agent can reason about findings
       return new Command({
         update: {
-          relevantDocuments: execution.documents,
+          relevantDocuments: documents,
           messages: [
             new ToolMessage({
               content:
                 execution.status === 'success'
-                  ? `Deep research completed. Findings:\n\n${execution.summary}`
+                  ? `Deep research completed. Findings:\n\n${findings}`
                   : `Deep research encountered an error: ${execution.error || 'Unknown error'}`,
               tool_call_id: runtime.toolCallId,
             }),

@@ -5,6 +5,8 @@ import type { TokenTracker } from '@/lib/tokens/tracker';
 
 const coordinatorMocks = vi.hoisted(() => ({
   runs: [] as Array<Record<string, unknown>>,
+  /** Per executor, in start order: its answer and the sources it cites. */
+  answers: [] as Array<{ text: string; sources: unknown[] }>,
 }));
 
 vi.mock('@/lib/search/simplifiedAgent', () => ({
@@ -26,6 +28,18 @@ vi.mock('@/lib/search/simplifiedAgent', () => ({
     }
 
     async searchAndAnswer(): Promise<void> {
+      const answer = coordinatorMocks.answers.shift();
+      if (answer) {
+        this.emitter.emit('stream_event', {
+          type: 'response',
+          data: answer.text,
+        });
+        this.emitter.emit('stream_event', {
+          type: 'sources',
+          data: answer.sources,
+        });
+        return;
+      }
       const spec = {
         type: 'line',
         title: 'Executor trend',
@@ -166,6 +180,45 @@ describe('PanelCoordinator structured chart bridge', () => {
     expect(result.executorResults.map((executor) => executor.text)).toEqual([
       'Answer',
       'Answer',
+    ]);
+  });
+
+  it('renumbers each answer to the merged sources', async () => {
+    const source = (url: string, sourceId: number) => ({
+      pageContent: url,
+      metadata: { url, sourceId },
+    });
+    coordinatorMocks.answers.push(
+      { text: 'A[1][2]', sources: [source('x', 1), source('y', 2)] },
+      { text: 'B[1][2]', sources: [source('y', 1), source('z', 2)] },
+    );
+    const executor = {
+      ref: { provider: 'test', name: 'executor' },
+      llm: fakeModel,
+    };
+
+    const { executorResults, mergedSources } = await new PanelCoordinator({
+      executors: [executor, executor],
+      systemLlm: fakeModel,
+      embeddings: {} as CachedEmbeddings,
+      parentEmitter: new EventEmitter(),
+      signal: new AbortController().signal,
+      messageId: 'message-sources',
+      clock: CLOCK,
+      tracker: fakeTracker,
+      systemModelRef: { provider: 'test', name: 'system' },
+    }).run('query', [], [], 'webSearch');
+
+    expect(executorResults.map((result) => result.text)).toEqual([
+      'A[1][2]',
+      'B[2][3]',
+    ]);
+    expect(
+      mergedSources.map(({ metadata }) => [metadata.sourceId, metadata.url]),
+    ).toEqual([
+      [1, 'x'],
+      [2, 'y'],
+      [3, 'z'],
     ]);
   });
 

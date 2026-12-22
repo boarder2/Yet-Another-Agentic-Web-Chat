@@ -22,7 +22,8 @@ SimplifiedAgent → deep_research tool (deepResearchTool.ts)
       · empty personaInstructions — behavior comes only from the definition's
         systemPrompt; userLocation/userProfile forwarded for search context
       · events forwarded to the parent as subagent_data
-  → documents + summary return via Command; findings persisted via
+  → documents + summary (citations renumbered to the parent's sources)
+    return via Command; findings persisted via
     runtime.persist (kind: deep_research)
 ```
 

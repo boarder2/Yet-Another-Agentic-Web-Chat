@@ -42,9 +42,7 @@ vi.mock('@/lib/cancel-tokens', () => ({
   cleanupCancelToken: vi.fn(),
   registerCancelToken: vi.fn(),
 }));
-vi.mock('@/lib/search/agentStreamDriver', () => ({
-  deduplicateDocuments: (documents: unknown[]) => documents,
-}));
+vi.mock('@/lib/search/agentStreamDriver', () => ({}));
 
 import { emitStreamEvent } from '@/lib/streaming/events';
 import { evictByChatId, startRun, type Run } from './runHub';

@@ -1,15 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const langGraphMocks = vi.hoisted(() => ({
-  getCurrentTaskInput: vi.fn(),
-}));
-
-vi.mock('@langchain/langgraph', async () => {
-  const actual = await vi.importActual<typeof import('@langchain/langgraph')>(
-    '@langchain/langgraph',
-  );
-  return { ...actual, getCurrentTaskInput: langGraphMocks.getCurrentTaskInput };
-});
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
   createCapabilityCatalog,
@@ -20,6 +9,7 @@ import {
   CAPABILITY_DOC_MAX_CONTENT_LENGTH,
   CAPABILITY_DOC_MAX_RESULTS,
 } from '@/lib/capabilities/types';
+import { SourceRegistry } from '@/lib/search/sourceRegistry';
 import { yaawcDocsTool } from './yaawcDocsTool';
 
 type ToolUpdate = {
@@ -77,7 +67,10 @@ const invokeTool = async (
     args: input,
   };
   const runtime = {
-    context: { capabilityFacts: () => capabilityFacts },
+    context: {
+      capabilityFacts: () => capabilityFacts,
+      sourceRegistry: new SourceRegistry(),
+    },
     state: { relevantDocuments: [] },
     toolCallId: 'docs-call-1',
     config: {},
@@ -96,9 +89,6 @@ const payloadFrom = (command: ToolCommand): Record<string, unknown> => {
 
 describe('search_yaawc_docs tool', () => {
   beforeEach(() => {
-    langGraphMocks.getCurrentTaskInput.mockReturnValue({
-      relevantDocuments: [{}, {}],
-    });
     setCatalog();
   });
 
@@ -110,7 +100,7 @@ describe('search_yaawc_docs tool', () => {
     expect(documents[0]).toMatchObject({
       pageContent: expect.stringContaining('search the web'),
       metadata: {
-        sourceId: 3,
+        sourceId: 1,
         source: 'yaawc_docs',
         sourceType: 'internal',
         documentType: 'capability-doc',
@@ -133,7 +123,7 @@ describe('search_yaawc_docs tool', () => {
     expect(payload.sections).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          sourceId: 3,
+          sourceId: 1,
           url: '/docs/capabilities/chat-and-research#web-search',
         }),
       ]),

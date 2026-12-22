@@ -133,6 +133,12 @@ function makeHarness(
   return { driver, emitter, events, responses, tracker, chatRecorder };
 }
 
+/** A document as the run emits it: numbered for citation. */
+const cited = (doc: ReturnType<typeof document>, sourceId: number) => ({
+  ...doc,
+  metadata: { ...doc.metadata, sourceId },
+});
+
 describe('AgentStreamDriver', () => {
   it('builds one validated run context and preserves the checkpoint thread', () => {
     const { driver } = makeHarness();
@@ -223,13 +229,13 @@ describe('AgentStreamDriver', () => {
     expect(events.filter((event) => event.type === 'sources_added')).toEqual([
       {
         type: 'sources_added',
-        data: [seeded],
+        data: [cited(seeded, 1)],
         searchQuery: 'Panel sources',
         searchUrl: '',
       },
       {
         type: 'sources_added',
-        data: [added],
+        data: [cited(added, 2)],
         searchQuery: 'web search',
         searchUrl: '',
       },
@@ -237,7 +243,7 @@ describe('AgentStreamDriver', () => {
     expect(events.filter((event) => event.type === 'sources')).toEqual([
       {
         type: 'sources',
-        data: [seeded, added],
+        data: [cited(seeded, 1), cited(added, 2)],
         searchQuery: '',
         searchUrl: '',
       },
@@ -278,11 +284,14 @@ describe('AgentStreamDriver', () => {
       graph,
     );
 
-    expect(result.collectedDocuments).toEqual([existing, newlyFound]);
+    expect(result.collectedDocuments).toEqual([
+      cited(existing, 1),
+      cited(newlyFound, 2),
+    ]);
     expect(events.filter((event) => event.type === 'sources_added')).toEqual([
       {
         type: 'sources_added',
-        data: [newlyFound],
+        data: [cited(newlyFound, 2)],
         searchQuery: 'Agent Search',
         searchUrl: '',
       },
@@ -290,7 +299,7 @@ describe('AgentStreamDriver', () => {
     expect(events.filter((event) => event.type === 'sources')).toEqual([
       {
         type: 'sources',
-        data: [existing, newlyFound],
+        data: [cited(existing, 1), cited(newlyFound, 2)],
         searchQuery: '',
         searchUrl: '',
       },
@@ -323,11 +332,14 @@ describe('AgentStreamDriver', () => {
       graph,
     );
 
-    expect(result.collectedDocuments).toEqual([firstSection, secondSection]);
+    expect(result.collectedDocuments).toEqual([
+      cited(firstSection, 1),
+      cited(secondSection, 2),
+    ]);
     expect(events.filter((event) => event.type === 'sources_added')).toEqual([
       {
         type: 'sources_added',
-        data: [firstSection, secondSection],
+        data: [cited(firstSection, 1), cited(secondSection, 2)],
         searchQuery: 'local query',
         searchUrl: '',
       },
@@ -335,7 +347,7 @@ describe('AgentStreamDriver', () => {
     expect(events.filter((event) => event.type === 'sources')).toEqual([
       {
         type: 'sources',
-        data: [firstSection, secondSection],
+        data: [cited(firstSection, 1), cited(secondSection, 2)],
         searchQuery: '',
         searchUrl: '',
       },
@@ -374,11 +386,14 @@ describe('AgentStreamDriver', () => {
       graph,
     );
 
-    expect(result.collectedDocuments).toEqual([firstSection, secondSection]);
+    expect(result.collectedDocuments).toEqual([
+      cited(firstSection, 1),
+      cited(secondSection, 2),
+    ]);
     expect(events.filter((event) => event.type === 'sources_added')).toEqual([
       {
         type: 'sources_added',
-        data: [firstSection, secondSection],
+        data: [cited(firstSection, 1), cited(secondSection, 2)],
         searchQuery: 'local query',
         searchUrl: '',
       },
@@ -386,7 +401,7 @@ describe('AgentStreamDriver', () => {
     expect(events.filter((event) => event.type === 'sources')).toEqual([
       {
         type: 'sources',
-        data: [firstSection, secondSection],
+        data: [cited(firstSection, 1), cited(secondSection, 2)],
         searchQuery: '',
         searchUrl: '',
       },
@@ -421,11 +436,14 @@ describe('AgentStreamDriver', () => {
       graph,
     );
 
-    expect(result.collectedDocuments).toEqual([firstSection, secondSection]);
+    expect(result.collectedDocuments).toEqual([
+      cited(firstSection, 1),
+      cited(secondSection, 2),
+    ]);
     expect(events.filter((event) => event.type === 'sources_added')).toEqual([
       {
         type: 'sources_added',
-        data: [firstSection, secondSection],
+        data: [cited(firstSection, 1), cited(secondSection, 2)],
         searchQuery: 'capability query',
         searchUrl: '',
       },
@@ -433,7 +451,7 @@ describe('AgentStreamDriver', () => {
     expect(events.filter((event) => event.type === 'sources')).toEqual([
       {
         type: 'sources',
-        data: [firstSection, secondSection],
+        data: [cited(firstSection, 1), cited(secondSection, 2)],
         searchQuery: '',
         searchUrl: '',
       },
@@ -1139,6 +1157,73 @@ describe('AgentStreamDriver', () => {
       interrupts: [interrupt],
     });
     expect(events.some((event) => event.type === 'sources')).toBe(false);
+  });
+
+  it('numbers sources as tools return them and re-emits a snippet once read', async () => {
+    const snippet = document('https://example.test/page', 'snippet');
+    (snippet.metadata as Record<string, unknown>).processingType =
+      'preview-only';
+    const page = document('https://example.test/page', 'full page');
+    const { driver, events } = makeHarness();
+    const { sourceRegistry } = driver.buildConfig().context;
+    const [found] = sourceRegistry.register([snippet]);
+    const [read] = sourceRegistry.register([page]);
+    expect(read.metadata.sourceId).toBe(found.metadata.sourceId);
+
+    await driver.consume(
+      streamOf([
+        streamEvent('on_chain_end', 'url_fetch', 'fetch-1', {
+          data: { output: { relevantDocuments: [read] } },
+        }),
+      ]),
+      { kind: 'start' },
+      { getState: vi.fn(async () => ({ tasks: [] })) },
+    );
+
+    expect(events.filter((event) => event.type === 'sources')).toEqual([
+      expect.objectContaining({ data: [cited(page, 1)] }),
+    ]);
+  });
+
+  it('emits every number the model has seen before pausing, so resume continues from it', async () => {
+    const { driver, events } = makeHarness();
+    const paused = driver.buildConfig().context.sourceRegistry;
+    // A parallel tool registered its source, but the pause cut off its event.
+    async function* cutOff(): AsyncGenerator<AgentStreamEvent> {
+      paused.register([document('https://example.test/unfolded') as never]);
+    }
+    await driver.consume(
+      cutOff(),
+      { kind: 'start' },
+      {
+        getState: vi.fn(async () => ({
+          tasks: [{ interrupts: [{ id: 'i', value: { toolCallId: 't' } }] }],
+        })),
+      },
+    );
+    expect(events.map((event) => event.type)).toEqual([
+      'sources_added',
+      'interrupt',
+    ]);
+
+    const emitted = events.flatMap((event) =>
+      event.type === 'sources_added' ? event.data : [],
+    );
+    const resumed = makeHarness().driver;
+    const { sourceRegistry } = resumed.buildConfig().context;
+    await resumed.consume(
+      streamOf([]),
+      {
+        kind: 'resume',
+        replayedToolCallIds: new Set(),
+        existingDocuments: emitted,
+      },
+      { getState: vi.fn(async () => ({ tasks: [] })) },
+    );
+    const [next] = sourceRegistry.register([
+      document('https://example.test/next') as never,
+    ]);
+    expect(next.metadata.sourceId).toBe(2);
   });
 
   it('derives stable replay IDs and original widget mappings before resume', async () => {

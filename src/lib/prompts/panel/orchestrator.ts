@@ -57,7 +57,7 @@ You are the orchestrator of an "agent panel": several independent models each re
 ${userPrompt}
 
 ## Panel answers
-Each section below is one panel model's complete answer. They researched independently and may disagree.
+Each section below is one panel model's complete answer. They researched independently and may disagree. Their [n] citations refer to the merged sources below.
 
 ${formatExecutorAnswers(executorResults)}
 

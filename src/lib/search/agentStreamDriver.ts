@@ -24,6 +24,7 @@ import { toolContextSchema, type ToolContext } from '@/lib/tools/toolContext';
 import type { RunClock } from '@/lib/clock';
 import type { AgentMonitorConfig } from '@/lib/search/agentRunConfig';
 import { TurnChartRegistry } from '@/lib/chart/turnChartRegistry';
+import { SourceRegistry } from '@/lib/search/sourceRegistry';
 import { describeCronExpression } from '@/lib/scheduledTasks/presets';
 import type { Recorder, TokenTracker } from '@/lib/tokens/tracker';
 import { normalizeUsageMetadata } from '@/lib/tokens/tracker';
@@ -78,6 +79,7 @@ export interface AgentStreamToolContextOptions {
   chatRecorder: Recorder;
   systemRecorder: Recorder;
   chartRegistry: TurnChartRegistry;
+  sourceRegistry: SourceRegistry;
   capabilityFacts?: () => CapabilityRuntimeFacts;
   monitor?: AgentMonitorConfig;
 }
@@ -107,13 +109,17 @@ export function buildAgentToolContext(
     chatRecorder: options.chatRecorder,
     systemRecorder: options.systemRecorder,
     chartRegistry: options.chartRegistry,
+    sourceRegistry: options.sourceRegistry,
     capabilityFacts: options.capabilityFacts,
     monitor: options.monitor,
   };
   return toolContextSchema.parse(context);
 }
 
-export interface AgentStreamDriverOptions extends AgentStreamToolContextOptions {
+export interface AgentStreamDriverOptions extends Omit<
+  AgentStreamToolContextOptions,
+  'sourceRegistry'
+> {
   signal: AbortSignal;
   threadId?: string;
   resolvedSkills?: readonly Skill[];
@@ -360,84 +366,6 @@ function extractReadSkillError(
   }
 }
 
-function documentKey(
-  document: Document,
-  objectKeys: WeakMap<object, number>,
-  nextKey: { value: number },
-): string {
-  const metadata = (document.metadata ?? {}) as Record<string, unknown>;
-  const url = metadata.url;
-  if (typeof url === 'string' && url.length > 0 && url !== 'File') {
-    return `url:${url}`;
-  }
-
-  const source =
-    metadata.source ?? metadata.filePath ?? metadata.path ?? metadata.filename;
-  if (
-    typeof source === 'string' &&
-    source.length > 0 &&
-    source !== 'file_search'
-  ) {
-    return `source:${source}`;
-  }
-
-  if (
-    typeof document.pageContent === 'string' &&
-    document.pageContent.length > 0
-  ) {
-    const title = typeof metadata.title === 'string' ? metadata.title : '';
-    return `content:${title}::${document.pageContent}`;
-  }
-
-  const object = document as unknown as object;
-  const existing = objectKeys.get(object);
-  if (existing !== undefined) return `object:${existing}`;
-  const key = nextKey.value++;
-  objectKeys.set(object, key);
-  return `object:${key}`;
-}
-
-class SourceAccumulator {
-  private readonly documentsValue: Document[] = [];
-  private readonly keys = new Set<string>();
-  private readonly objectKeys = new WeakMap<object, number>();
-  private nextObjectKey = { value: 1 };
-
-  get documents(): Document[] {
-    return [...this.documentsValue];
-  }
-
-  seed(documents: readonly Document[]): void {
-    for (const document of documents) {
-      const key = documentKey(document, this.objectKeys, this.nextObjectKey);
-      if (this.keys.has(key)) continue;
-      this.keys.add(key);
-      this.documentsValue.push(document);
-    }
-  }
-
-  add(documents: readonly Document[]): Document[] {
-    const fresh: Document[] = [];
-    for (const document of documents) {
-      const key = documentKey(document, this.objectKeys, this.nextObjectKey);
-      if (this.keys.has(key)) continue;
-      this.keys.add(key);
-      this.documentsValue.push(document);
-      fresh.push(document);
-    }
-    return fresh;
-  }
-}
-
-/** Deduplicate source documents while preserving their first-seen order. */
-export function deduplicateDocuments(
-  documents: readonly Document[],
-): Document[] {
-  const sources = new SourceAccumulator();
-  sources.seed(documents);
-  return sources.documents;
-}
-
 class ParentChildAttributionTracker {
   private readonly deepResearchRunIds = new Set<string>();
   private readonly parentToolsNodeRunIds = new Set<string>();
@@ -575,6 +503,8 @@ function replayedToolCallIdsFromInterrupts(
 export class AgentStreamDriver {
   private readonly options: AgentStreamDriverOptions;
   private readonly resolvedSkills: readonly Skill[];
+  private readonly sources = new SourceRegistry();
+  private readonly emittedSources = new Set<Document>();
 
   constructor(options: AgentStreamDriverOptions) {
     this.options = options;
@@ -604,6 +534,7 @@ export class AgentStreamDriver {
       chatRecorder: this.options.chatRecorder,
       systemRecorder: this.options.systemRecorder,
       chartRegistry: this.options.chartRegistry,
+      sourceRegistry: this.sources,
       capabilityFacts: this.options.capabilityFacts,
       monitor: this.options.monitor,
     });
@@ -790,13 +721,11 @@ export class AgentStreamDriver {
   ): Promise<AgentStreamResult> {
     const attribution = new ParentChildAttributionTracker();
     this.currentAttribution = attribution;
-    const sources = new SourceAccumulator();
+    this.sources.seed(policy.existingDocuments ?? []);
+    this.takeUnemittedSources();
     if (policy.kind === 'start') {
-      sources.seed(policy.existingDocuments ?? []);
-      const seeded = sources.add(policy.seededDocuments ?? []);
-      this.emitSourcesAdded(seeded, policy.seededLabel ?? 'Panel sources');
-    } else {
-      sources.seed(policy.existingDocuments ?? []);
+      this.sources.seed(policy.seededDocuments ?? []);
+      this.emitNewSources(policy.seededLabel ?? 'Panel sources');
     }
 
     let finalResult: AgentStreamResult['finalResult'] = null;
@@ -826,7 +755,7 @@ export class AgentStreamDriver {
       }
 
       attribution.observe(event);
-      this.foldSources(event, sources);
+      this.foldSources(event);
 
       if (event.event === 'on_chain_end' && event.name === 'RunnableSequence') {
         const output = asRecord(event.data?.output);
@@ -863,20 +792,23 @@ export class AgentStreamDriver {
       const pendingInterrupts = pendingInterruptsFromState(state);
       if (pendingInterrupts.length > 0) {
         interrupted = true;
+        // A resumed run is seeded from what was emitted, so nothing the model
+        // has already seen a number for may be left out.
+        this.emitNewSources();
         emitStreamEvent(this.options.emitter, {
           type: 'interrupt',
           interrupts: pendingInterrupts,
         });
-      } else if (sources.documents.length > 0) {
-        this.emitFinalSources(sources.documents);
+      } else {
+        this.emitFinalSources();
       }
-    } else if (sources.documents.length > 0) {
-      this.emitFinalSources(sources.documents);
+    } else {
+      this.emitFinalSources();
     }
 
     return {
       finalResult,
-      collectedDocuments: sources.documents,
+      collectedDocuments: this.sources.documents,
       responseText,
       interrupted,
       aborted,
@@ -885,10 +817,7 @@ export class AgentStreamDriver {
 
   private currentAttribution = new ParentChildAttributionTracker();
 
-  private foldSources(
-    event: AgentStreamEvent,
-    sources: SourceAccumulator,
-  ): void {
+  private foldSources(event: AgentStreamEvent): void {
     if (event.event !== 'on_chain_end') return;
 
     const output = event.data?.output;
@@ -897,23 +826,23 @@ export class AgentStreamDriver {
       const documents = Array.isArray(finalOutput?.relevantDocuments)
         ? (finalOutput.relevantDocuments as Document[])
         : [];
-      this.emitSourcesAdded(sources.add(documents));
+      this.sources.register(documents);
     } else {
       const directDocuments = asRecord(output)?.relevantDocuments;
       if (Array.isArray(directDocuments)) {
-        this.emitSourcesAdded(sources.add(directDocuments as Document[]));
+        this.sources.register(directDocuments as Document[]);
       }
     }
 
     if (
-      !event.name.includes('search') &&
-      !event.name.includes('Search') &&
-      !event.name.includes('tool') &&
-      !event.name.includes('Tool')
+      event.name.includes('search') ||
+      event.name.includes('Search') ||
+      event.name.includes('tool') ||
+      event.name.includes('Tool')
     ) {
-      return;
+      this.sources.register(documentsFromToolOutput(output));
     }
-    this.emitSourcesAdded(sources.add(documentsFromToolOutput(output)));
+    this.emitNewSources();
   }
 
   private foldUsage(
@@ -942,15 +871,22 @@ export class AgentStreamDriver {
     this.options.chatRecorder.record(normalizeUsageMetadata(usage));
   }
 
-  private emitSourcesAdded(
-    documents: readonly Document[],
-    searchQuery = '',
-  ): void {
+  /** Sources added, or upgraded from a snippet, since the last call. */
+  private takeUnemittedSources(): Document[] {
+    const fresh = this.sources.documents.filter(
+      (document) => !this.emittedSources.has(document),
+    );
+    for (const document of fresh) this.emittedSources.add(document);
+    return fresh;
+  }
+
+  private emitNewSources(searchQuery = ''): void {
+    const documents = this.takeUnemittedSources();
     if (documents.length === 0) return;
     if (searchQuery) {
       emitStreamEvent(this.options.emitter, {
         type: 'sources_added',
-        data: [...documents],
+        data: documents,
         searchQuery,
         searchUrl: '',
       });
@@ -966,10 +902,12 @@ export class AgentStreamDriver {
     }
   }
 
-  private emitFinalSources(documents: readonly Document[]): void {
+  private emitFinalSources(): void {
+    const { documents } = this.sources;
+    if (documents.length === 0) return;
     emitStreamEvent(this.options.emitter, {
       type: 'sources',
-      data: [...documents],
+      data: documents,
       searchQuery: '',
       searchUrl: '',
     });

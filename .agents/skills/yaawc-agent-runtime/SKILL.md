@@ -28,6 +28,8 @@ Focus gating lives in `SimplifiedAgent`: Chat uses core tools; Web Search select
 
 `AgentStreamDriver.buildConfig()` creates one Zod-validated `ToolContext` carrying models, IDs, signals, tracker/recorders, emitter, chart registry, and capability facts. LangGraph-specific values remain under `configurable`.
 
+**Sources**: the driver owns one `SourceRegistry` (`src/lib/search/sourceRegistry.ts`) per run and hands it to tools through the context. A tool must `register()` its documents and show the model the returned `sourceId`s: that number is what an answer cites and what the UI looks up, never a list position. A URL keeps one number for the run, and reading a page replaces its search snippet. Text from a child run goes through `adopt()`, which renumbers its citations. Resume seeds the registry from the emitted sources.
+
 ## Checkpoints, interrupts, and resume
 
 Use the singleton SQLite `SqliteSaver`. Only interactive runs with a thread ID are resumable; subagent/noninteractive runs must not create checkpoints. Delete threads on clean completion or cancellation.

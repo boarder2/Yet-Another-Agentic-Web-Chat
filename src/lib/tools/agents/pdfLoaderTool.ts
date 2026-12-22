@@ -66,13 +66,14 @@ export const pdfLoaderTool = defineTool(
         metadataExtras: { source: pdfUrl },
       });
 
+      const documents = runtime.context.sourceRegistry.register([doc]);
       return new Command({
         update: {
-          relevantDocuments: [doc],
+          relevantDocuments: documents,
           messages: [
             new ToolMessage({
               content: JSON.stringify({
-                document: [doc],
+                document: documents,
               }),
               tool_call_id: runtime.toolCallId,
             }),

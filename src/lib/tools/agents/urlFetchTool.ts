@@ -2,8 +2,7 @@ import { z } from 'zod';
 import { Document } from '@langchain/core/documents';
 import { getWebContent } from '@/lib/utils/documents';
 import { removeThinkingBlocks } from '@/lib/utils/contentUtils';
-import { Command, getCurrentTaskInput } from '@langchain/langgraph';
-import { SimplifiedAgentStateType } from '@/lib/state/chatAgentState';
+import { Command } from '@langchain/langgraph';
 import { ToolMessage } from '@langchain/core/messages';
 import { defineTool } from '@/lib/tools/defineTool';
 
@@ -39,9 +38,6 @@ export const urlFetchTool = defineTool(
         intent = 'extract relevant content',
         fullContent = false,
       } = input;
-
-      const currentState = getCurrentTaskInput() as SimplifiedAgentStateType;
-      let currentDocCount = currentState.relevantDocuments?.length ?? 0;
 
       console.log(
         `URLFetchTool: Processing ${urls.length} \n  URLs for query: "${query}"\n  intent: ${intent}`,
@@ -187,19 +183,20 @@ Provide a comprehensive summary of the above web page content, focusing on infor
 
           // Web content less than 100 characters probably isn't useful so discard it.
           if (finalContent && finalContent.trim().length > 100) {
-            const document = new Document({
-              pageContent: finalContent,
-              metadata: {
-                sourceId: ++currentDocCount,
-                title: webContent.metadata.title || 'URL Content',
-                url: url,
-                source: url,
-                processingType: processingType,
-                processingIntent: intent,
-                originalContentLength: contentLength,
-                searchQuery: query,
-              },
-            });
+            const [document] = runtime.context.sourceRegistry.register([
+              new Document({
+                pageContent: finalContent,
+                metadata: {
+                  title: webContent.metadata.title || 'URL Content',
+                  url: url,
+                  source: url,
+                  processingType: processingType,
+                  processingIntent: intent,
+                  originalContentLength: contentLength,
+                  searchQuery: query,
+                },
+              }),
+            ]);
 
             documents.push(document);
 

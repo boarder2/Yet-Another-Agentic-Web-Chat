@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import { Command, getCurrentTaskInput } from '@langchain/langgraph';
-import { SimplifiedAgentStateType } from '@/lib/state/chatAgentState';
+import { Command } from '@langchain/langgraph';
 import { ToolMessage } from '@langchain/core/messages';
 import { getOpenrouterApiKey } from '@/lib/config';
 import { getImageGenerationConfig } from '@/lib/settings/server';
@@ -262,8 +261,6 @@ export const imageGenerationTool = defineTool(
         workspaceId: workspaceId ?? null,
       });
       const { id: imageId, extension: ext, imageUrl } = image;
-      const currentState = getCurrentTaskInput() as SimplifiedAgentStateType;
-      const currentDocCount = currentState.relevantDocuments?.length ?? 0;
 
       console.log(
         `ImageGenerationTool: Image saved as ${imageId}.${ext} (${imageBuffer.length} bytes)`,
@@ -271,10 +268,9 @@ export const imageGenerationTool = defineTool(
 
       return new Command({
         update: {
-          relevantDocuments: [
+          relevantDocuments: runtime.context.sourceRegistry.register([
             {
               metadata: {
-                sourceId: currentDocCount + 1,
                 title: `Generated Image: ${query.slice(0, 100)}`,
                 url: imageUrl,
                 img_src: imageUrl,
@@ -282,7 +278,7 @@ export const imageGenerationTool = defineTool(
               },
               pageContent: `Generated image for query: "${query}"`,
             },
-          ],
+          ]),
           messages: [
             new ToolMessage({
               content: JSON.stringify({

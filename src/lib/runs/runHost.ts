@@ -83,6 +83,7 @@ import {
   encodeAgentRunConfig,
   type AgentRunConfig,
 } from '@/lib/search/agentRunConfig';
+import { attachEvidence } from '@/lib/search/citationEvidence';
 import { deduplicateDocuments } from '@/lib/search/sourceRegistry';
 import { getPageCapture } from '@/lib/browserExtension/captures';
 
@@ -1741,6 +1742,17 @@ export async function attachRunHost(params: {
         usedLocation,
         usedPersonalization,
       };
+
+      if (sources.length > 0) {
+        sources = await attachEvidence(recievedMessage, sources);
+        pushEvent(run, {
+          type: 'sources',
+          data: sources,
+          searchQuery,
+          searchUrl,
+          messageId: aiMessageId,
+        });
+      }
 
       // Best-effort projection of next-turn input tokens (mirrors route.ts logic)
       let projectedNextInputTokens: number | undefined;

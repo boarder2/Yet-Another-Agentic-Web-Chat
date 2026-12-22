@@ -7,10 +7,12 @@
  * headless run has no human to answer them.
  */
 
+import type { Document } from '@langchain/core/documents';
 import { EventEmitter } from 'stream';
 import type { BaseMessage } from '@langchain/core/messages';
 import { eq } from 'drizzle-orm';
 import db from '@/lib/db';
+import { attachEvidence } from '@/lib/search/citationEvidence';
 import { chats, messages } from '@/lib/db/schema';
 import { computeSanitizedContent } from '@/lib/db/sanitizedContent';
 import {
@@ -40,7 +42,7 @@ import {
 
 export interface HeadlessAnswer {
   content: string;
-  sources: Array<Record<string, unknown>>;
+  sources: Document[];
   searchQuery: string;
   searchUrl: string;
   modelStats?: Record<string, unknown>;
@@ -207,7 +209,7 @@ export async function runHeadlessTurn({
   });
 
   let content = '';
-  let sources: Array<Record<string, unknown>> = [];
+  let sources: Document[] = [];
   let searchQuery = '';
   let searchUrl = '';
   let modelStats: Record<string, unknown> | undefined;
@@ -221,7 +223,7 @@ export async function runHeadlessTurn({
       if (event.type === 'response') {
         content = appendModelText(content, event.data);
       } else if (event.type === 'sources' || event.type === 'sources_added') {
-        sources = event.data as unknown as Array<Record<string, unknown>>;
+        sources = event.data;
         if (event.searchQuery) searchQuery = event.searchQuery;
         if (event.searchUrl) searchUrl = event.searchUrl;
       } else if (event.type === 'tool_call_started') {
@@ -276,7 +278,7 @@ export async function runHeadlessTurn({
 
   const answer: HeadlessAnswer = {
     content,
-    sources,
+    sources: await attachEvidence(content, sources),
     searchQuery,
     searchUrl,
     modelStats: modelStats && {

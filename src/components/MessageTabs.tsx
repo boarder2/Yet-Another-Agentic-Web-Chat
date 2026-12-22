@@ -26,7 +26,12 @@ import MessageBoxLoading from './MessageBoxLoading';
 import ComposerOptionRow from './MessageInputActions/ComposerOptionRow';
 import { Document } from '@langchain/core/documents';
 import { mapOutsideWidgets } from '@/lib/widgets/envelope';
-import { findCitedSource, replaceCitations } from '@/lib/utils/citations';
+import {
+  claimBefore,
+  findCitedSource,
+  replaceCitations,
+  type CitationEvidence,
+} from '@/lib/utils/citations';
 
 type PanelType = 'sources' | 'images' | 'videos';
 
@@ -144,18 +149,23 @@ const MessageTabs = ({
       // citations are numbered per-run anyway, so they wouldn't index into this
       // message's merged sources.
       return mapOutsideWidgets(processedMessage, (text) =>
-        replaceCitations(
-          text,
-          (numbers, marker) =>
+        replaceCitations(text, (numbers, marker, offset) => {
+          const cited = claimBefore(text, offset);
+          return (
             numbers
               .map((number) => {
-                const url = findCitedSource(sources, number)?.metadata?.url;
+                const { url, evidence } =
+                  findCitedSource(sources, number)?.metadata ?? {};
+                const passage = (
+                  evidence as CitationEvidence[] | undefined
+                )?.findIndex(({ claim }) => claim === cited);
                 return url
-                  ? `<a href="${url}" target="_blank" data-citation="${number}">${number}</a>`
+                  ? `<a href="${url}" target="_blank" data-citation="${number}" data-passage="${passage ?? -1}">${number}</a>`
                   : '';
               })
-              .join('') || marker,
-        ),
+              .join('') || marker
+          );
+        }),
       );
     }
 

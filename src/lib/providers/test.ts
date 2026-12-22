@@ -32,7 +32,7 @@ export const CHART_ANSWER_PREFIX = 'Charted the deterministic findings';
 
 /** Fixed answers used by the capability-document e2e model variants. */
 export const CAPABILITY_DOCS_GROUNDED_ANSWER =
-  'YAAWC capability claims are grounded in the bundled documentation [1].';
+  'YAAWC capability claims are grounded in the bundled documentation [1]. The composer has three focus modes [1].';
 export const CAPABILITY_DOCS_STATUS_ANSWER =
   'Private sessions are available for this deterministic run.';
 export const CAPABILITY_DOCS_BROAD_ANSWER =

@@ -1,10 +1,15 @@
 import { test, expect } from '../fixtures';
 import { ChatPage } from '../pages/ChatPage';
+import { SettingsPage } from '../pages/SettingsPage';
 
 test.describe('capability documentation chat treatment', () => {
   test.afterEach(async ({ request }) => {
     const response = await request.patch('/api/settings', {
-      data: { chatModelProvider: 'test', chatModel: 'test-direct' },
+      data: {
+        chatModelProvider: 'test',
+        chatModel: 'test-direct',
+        citationPassagesEnabled: null,
+      },
     });
     expect(response.ok()).toBe(true);
   });
@@ -60,6 +65,19 @@ test.describe('capability documentation chat treatment', () => {
       'href',
       '/docs/capabilities/chat-and-research#choose-a-focus-mode',
     );
+    // The second citation closes a claim the section states almost verbatim.
+    const evidence = page.locator('blockquote', {
+      hasText: 'The composer has three focus modes.',
+    });
+    await expect(evidence).toBeHidden();
+    await page
+      .locator(
+        '[data-answer] a[href="/docs/capabilities/chat-and-research#choose-a-focus-mode"]',
+      )
+      .nth(1)
+      .hover();
+    await expect(evidence).toBeVisible();
+
     const popupPromise = page.waitForEvent('popup');
     await citation.click();
     const docsPage = await popupPromise;
@@ -68,5 +86,56 @@ test.describe('capability documentation chat treatment', () => {
     );
     await expect(docsPage.locator('h2#choose-a-focus-mode')).toBeVisible();
     await docsPage.close();
+  });
+
+  test('source quotes hide with the setting and return for the same answer', async ({
+    page,
+  }) => {
+    const settings = new SettingsPage(page);
+    const setQuotes = async (on: boolean) => {
+      await settings.goto();
+      await settings.openSection('Automation');
+      const saved = page.waitForResponse(
+        (response) =>
+          response.url().endsWith('/api/settings') &&
+          response.request().method() === 'PATCH' &&
+          'citationPassagesEnabled' in
+            (response.request().postDataJSON() ?? {}),
+      );
+      const quotes = page.getByRole('switch', {
+        name: 'Quote sources on citations',
+        exact: true,
+      });
+      await quotes.click();
+      await expect(quotes).toHaveAttribute('aria-checked', String(on));
+      expect((await saved).ok()).toBe(true);
+    };
+    const citation = page
+      .locator(
+        '[data-answer] a[href="/docs/capabilities/chat-and-research#choose-a-focus-mode"]',
+      )
+      .nth(1);
+    const passage = page.getByText('Closest passage');
+
+    await setQuotes(false);
+    const chat = new ChatPage(page);
+    await chat.goto('/');
+    await chat.selectChatModel('Test (YAAWC docs search)');
+    await chat.sendMessage('What focus modes does YAAWC provide?');
+    await chat.waitForStreamComplete();
+    await citation.hover();
+    await expect(
+      page.getByRole('heading', {
+        name: 'Chat and research — Choose a focus mode',
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(passage).toHaveCount(0);
+    const chatUrl = page.url();
+
+    await setQuotes(true);
+    await page.goto(chatUrl);
+    await citation.hover();
+    await expect(passage).toBeVisible();
   });
 });

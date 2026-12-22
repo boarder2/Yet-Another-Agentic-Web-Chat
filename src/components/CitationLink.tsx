@@ -1,17 +1,29 @@
 import { Document } from '@langchain/core/documents';
 import { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { useLocalStorageBoolean } from '@/lib/hooks/useLocalStorage';
+import { cn } from '@/lib/utils';
 import MessageSource from './MessageSource';
 
 interface CitationLinkProps {
   number: string;
   source?: Document;
+  /** The part of the source closest to the claim. */
+  passage?: string;
   url?: string;
 }
 
-const CitationLink = ({ number, source, url }: CitationLinkProps) => {
+const CitationLink = ({ number, source, passage, url }: CitationLinkProps) => {
+  const [passagesEnabled] = useLocalStorageBoolean(
+    'citationPassagesEnabled',
+    true,
+  );
   const [showTooltip, setShowTooltip] = useState(false);
-  const [tooltipPosition, setTooltipPosition] = useState({ x: 0, y: 0 });
+  const [tooltipPosition, setTooltipPosition] = useState({
+    x: 0,
+    y: 0,
+    below: false,
+  });
   const spanRef = useRef<HTMLSpanElement>(null);
 
   const linkContent = (
@@ -28,9 +40,11 @@ const CitationLink = ({ number, source, url }: CitationLinkProps) => {
   const handleMouseEnter = () => {
     if (spanRef.current) {
       const rect = spanRef.current.getBoundingClientRect();
+      const below = rect.top < window.innerHeight / 2;
       setTooltipPosition({
         x: rect.left + rect.width / 2,
-        y: rect.top,
+        y: below ? rect.bottom + 8 : rect.top - 8,
+        below,
       });
       setShowTooltip(true);
     }
@@ -60,18 +74,26 @@ const CitationLink = ({ number, source, url }: CitationLinkProps) => {
               className="fixed z-50 animate-in fade-in-0 duration-150"
               style={{
                 left: tooltipPosition.x,
-                top: tooltipPosition.y - 8,
-                transform: 'translate(-50%, -100%)',
+                top: tooltipPosition.y,
+                transform: `translate(-50%, ${tooltipPosition.below ? '0' : '-100%'})`,
               }}
             >
               <div className="bg-surface border rounded-surface border-surface-2 shadow-raised w-96">
                 <MessageSource
                   source={source}
+                  passage={passagesEnabled ? passage : undefined}
                   className="shadow-none border-none bg-transparent hover:bg-transparent cursor-pointer"
                 />
               </div>
               {/* Tooltip arrow */}
-              <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-surface-2"></div>
+              <div
+                className={cn(
+                  'absolute left-1/2 -translate-x-1/2 w-0 h-0 border-4 border-transparent',
+                  tooltipPosition.below
+                    ? 'bottom-full border-b-surface-2'
+                    : 'top-full border-t-surface-2',
+                )}
+              ></div>
             </div>,
             document.body,
           )}

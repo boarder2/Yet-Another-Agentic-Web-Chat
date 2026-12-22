@@ -59,6 +59,7 @@ export const MIGRATED_SETTING_KEYS = [
   CODE_EXECUTION_AUTO_RUN_SETTING_KEY,
   'autoSuggestions',
   'autoTitleEnabled',
+  'citationPassagesEnabled',
   'selectedSystemPromptIds',
   'selectedMethodologyId',
   // Chat & scheduled-run retention policies (instance-wide). Seeded once from

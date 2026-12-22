@@ -4,6 +4,7 @@ import { getWebContent } from '@/lib/utils/documents';
 import { removeThinkingBlocks } from '@/lib/utils/contentUtils';
 import { Command } from '@langchain/langgraph';
 import { ToolMessage } from '@langchain/core/messages';
+import { SUMMARIZED_PAGE_CHARS } from '@/lib/utils/webCache';
 import { defineTool } from '@/lib/tools/defineTool';
 
 // Schema for URL fetch tool input
@@ -80,7 +81,7 @@ export const urlFetchTool = defineTool(
 
           // Fetch full content using the enhanced web content retrieval.
           // Content is returned as clean markdown with inline links.
-          const truncateLimit = fullContent ? 200_000 : 50_000;
+          const truncateLimit = fullContent ? 200_000 : SUMMARIZED_PAGE_CHARS;
           const webContent = await getWebContent(
             url,
             truncateLimit,

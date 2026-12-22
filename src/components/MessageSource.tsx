@@ -12,6 +12,8 @@ import {
 interface MessageSourceProps {
   source: Document;
   number?: number;
+  /** Quoted in place of the preview. */
+  passage?: string;
   style?: React.CSSProperties;
   className?: string;
   oneLiner?: boolean;
@@ -56,6 +58,7 @@ function SourceIcon({
 const MessageSource = ({
   source,
   number,
+  passage,
   style,
   className,
   oneLiner = false,
@@ -134,21 +137,30 @@ const MessageSource = ({
           {isInternal ? sourceUrl : sourceUrl.replace(/.+\/\/|www\.|\..+/g, '')}
         </p>
 
-        <p
-          className="overflow-hidden text-xs leading-relaxed text-fg-muted"
-          style={{
-            display: '-webkit-box',
-            WebkitLineClamp: 3,
-            WebkitBoxOrient: 'vertical',
-          }}
-        >
-          {source.metadata.processingType === 'preview-only' &&
-          source.metadata.snippet
-            ? source.metadata.snippet
-            : source.pageContent?.length > 250
-              ? source.pageContent.slice(0, 250) + '...'
-              : source.pageContent || 'No preview available'}
-        </p>
+        {passage ? (
+          <div className="space-y-1">
+            <p className="text-xs text-fg-subtle">Closest passage</p>
+            <blockquote className="border-l-2 border-accent pl-2 text-xs leading-relaxed text-fg-muted">
+              {passage}
+            </blockquote>
+          </div>
+        ) : (
+          <p
+            className="overflow-hidden text-xs leading-relaxed text-fg-muted"
+            style={{
+              display: '-webkit-box',
+              WebkitLineClamp: 3,
+              WebkitBoxOrient: 'vertical',
+            }}
+          >
+            {source.metadata.processingType === 'preview-only' &&
+            source.metadata.snippet
+              ? source.metadata.snippet
+              : source.pageContent?.length > 250
+                ? source.pageContent.slice(0, 250) + '...'
+                : source.pageContent || 'No preview available'}
+          </p>
+        )}
       </div>
     </a>
   );

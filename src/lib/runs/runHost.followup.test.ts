@@ -45,6 +45,7 @@ vi.mock('@/lib/cancel-tokens', () => ({
 vi.mock('@/lib/search/agentStreamDriver', () => ({}));
 
 import { emitStreamEvent } from '@/lib/streaming/events';
+import { Document } from '@langchain/core/documents';
 import { evictByChatId, startRun, type Run } from './runHub';
 import { attachRunHost } from './runHost';
 import { enqueueSteer } from './steering';
@@ -217,5 +218,47 @@ describe('run host steering follow-up', () => {
     await vi.waitFor(() => expect(run.status).toBe('errored'));
     expect(followup).not.toHaveBeenCalled();
     expect(eventsOf(run, 'error')).toEqual([{ type: 'error', data: 'boom' }]);
+  });
+});
+
+describe('run host citation evidence', () => {
+  it('sends and saves the cited passages before the answer ends', async () => {
+    const { run, emitter } = await hostedRun(undefined);
+    emitStreamEvent(emitter, {
+      type: 'response',
+      data: 'Sales fell 5.5% in 2023[1].',
+    });
+    emitStreamEvent(emitter, {
+      type: 'sources',
+      data: [
+        new Document({
+          pageContent: 'Sales fell 5.5% in 2023 after a record year.',
+          metadata: { sourceId: 1, url: 'https://a.test/' },
+        }),
+      ],
+      searchQuery: '',
+      searchUrl: '',
+    });
+    emitStreamEvent(emitter, { type: 'agent_end' });
+    await vi.waitFor(() => expect(run.status).toBe('completed'));
+
+    const withEvidence = [
+      {
+        metadata: {
+          evidence: [
+            { passage: 'Sales fell 5.5% in 2023 after a record year.' },
+          ],
+        },
+      },
+    ];
+    const ending = run.eventLog
+      .map((e) => e.ev)
+      .filter((ev) => ev.type === 'sources' || ev.type === 'messageEnd')
+      .slice(-2);
+    expect(ending).toMatchObject([
+      { type: 'sources', data: withEvidence },
+      { type: 'messageEnd' },
+    ]);
+    expect(terminalMetadata().sources).toMatchObject(withEvidence);
   });
 });

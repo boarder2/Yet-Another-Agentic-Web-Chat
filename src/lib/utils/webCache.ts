@@ -9,6 +9,9 @@ const CACHE_DIR = path.join(os.tmpdir(), 'yaawc-webcache');
 const CACHE_MAX_ENTRIES = 200;
 const CACHE_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours
 
+/** How much of a page `url_fetch` gives the model to summarize; the cache holds all of it. */
+export const SUMMARIZED_PAGE_CHARS = 50_000;
+
 export type CachedRecord = {
   url: string;
   createdAt: number;

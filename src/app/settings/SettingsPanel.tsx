@@ -119,6 +119,8 @@ export default function SettingsPanel({
   const [isLoading, setIsLoading] = useState(true);
   const [automaticSuggestions, setAutomaticSuggestions] = useState(true);
   const [autoTitleEnabled, setAutoTitleEnabled] = useState(true);
+  const [citationPassagesEnabled, setCitationPassagesEnabled] =
+    useLocalStorageBoolean('citationPassagesEnabled', true);
   const [codeExecutionAutoRun, setCodeExecutionAutoRun] =
     useLocalStorageBoolean(CODE_EXECUTION_AUTO_RUN_SETTING_KEY, false);
   const [codeExecutionTransition, setCodeExecutionTransition] = useState<{
@@ -811,6 +813,8 @@ export default function SettingsPanel({
                       // where the chat route reads it server-side.
                       localStorage.setItem('autoTitleEnabled', String(checked));
                     }}
+                    citationPassagesEnabled={citationPassagesEnabled}
+                    onToggleCitationPassages={setCitationPassagesEnabled}
                     codeExecutionAutoRun={
                       codeExecutionTransition?.previous ?? codeExecutionAutoRun
                     }

@@ -297,6 +297,7 @@ const MarkdownAnchor = ({
 }: React.ComponentProps<'a'> & {
   sources?: Document[];
   'data-citation'?: string;
+  'data-passage'?: string;
 }) => {
   // `@[Title](artifact:<id>)` — a user mention of a document, not a link.
   const mentionedArtifact = parseArtifactHref(props.href ?? '');
@@ -320,6 +321,9 @@ const MarkdownAnchor = ({
         <CitationLink
           number={number.toString()}
           source={source}
+          passage={
+            source.metadata.evidence?.[Number(props['data-passage'])]?.passage
+          }
           url={props.href}
         />
       );

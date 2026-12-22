@@ -5,7 +5,7 @@ Settings are opened from the desktop sidebar or the mobile chat settings control
 ## General settings
 
 - **Appearance:** choose from built-in light and dark themes, or copy a built-in theme into the single editable Custom theme. Custom themes expose seven seed colors and a syntax style/variant for chat code blocks, workspace files, and editors. Theme selection is device-local; use Copy/Paste to move a theme between devices. See [Built-in themes](https://github.com/boarder2/Yet-Another-Agentic-Web-Chat/blob/main/docs/THEMES.md).
-- **Automation:** enable automatic related suggestions and automatic first-turn chat titles.
+- **Automation:** enable automatic related suggestions, automatic first-turn chat titles, and source quotes on citations.
 - **MCP Servers:** add and manage remote Model Context Protocol servers.
 - **Memory:** enable retrieval and automatic detection, choose the memory-processing model, and manage stored memories. See [Personalization and memory](./personalization-and-memory.md).
 - **Persona Prompts:** create, edit, and delete reusable instructions for tone, formatting, and citation style. Built-in Web, Local, Chat, and Scholarly templates can be copied as a starting point.

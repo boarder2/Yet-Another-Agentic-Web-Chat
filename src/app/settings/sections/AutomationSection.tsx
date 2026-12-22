@@ -1,7 +1,7 @@
 'use client';
 
 import SettingToggleRow from '@/components/ui/SettingToggleRow';
-import { Code2, Layers3, Type } from 'lucide-react';
+import { Code2, Layers3, Quote, Type } from 'lucide-react';
 import SettingsSection from '../components/SettingsSection';
 
 export default function AutomationSection({
@@ -9,6 +9,8 @@ export default function AutomationSection({
   onToggle,
   autoTitleEnabled,
   onToggleAutoTitle,
+  citationPassagesEnabled,
+  onToggleCitationPassages,
   codeExecutionAutoRun,
   codeExecutionAvailable,
   codeExecutionSaving,
@@ -18,6 +20,8 @@ export default function AutomationSection({
   onToggle: (checked: boolean) => void;
   autoTitleEnabled: boolean;
   onToggleAutoTitle: (checked: boolean) => void;
+  citationPassagesEnabled: boolean;
+  onToggleCitationPassages: (checked: boolean) => void;
   codeExecutionAutoRun: boolean;
   codeExecutionAvailable: boolean;
   codeExecutionSaving: boolean;
@@ -54,6 +58,14 @@ export default function AutomationSection({
           description="Automatically summarize new chats into a title. When off, a chat keeps its first message as its title."
           checked={autoTitleEnabled}
           onChange={onToggleAutoTitle}
+        />
+        <SettingToggleRow
+          icon={Quote}
+          className="p-3 rounded-surface bg-surface transition-colors duration-150 hover:bg-surface-2"
+          label="Quote sources on citations"
+          description="Show the closest matching passage when you point at a citation. When off, citations show the source's preview instead. Applies instance-wide."
+          checked={citationPassagesEnabled}
+          onChange={onToggleCitationPassages}
         />
       </div>
     </SettingsSection>

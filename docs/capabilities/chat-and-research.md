@@ -41,7 +41,11 @@ Web search can be limited to pages from the past day, week, month, or year; the 
 
 By default, answers cite the claims a reader is most likely to check, such as figures, dates, quotes, and disputed points, with the citation next to the claim. The Scholarly persona cites every sourced claim, and a custom persona can set its own rules; one that says nothing about citations keeps only the basic default.
 
-A citation is usable only when the corresponding tool returned a source document. Each source keeps one number for the whole response, including when the agent opens a page it first found in search and when findings come from Deep Research or an Agent Panel. Search snippets may be followed by URL retrieval, PDF text extraction, or a YouTube transcript before the final answer is written. A provider error, blocked page, missing transcript, or empty result can leave a tool without a source.
+A citation is usable only when the corresponding tool returned a source document. Each source keeps one number for the whole response, including when the agent opens a page it first found in search and when findings come from Deep Research or an Agent Panel.
+
+Point at a citation to see its source. Once the answer is complete, the card quotes the passage in the source that most closely matches the cited sentence. The match compares wording only, so it shows where to look and does not prove the claim. The card shows the source's usual preview instead when no passage is close enough, when the response was stopped or failed, when the content was written by a model (such as an image analysis), or when the original page is no longer in the server's page cache. **Quote sources on citations** in **Settings → Automation** hides the quotes for the whole instance. They are still saved with each answer, so turning it back on shows them again.
+
+Search snippets may be followed by URL retrieval, PDF text extraction, or a YouTube transcript before the final answer is written. A provider error, blocked page, missing transcript, or empty result can leave a tool without a source.
 
 ## Mathematical notation
 

@@ -1,12 +1,7 @@
 import { BookUser, User, Info, Settings as SettingsIcon } from 'lucide-react';
-import {
-  CloseButton,
-  Popover,
-  PopoverButton,
-  PopoverPanel,
-  Transition,
-} from '@headlessui/react';
-import { Fragment, useEffect, useState } from 'react';
+import { CloseButton, Popover, PopoverButton } from '@headlessui/react';
+import PopoverPanel from '@/components/ui/PopoverPanel';
+import { useEffect, useState } from 'react';
 import { Prompt } from '@/lib/types/prompt';
 import { useSettingsModal } from '@/components/settings/SettingsModalProvider';
 import ComposerActionButton from '@/components/MessageInputActions/ComposerActionButton';
@@ -39,23 +34,13 @@ const SystemPromptSelector = ({
             {selectedCount > 0 ? <span> {selectedCount} </span> : null}
             {/* <ChevronDown size={16} className="text-fg-subtle" /> */}
           </PopoverButton>
-          <Transition
-            as={Fragment}
-            enter="transition-[opacity,transform] ease-out duration-200"
-            enterFrom="opacity-0 translate-y-1"
-            enterTo="opacity-100 translate-y-0"
-            leave="transition-[opacity,transform] ease-in duration-150"
-            leaveFrom="opacity-100 translate-y-0"
-            leaveTo="opacity-0 translate-y-1"
-          >
-            <PopoverPanel className="absolute right-0 z-20 w-72 transform bottom-full mb-2 overflow-hidden">
-              <PromptPanel
-                open={open}
-                selectedPromptIds={selectedPromptIds}
-                onSelectedPromptIdsChange={onSelectedPromptIdsChange}
-              />
-            </PopoverPanel>
-          </Transition>
+          <PopoverPanel className="absolute right-0 z-20 w-72 transform bottom-full mb-2 overflow-hidden">
+            <PromptPanel
+              open={open}
+              selectedPromptIds={selectedPromptIds}
+              onSelectedPromptIdsChange={onSelectedPromptIdsChange}
+            />
+          </PopoverPanel>
         </>
       )}
     </Popover>
@@ -175,22 +160,12 @@ const PromptPanel = ({
                       className="text-fg-subtle hover:text-fg-muted"
                     />
                   </PopoverButton>
-                  <Transition
-                    as={Fragment}
-                    enter="transition-[opacity,transform] ease-out duration-200"
-                    enterFrom="opacity-0 translate-y-1"
-                    enterTo="opacity-100 translate-y-0"
-                    leave="transition-[opacity,transform] ease-in duration-150"
-                    leaveFrom="opacity-100 translate-y-0"
-                    leaveTo="opacity-0 translate-y-1"
-                  >
-                    <PopoverPanel className="absolute z-30 w-64 p-3 bg-surface border border-surface-2 rounded-surface shadow-raised text-xs text-fg-muted">
-                      Built-in formatting and citation presets. The system
-                      auto-selects one based on focus mode when no persona
-                      prompt is active. Select one here to override the default,
-                      or combine with your own persona prompts.
-                    </PopoverPanel>
-                  </Transition>
+                  <PopoverPanel className="absolute z-30 w-64 p-3 bg-surface border border-surface-2 rounded-surface shadow-raised text-xs text-fg-muted">
+                    Built-in formatting and citation presets. The system
+                    auto-selects one based on focus mode when no persona prompt
+                    is active. Select one here to override the default, or
+                    combine with your own persona prompts.
+                  </PopoverPanel>
                 </Popover>
               </div>
             </div>

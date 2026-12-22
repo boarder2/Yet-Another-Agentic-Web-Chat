@@ -9,16 +9,12 @@ import {
   Pencil,
 } from 'lucide-react';
 import { Message } from './ChatWindow';
-import { useEffect, useState, Fragment, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { formatTimeDifference } from '@/lib/utils';
 import { Input } from '@/components/ui/Input';
 import DeleteChat from './DeleteChat';
-import {
-  Popover,
-  PopoverButton,
-  PopoverPanel,
-  Transition,
-} from '@headlessui/react';
+import { Popover, PopoverButton } from '@headlessui/react';
+import PopoverPanel from '@/components/ui/PopoverPanel';
 import { exportAsMarkdown, exportAsPDF } from '@/lib/chatExport';
 import { useLocalStorageString } from '@/lib/hooks/useLocalStorage';
 import { useInlineRename } from '@/lib/hooks/useInlineRename';
@@ -146,92 +142,80 @@ const ChatActions = ({
           label="More chat actions"
           className="active:scale-95 rounded-pill p-2"
         />
-        <Transition
-          as={Fragment}
-          enter="transition-[opacity,transform] ease-out duration-100"
-          enterFrom="opacity-0 translate-y-1"
-          enterTo="opacity-100 translate-y-0"
-          leave="transition-[opacity,transform] ease-in duration-100"
-          leaveFrom="opacity-100 translate-y-0"
-          leaveTo="opacity-0 translate-y-1"
-        >
-          <PopoverPanel className="absolute right-0 mt-2 w-80 rounded-floating shadow-floating bg-surface border border-surface-2 z-50">
-            <div className="flex flex-col py-3 px-3 gap-3">
-              <div className="px-3 py-2 flex flex-col gap-1">
-                {isEditing ? (
-                  <Input
-                    type="text"
-                    aria-label="Chat title"
-                    maxLength={200}
-                    value={draftTitle}
-                    autoFocus
-                    onChange={(e) => setDraftTitle(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') saveTitle();
-                      if (e.key === 'Escape') cancel();
-                    }}
-                    onBlur={cancel}
-                    className="w-auto text-sm font-medium bg-surface-2 rounded-surface px-2 py-1"
-                  />
-                ) : (
-                  <div className="text-sm font-medium truncate text-fg">
-                    {displayTitle}
-                  </div>
-                )}
-                <div className="flex items-center gap-2">
-                  {timeAgo && (
-                    <span className="text-xs text-fg-subtle">
-                      {timeAgo} ago
-                    </span>
-                  )}
-                  {isPrivateSession && expiresIn && (
-                    <span className="text-xs text-warning">
-                      expires in {expiresIn}
-                    </span>
-                  )}
+        <PopoverPanel className="absolute right-0 mt-2 w-80 rounded-floating shadow-floating bg-surface border border-surface-2 z-50">
+          <div className="flex flex-col py-3 px-3 gap-3">
+            <div className="px-3 py-2 flex flex-col gap-1">
+              {isEditing ? (
+                <Input
+                  type="text"
+                  aria-label="Chat title"
+                  maxLength={200}
+                  value={draftTitle}
+                  autoFocus
+                  onChange={(e) => setDraftTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') saveTitle();
+                    if (e.key === 'Escape') cancel();
+                  }}
+                  onBlur={cancel}
+                  className="w-auto text-sm font-medium bg-surface-2 rounded-surface px-2 py-1"
+                />
+              ) : (
+                <div className="text-sm font-medium truncate text-fg">
+                  {displayTitle}
                 </div>
+              )}
+              <div className="flex items-center gap-2">
+                {timeAgo && (
+                  <span className="text-xs text-fg-subtle">{timeAgo} ago</span>
+                )}
+                {isPrivateSession && expiresIn && (
+                  <span className="text-xs text-warning">
+                    expires in {expiresIn}
+                  </span>
+                )}
               </div>
-
-              <div className="flex flex-col gap-1">
-                <button
-                  type="button"
-                  className="flex items-center gap-2 border border-transparent px-4 py-2 text-left hover:bg-surface-2 transition-colors duration-150 rounded-surface font-medium text-sm focus-border-neutral"
-                  onClick={beginEdit}
-                >
-                  <Pencil size={17} className="text-accent shrink-0" />
-                  Rename chat
-                </button>
-                <button
-                  type="button"
-                  className="flex items-center gap-2 border border-transparent px-4 py-2 text-left hover:bg-surface-2 transition-colors duration-150 rounded-surface font-medium text-sm focus-border-neutral"
-                  onClick={() => exportAsMarkdown(messages, displayTitle || '')}
-                >
-                  <FileText size={17} className="text-accent shrink-0" />
-                  Export as Markdown
-                </button>
-                <button
-                  type="button"
-                  className="flex items-center gap-2 border border-transparent px-4 py-2 text-left hover:bg-surface-2 transition-colors duration-150 rounded-surface font-medium text-sm focus-border-neutral"
-                  onClick={() => exportAsPDF(messages, displayTitle || '')}
-                >
-                  <FileDown size={17} className="text-accent shrink-0" />
-                  Export as PDF
-                </button>
-              </div>
-
-              <DeleteChat
-                chatId={chatId}
-                chats={[]}
-                setChats={() => {}}
-                redirectTo={workspaceId ? `/workspaces/${workspaceId}` : '/'}
-                isPrivate={isPrivateSession}
-                expiresIn={expiresIn}
-                asMenuItem
-                isMonitor={isMonitor}
-              />
             </div>
-          </PopoverPanel>
-        </Transition>
+
+            <div className="flex flex-col gap-1">
+              <button
+                type="button"
+                className="flex items-center gap-2 border border-transparent px-4 py-2 text-left hover:bg-surface-2 transition-colors duration-150 rounded-surface font-medium text-sm focus-border-neutral"
+                onClick={beginEdit}
+              >
+                <Pencil size={17} className="text-accent shrink-0" />
+                Rename chat
+              </button>
+              <button
+                type="button"
+                className="flex items-center gap-2 border border-transparent px-4 py-2 text-left hover:bg-surface-2 transition-colors duration-150 rounded-surface font-medium text-sm focus-border-neutral"
+                onClick={() => exportAsMarkdown(messages, displayTitle || '')}
+              >
+                <FileText size={17} className="text-accent shrink-0" />
+                Export as Markdown
+              </button>
+              <button
+                type="button"
+                className="flex items-center gap-2 border border-transparent px-4 py-2 text-left hover:bg-surface-2 transition-colors duration-150 rounded-surface font-medium text-sm focus-border-neutral"
+                onClick={() => exportAsPDF(messages, displayTitle || '')}
+              >
+                <FileDown size={17} className="text-accent shrink-0" />
+                Export as PDF
+              </button>
+            </div>
+
+            <DeleteChat
+              chatId={chatId}
+              chats={[]}
+              setChats={() => {}}
+              redirectTo={workspaceId ? `/workspaces/${workspaceId}` : '/'}
+              isPrivate={isPrivateSession}
+              expiresIn={expiresIn}
+              asMenuItem
+              isMonitor={isMonitor}
+            />
+          </div>
+        </PopoverPanel>
       </Popover>
     </div>
   );

@@ -48,8 +48,6 @@ export class WorkspaceDetailPage extends BasePage {
     const nameInput = this.settingsModal.locator('input').first();
     await nameInput.fill(newName);
     await nameInput.blur();
-    // Wait for the patch to settle.
-    await this.page.waitForTimeout(500);
   }
 
   /** Archive the workspace via the settings modal. */
@@ -82,11 +80,9 @@ export class WorkspaceDetailPage extends BasePage {
     await this.page.waitForTimeout(500);
   }
 
-  /** Get the workspace name as rendered in the detail header. */
-  async headerName(): Promise<string> {
-    // The WorkspaceDetailHeader renders an h1.
-    const h1 = this.page.locator('h1').first();
-    return ((await h1.textContent()) ?? '').trim();
+  /** The detail header's workspace name. */
+  get header() {
+    return this.page.locator('h1').first();
   }
 
   // ─── Sidebar collapsible sections ───

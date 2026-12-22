@@ -1,12 +1,7 @@
 import { FlaskConical, Settings as SettingsIcon } from 'lucide-react';
-import {
-  CloseButton,
-  Popover,
-  PopoverButton,
-  PopoverPanel,
-  Transition,
-} from '@headlessui/react';
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { CloseButton, Popover, PopoverButton } from '@headlessui/react';
+import PopoverPanel from '@/components/ui/PopoverPanel';
+import { useCallback, useEffect, useState } from 'react';
 import { Prompt } from '@/lib/types/prompt';
 import { useSettingsModal } from '@/components/settings/SettingsModalProvider';
 import ComposerActionButton from '@/components/MessageInputActions/ComposerActionButton';
@@ -79,86 +74,76 @@ const MethodologySelector = ({
           >
             <FlaskConical size={18} />
           </PopoverButton>
-          <Transition
-            as={Fragment}
-            enter="transition-[opacity,transform] ease-out duration-200"
-            enterFrom="opacity-0 translate-y-1"
-            enterTo="opacity-100 translate-y-0"
-            leave="transition-[opacity,transform] ease-in duration-150"
-            leaveFrom="opacity-100 translate-y-0"
-            leaveTo="opacity-0 translate-y-1"
-          >
-            <PopoverPanel className="absolute right-0 z-20 w-72 transform bottom-full mb-2 overflow-hidden">
-              <ComposerPopover
-                title="Research Methodology"
-                description="Control the research process - steps, priorities, and investigation structure."
-                action={
-                  <CloseButton
-                    type="button"
-                    onClick={() => openSettings('research-methodologies')}
-                    className="inline-flex items-center gap-1 border border-transparent text-xs text-accent hover:underline shrink-0 focus-border-neutral"
-                    title="Manage research methodologies"
-                    aria-label="Manage research methodologies"
-                  >
-                    <SettingsIcon size={14} />
-                  </CloseButton>
-                }
-                loading={isLoading}
-              >
-                <div className="max-h-60 overflow-y-auto p-1.5 space-y-3">
-                  {/* Default (no methodology) option */}
-                  <ComposerOptionRow
-                    selected={selectedMethodologyId === null}
-                    mode="radio"
-                    label="Default"
-                    onClick={() => handleSelect(null)}
-                  />
+          <PopoverPanel className="absolute right-0 z-20 w-72 transform bottom-full mb-2 overflow-hidden">
+            <ComposerPopover
+              title="Research Methodology"
+              description="Control the research process - steps, priorities, and investigation structure."
+              action={
+                <CloseButton
+                  type="button"
+                  onClick={() => openSettings('research-methodologies')}
+                  className="inline-flex items-center gap-1 border border-transparent text-xs text-accent hover:underline shrink-0 focus-border-neutral"
+                  title="Manage research methodologies"
+                  aria-label="Manage research methodologies"
+                >
+                  <SettingsIcon size={14} />
+                </CloseButton>
+              }
+              loading={isLoading}
+            >
+              <div className="max-h-60 overflow-y-auto p-1.5 space-y-3">
+                {/* Default (no methodology) option */}
+                <ComposerOptionRow
+                  selected={selectedMethodologyId === null}
+                  mode="radio"
+                  label="Default"
+                  onClick={() => handleSelect(null)}
+                />
 
-                  {builtIn.length > 0 && (
-                    <div>
-                      <div className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-fg-muted">
-                        <FlaskConical size={14} />
-                        <span>Built-in</span>
-                      </div>
-                      <div className="space-y-0.5">
-                        {builtIn.map((methodology) => (
-                          <ComposerOptionRow
-                            key={methodology.id}
-                            selected={selectedMethodologyId === methodology.id}
-                            mode="radio"
-                            label={methodology.name}
-                            title={methodology.name}
-                            onClick={() => handleSelect(methodology.id)}
-                          />
-                        ))}
-                      </div>
+                {builtIn.length > 0 && (
+                  <div>
+                    <div className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-fg-muted">
+                      <FlaskConical size={14} />
+                      <span>Built-in</span>
                     </div>
-                  )}
+                    <div className="space-y-0.5">
+                      {builtIn.map((methodology) => (
+                        <ComposerOptionRow
+                          key={methodology.id}
+                          selected={selectedMethodologyId === methodology.id}
+                          mode="radio"
+                          label={methodology.name}
+                          title={methodology.name}
+                          onClick={() => handleSelect(methodology.id)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
 
-                  {custom.length > 0 && (
-                    <div>
-                      <div className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-fg-muted">
-                        <FlaskConical size={14} />
-                        <span>Custom</span>
-                      </div>
-                      <div className="space-y-0.5">
-                        {custom.map((methodology) => (
-                          <ComposerOptionRow
-                            key={methodology.id}
-                            selected={selectedMethodologyId === methodology.id}
-                            mode="radio"
-                            label={methodology.name}
-                            title={methodology.name}
-                            onClick={() => handleSelect(methodology.id)}
-                          />
-                        ))}
-                      </div>
+                {custom.length > 0 && (
+                  <div>
+                    <div className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-fg-muted">
+                      <FlaskConical size={14} />
+                      <span>Custom</span>
                     </div>
-                  )}
-                </div>
-              </ComposerPopover>
-            </PopoverPanel>
-          </Transition>
+                    <div className="space-y-0.5">
+                      {custom.map((methodology) => (
+                        <ComposerOptionRow
+                          key={methodology.id}
+                          selected={selectedMethodologyId === methodology.id}
+                          mode="radio"
+                          label={methodology.name}
+                          title={methodology.name}
+                          onClick={() => handleSelect(methodology.id)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </ComposerPopover>
+          </PopoverPanel>
         </>
       )}
     </Popover>

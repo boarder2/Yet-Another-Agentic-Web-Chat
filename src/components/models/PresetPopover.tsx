@@ -1,12 +1,7 @@
 import type { ReactNode } from 'react';
 import { BookMarked, ChevronDown } from 'lucide-react';
-import {
-  Popover,
-  PopoverButton,
-  PopoverPanel,
-  Transition,
-} from '@headlessui/react';
-import { Fragment } from 'react';
+import { Popover, PopoverButton } from '@headlessui/react';
+import PopoverPanel from '@/components/ui/PopoverPanel';
 import { cn } from '@/lib/utils';
 import { ListEmptyState } from '@/components/ui/List';
 
@@ -58,32 +53,22 @@ const PresetPopover = ({
             />
           </PopoverButton>
 
-          <Transition
-            as={Fragment}
-            enter="transition-[opacity,transform] ease-out duration-100"
-            enterFrom="opacity-0 scale-95"
-            enterTo="opacity-100 scale-100"
-            leave="transition-[opacity,transform] ease-in duration-100"
-            leaveFrom="opacity-100 scale-100"
-            leaveTo="opacity-0 scale-95"
-          >
-            <PopoverPanel className="absolute right-0 z-50 mt-1 w-72 overflow-hidden rounded-floating border border-surface-2 bg-surface shadow-floating">
-              <div className="max-h-64 overflow-y-auto">
-                {hasPresets ? (
-                  children(renderProps)
-                ) : (
-                  <ListEmptyState
-                    layout="compact"
-                    body={emptyBody}
-                    className="px-3 py-4"
-                  />
-                )}
-              </div>
-              <div className="flex items-center justify-between border-t border-surface-2 px-3 py-2">
-                {footer(renderProps)}
-              </div>
-            </PopoverPanel>
-          </Transition>
+          <PopoverPanel className="absolute right-0 z-50 mt-1 w-72 overflow-hidden rounded-floating border border-surface-2 bg-surface shadow-floating">
+            <div className="max-h-64 overflow-y-auto">
+              {hasPresets ? (
+                children(renderProps)
+              ) : (
+                <ListEmptyState
+                  layout="compact"
+                  body={emptyBody}
+                  className="px-3 py-4"
+                />
+              )}
+            </div>
+            <div className="flex items-center justify-between border-t border-surface-2 px-3 py-2">
+              {footer(renderProps)}
+            </div>
+          </PopoverPanel>
         </>
       );
     }}

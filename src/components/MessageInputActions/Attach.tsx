@@ -1,14 +1,10 @@
 import { cn } from '@/lib/utils';
 import ComposerActionButton from '@/components/MessageInputActions/ComposerActionButton';
 import { DEFAULT_CONTEXT_WINDOW } from '@/lib/models/presets';
-import {
-  Popover,
-  PopoverButton,
-  PopoverPanel,
-  Transition,
-} from '@headlessui/react';
+import { Popover, PopoverButton } from '@headlessui/react';
+import PopoverPanel from '@/components/ui/PopoverPanel';
 import { File, LoaderCircle, Paperclip, Plus, Trash } from 'lucide-react';
-import { Fragment, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { File as FileType, ImageAttachment } from '../ChatWindow';
 
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
@@ -162,81 +158,71 @@ const Attach = ({
                 </>
               )}
             </PopoverButton>
-            <Transition
-              as={Fragment}
-              enter="transition-[opacity,transform] ease-out duration-150"
-              enterFrom="opacity-0 translate-y-1"
-              enterTo="opacity-100 translate-y-0"
-              leave="transition-[opacity,transform] ease-in duration-150"
-              leaveFrom="opacity-100 translate-y-0"
-              leaveTo="opacity-0 translate-y-1"
-            >
-              <PopoverPanel className="absolute z-10 w-64 md:w-[350px] right-0">
-                <div className="bg-surface border rounded-control border-surface-2 w-full max-h-[200px] md:max-h-none overflow-y-auto flex flex-col">
-                  <div className="flex flex-row items-center justify-between px-3 py-2">
-                    <h4 className="text-fg font-medium text-sm">
-                      Attached files
-                    </h4>
-                    <div className="flex flex-row items-center space-x-4">
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="flex flex-row items-center space-x-1 border border-transparent transition-colors duration-150 text-fg-muted hover:text-fg focus-border-neutral"
-                      >
-                        <input
-                          type="file"
-                          aria-label="Attach files"
-                          onChange={handleChange}
-                          ref={fileInputRef}
-                          accept={
-                            imageCapable
-                              ? `${DOC_ACCEPT},${IMAGE_ACCEPT}`
-                              : DOC_ACCEPT
-                          }
-                          multiple
-                          hidden
-                        />
-                        <Plus size={18} />
-                        <p className="text-xs">Add</p>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFiles([]);
-                          setFileIds([]);
-                        }}
-                        className="flex flex-row items-center space-x-1 border border-transparent transition-colors duration-150 text-fg-muted hover:text-fg focus-border-neutral"
-                      >
-                        <Trash size={14} />
-                        <p className="text-xs">Clear</p>
-                      </button>
-                    </div>
-                  </div>
-                  <div className="h-[0.5px] mx-2 bg-surface-2" />
-                  <div className="flex flex-col items-center">
-                    {files.map((file, i) => (
-                      <div
-                        key={i}
-                        className="flex flex-row items-center justify-start w-full space-x-3 p-3"
-                      >
-                        <div className="bg-surface-2 flex items-center justify-center w-10 h-10 rounded-control">
-                          <File size={16} className="text-fg-muted" />
-                        </div>
-                        <p className="text-fg-muted text-sm">
-                          {file.fileName.length > 25
-                            ? file.fileName
-                                .replace(/\.\w+$/, '')
-                                .substring(0, 25) +
-                              '...' +
-                              file.fileExtension
-                            : file.fileName}
-                        </p>
-                      </div>
-                    ))}
+            <PopoverPanel className="absolute z-10 w-64 md:w-[350px] right-0">
+              <div className="bg-surface border rounded-control border-surface-2 w-full max-h-[200px] md:max-h-none overflow-y-auto flex flex-col">
+                <div className="flex flex-row items-center justify-between px-3 py-2">
+                  <h4 className="text-fg font-medium text-sm">
+                    Attached files
+                  </h4>
+                  <div className="flex flex-row items-center space-x-4">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="flex flex-row items-center space-x-1 border border-transparent transition-colors duration-150 text-fg-muted hover:text-fg focus-border-neutral"
+                    >
+                      <input
+                        type="file"
+                        aria-label="Attach files"
+                        onChange={handleChange}
+                        ref={fileInputRef}
+                        accept={
+                          imageCapable
+                            ? `${DOC_ACCEPT},${IMAGE_ACCEPT}`
+                            : DOC_ACCEPT
+                        }
+                        multiple
+                        hidden
+                      />
+                      <Plus size={18} />
+                      <p className="text-xs">Add</p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFiles([]);
+                        setFileIds([]);
+                      }}
+                      className="flex flex-row items-center space-x-1 border border-transparent transition-colors duration-150 text-fg-muted hover:text-fg focus-border-neutral"
+                    >
+                      <Trash size={14} />
+                      <p className="text-xs">Clear</p>
+                    </button>
                   </div>
                 </div>
-              </PopoverPanel>
-            </Transition>
+                <div className="h-[0.5px] mx-2 bg-surface-2" />
+                <div className="flex flex-col items-center">
+                  {files.map((file, i) => (
+                    <div
+                      key={i}
+                      className="flex flex-row items-center justify-start w-full space-x-3 p-3"
+                    >
+                      <div className="bg-surface-2 flex items-center justify-center w-10 h-10 rounded-control">
+                        <File size={16} className="text-fg-muted" />
+                      </div>
+                      <p className="text-fg-muted text-sm">
+                        {file.fileName.length > 25
+                          ? file.fileName
+                              .replace(/\.\w+$/, '')
+                              .substring(0, 25) +
+                            '...' +
+                            file.fileExtension
+                          : file.fileName}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </PopoverPanel>
           </>
         )}
       </Popover>

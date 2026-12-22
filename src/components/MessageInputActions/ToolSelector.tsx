@@ -1,11 +1,7 @@
 import { Wrench, ChevronDown } from 'lucide-react';
-import {
-  Popover,
-  PopoverButton,
-  PopoverPanel,
-  Transition,
-} from '@headlessui/react';
-import { Fragment, useEffect } from 'react';
+import { Popover, PopoverButton } from '@headlessui/react';
+import PopoverPanel from '@/components/ui/PopoverPanel';
+import { useEffect } from 'react';
 import { useTools } from '@/lib/hooks/api/useTools';
 import ComposerActionButton from '@/components/MessageInputActions/ComposerActionButton';
 import ComposerOptionRow from '@/components/MessageInputActions/ComposerOptionRow';
@@ -58,43 +54,33 @@ const ToolSelector = ({
             {selectedCount > 0 ? <span> {selectedCount} </span> : null}
             <ChevronDown size={16} className="text-fg-subtle" />
           </PopoverButton>
-          <Transition
-            as={Fragment}
-            enter="transition-[opacity,transform] ease-out duration-200"
-            enterFrom="opacity-0 translate-y-1"
-            enterTo="opacity-100 translate-y-0"
-            leave="transition-[opacity,transform] ease-in duration-150"
-            leaveFrom="opacity-100 translate-y-0"
-            leaveTo="opacity-0 translate-y-1"
-          >
-            <PopoverPanel className="absolute z-20 w-72 transform bottom-full mb-2 overflow-hidden">
-              <ComposerPopover
-                title="Select Tools"
-                description="Choose tools to assist the AI."
-                loading={isLoading}
-              >
-                <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
-                  {availableTools.length === 0 && (
-                    <p className="text-xs text-fg-muted px-2.5 py-2 text-center">
-                      No tools available.
-                    </p>
-                  )}
+          <PopoverPanel className="absolute z-20 w-72 transform bottom-full mb-2 overflow-hidden">
+            <ComposerPopover
+              title="Select Tools"
+              description="Choose tools to assist the AI."
+              loading={isLoading}
+            >
+              <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
+                {availableTools.length === 0 && (
+                  <p className="text-xs text-fg-muted px-2.5 py-2 text-center">
+                    No tools available.
+                  </p>
+                )}
 
-                  {availableTools.map((tool) => (
-                    <ComposerOptionRow
-                      key={tool.name}
-                      selected={selectedToolNames.includes(tool.name)}
-                      mode="check"
-                      label={tool.name.replace(/_/g, ' ')}
-                      description={tool.description}
-                      title={tool.name}
-                      onClick={() => handleToggleTool(tool.name)}
-                    />
-                  ))}
-                </div>
-              </ComposerPopover>
-            </PopoverPanel>
-          </Transition>
+                {availableTools.map((tool) => (
+                  <ComposerOptionRow
+                    key={tool.name}
+                    selected={selectedToolNames.includes(tool.name)}
+                    mode="check"
+                    label={tool.name.replace(/_/g, ' ')}
+                    description={tool.description}
+                    title={tool.name}
+                    onClick={() => handleToggleTool(tool.name)}
+                  />
+                ))}
+              </div>
+            </ComposerPopover>
+          </PopoverPanel>
         </>
       )}
     </Popover>

@@ -1,12 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Cpu, Eye, SlidersHorizontal } from 'lucide-react';
-import {
-  Popover,
-  PopoverButton,
-  PopoverPanel,
-  Transition,
-} from '@headlessui/react';
-import { Fragment } from 'react';
+import { Popover, PopoverButton } from '@headlessui/react';
+import PopoverPanel from '@/components/ui/PopoverPanel';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
@@ -249,51 +244,41 @@ export default function ModelConfigurator({
               )}
             </PopoverButton>
 
-            <Transition
-              as={Fragment}
-              enter="transition-[opacity,transform] ease-out duration-100"
-              enterFrom="opacity-0 scale-95"
-              enterTo="opacity-100 scale-100"
-              leave="transition-[opacity,transform] ease-in duration-100"
-              leaveFrom="opacity-100 scale-100"
-              leaveTo="opacity-0 scale-95"
-            >
-              <PopoverPanel className="absolute right-0 bottom-full z-50 mb-2 w-72 overflow-hidden">
-                <ComposerPopover title="Models · set by workspace">
-                  <div className="px-3 py-2 space-y-1 text-xs">
-                    <div className="flex justify-between gap-3">
-                      <span className="text-fg-subtle">Chat</span>
-                      <span className="text-fg/90 text-right truncate">
-                        {chatName} ·{' '}
-                        {providerDisplayName(modelOverride.chatProvider)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <span className="text-fg-subtle">System</span>
-                      <span className="text-fg/90 text-right truncate">
-                        {systemName} ·{' '}
-                        {providerDisplayName(modelOverride.systemProvider)}
-                      </span>
-                    </div>
-                    <ReasoningEffortSummary
-                      label="Chat effort"
-                      value={modelOverride.chatReasoningEffort}
-                      supported={chatCapabilities}
-                      capabilityKnown={capabilityLoaded}
-                    />
-                    <ReasoningEffortSummary
-                      label="System effort"
-                      value={modelOverride.systemReasoningEffort}
-                      supported={systemCapabilities}
-                      capabilityKnown={capabilityLoaded}
-                    />
+            <PopoverPanel className="absolute right-0 bottom-full z-50 mb-2 w-72 overflow-hidden">
+              <ComposerPopover title="Models · set by workspace">
+                <div className="px-3 py-2 space-y-1 text-xs">
+                  <div className="flex justify-between gap-3">
+                    <span className="text-fg-subtle">Chat</span>
+                    <span className="text-fg/90 text-right truncate">
+                      {chatName} ·{' '}
+                      {providerDisplayName(modelOverride.chatProvider)}
+                    </span>
                   </div>
-                  <div className="border-t border-surface-2 px-3 py-2 text-xs text-fg-subtle">
-                    Change this in the workspace&apos;s settings.
+                  <div className="flex justify-between gap-3">
+                    <span className="text-fg-subtle">System</span>
+                    <span className="text-fg/90 text-right truncate">
+                      {systemName} ·{' '}
+                      {providerDisplayName(modelOverride.systemProvider)}
+                    </span>
                   </div>
-                </ComposerPopover>
-              </PopoverPanel>
-            </Transition>
+                  <ReasoningEffortSummary
+                    label="Chat effort"
+                    value={modelOverride.chatReasoningEffort}
+                    supported={chatCapabilities}
+                    capabilityKnown={capabilityLoaded}
+                  />
+                  <ReasoningEffortSummary
+                    label="System effort"
+                    value={modelOverride.systemReasoningEffort}
+                    supported={systemCapabilities}
+                    capabilityKnown={capabilityLoaded}
+                  />
+                </div>
+                <div className="border-t border-surface-2 px-3 py-2 text-xs text-fg-subtle">
+                  Change this in the workspace&apos;s settings.
+                </div>
+              </ComposerPopover>
+            </PopoverPanel>
           </>
         )}
       </Popover>
@@ -317,53 +302,43 @@ export default function ModelConfigurator({
                 {buttonInner}
               </PopoverButton>
 
-              <Transition
-                as={Fragment}
-                enter="transition-[opacity,transform] ease-out duration-100"
-                enterFrom="opacity-0 scale-95"
-                enterTo="opacity-100 scale-100"
-                leave="transition-[opacity,transform] ease-in duration-100"
-                leaveFrom="opacity-100 scale-100"
-                leaveTo="opacity-0 scale-95"
-              >
-                <PopoverPanel className="absolute right-0 bottom-full z-50 mb-2 w-72 overflow-hidden">
-                  <ComposerPopover title="Model Presets">
-                    <div className="max-h-64 overflow-y-auto">
-                      {presets.map((preset) => (
-                        <PresetOption
-                          key={preset.id}
-                          name={preset.name}
-                          summary={presetSummary(preset)}
-                          isActive={matchingPreset?.id === preset.id}
-                          available={isPresetAvailable(preset, chatProviders)}
-                          trailing={
-                            preset.imageCapable ? (
-                              <Eye
-                                size={12}
-                                className="mt-0.5 shrink-0 text-fg-subtle"
-                              />
-                            ) : undefined
-                          }
-                          onClick={() => applyPreset(preset, close)}
-                        />
-                      ))}
-                    </div>
-                    <div className="border-t border-surface-2 px-3 py-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          close();
-                          setOpen(true);
-                        }}
-                        className="flex items-center gap-1.5 border border-transparent text-xs text-fg-muted hover:text-fg transition-colors duration-150 focus-border-neutral"
-                      >
-                        <SlidersHorizontal size={12} />
-                        Configure models…
-                      </button>
-                    </div>
-                  </ComposerPopover>
-                </PopoverPanel>
-              </Transition>
+              <PopoverPanel className="absolute right-0 bottom-full z-50 mb-2 w-72 overflow-hidden">
+                <ComposerPopover title="Model Presets">
+                  <div className="max-h-64 overflow-y-auto">
+                    {presets.map((preset) => (
+                      <PresetOption
+                        key={preset.id}
+                        name={preset.name}
+                        summary={presetSummary(preset)}
+                        isActive={matchingPreset?.id === preset.id}
+                        available={isPresetAvailable(preset, chatProviders)}
+                        trailing={
+                          preset.imageCapable ? (
+                            <Eye
+                              size={12}
+                              className="mt-0.5 shrink-0 text-fg-subtle"
+                            />
+                          ) : undefined
+                        }
+                        onClick={() => applyPreset(preset, close)}
+                      />
+                    ))}
+                  </div>
+                  <div className="border-t border-surface-2 px-3 py-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        close();
+                        setOpen(true);
+                      }}
+                      className="flex items-center gap-1.5 border border-transparent text-xs text-fg-muted hover:text-fg transition-colors duration-150 focus-border-neutral"
+                    >
+                      <SlidersHorizontal size={12} />
+                      Configure models…
+                    </button>
+                  </div>
+                </ComposerPopover>
+              </PopoverPanel>
             </>
           )}
         </Popover>

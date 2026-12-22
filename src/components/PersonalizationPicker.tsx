@@ -1,13 +1,8 @@
 'use client';
 
-import { Fragment, useEffect, useMemo, useRef } from 'react';
-import {
-  CloseButton,
-  Popover,
-  PopoverButton,
-  PopoverPanel,
-  Transition,
-} from '@headlessui/react';
+import { useEffect, useMemo, useRef } from 'react';
+import { CloseButton, Popover, PopoverButton } from '@headlessui/react';
+import PopoverPanel from '@/components/ui/PopoverPanel';
 import { Settings as SettingsIcon, UserCog } from 'lucide-react';
 import { useSettingsModal } from '@/components/settings/SettingsModalProvider';
 import AppSwitch from '@/components/ui/AppSwitch';
@@ -78,67 +73,57 @@ const PopoverContent = ({
       >
         <UserCog size={18} />
       </PopoverButton>
-      <Transition
-        as={Fragment}
-        enter="transition-[opacity,transform] ease-out duration-200"
-        enterFrom="opacity-0 translate-y-1"
-        enterTo="opacity-100 translate-y-0"
-        leave="transition-[opacity,transform] ease-in duration-150"
-        leaveFrom="opacity-100 translate-y-0"
-        leaveTo="opacity-0 translate-y-1"
-      >
-        <PopoverPanel className="absolute right-0 z-30 w-80 transform bottom-full mb-2 overflow-hidden">
-          <ComposerPopover
-            title="Personalization"
-            description="Choose what to send with this message."
-            action={
-              <CloseButton
-                type="button"
-                onClick={() => openSettings('personalization')}
-                className="inline-flex items-center gap-1 border border-transparent text-xs text-accent hover:underline focus-border-neutral"
-                title="Open personalization settings"
-                aria-label="Open personalization settings"
-              >
-                <SettingsIcon size={14} />
-              </CloseButton>
-            }
-          >
-            <div className="px-4 py-3 space-y-4 text-sm">
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-medium">Send location</span>
-                  <AppSwitch
-                    checked={sendLocation && hasLocation}
-                    onChange={(value) => {
-                      if (!hasLocation) return;
-                      setSendLocation(value);
-                    }}
-                    disabled={!hasLocation}
-                    aria-label="Send location"
-                  />
-                </div>
-                <p className="text-xs text-fg-muted">{locationSummary}</p>
+      <PopoverPanel className="absolute right-0 z-30 w-80 transform bottom-full mb-2 overflow-hidden">
+        <ComposerPopover
+          title="Personalization"
+          description="Choose what to send with this message."
+          action={
+            <CloseButton
+              type="button"
+              onClick={() => openSettings('personalization')}
+              className="inline-flex items-center gap-1 border border-transparent text-xs text-accent hover:underline focus-border-neutral"
+              title="Open personalization settings"
+              aria-label="Open personalization settings"
+            >
+              <SettingsIcon size={14} />
+            </CloseButton>
+          }
+        >
+          <div className="px-4 py-3 space-y-4 text-sm">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-medium">Send location</span>
+                <AppSwitch
+                  checked={sendLocation && hasLocation}
+                  onChange={(value) => {
+                    if (!hasLocation) return;
+                    setSendLocation(value);
+                  }}
+                  disabled={!hasLocation}
+                  aria-label="Send location"
+                />
               </div>
-
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-medium">Send personalization</span>
-                  <AppSwitch
-                    checked={sendPersonalization && hasProfile}
-                    onChange={(value) => {
-                      if (!hasProfile) return;
-                      setSendPersonalization(value);
-                    }}
-                    disabled={!hasProfile}
-                    aria-label="Send personalization"
-                  />
-                </div>
-                <p className="text-xs text-fg-muted">{profileSummary}</p>
-              </div>
+              <p className="text-xs text-fg-muted">{locationSummary}</p>
             </div>
-          </ComposerPopover>
-        </PopoverPanel>
-      </Transition>
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-medium">Send personalization</span>
+                <AppSwitch
+                  checked={sendPersonalization && hasProfile}
+                  onChange={(value) => {
+                    if (!hasProfile) return;
+                    setSendPersonalization(value);
+                  }}
+                  disabled={!hasProfile}
+                  aria-label="Send personalization"
+                />
+              </div>
+              <p className="text-xs text-fg-muted">{profileSummary}</p>
+            </div>
+          </div>
+        </ComposerPopover>
+      </PopoverPanel>
     </>
   );
 };

@@ -119,8 +119,7 @@ test.describe('workspaces CRUD', () => {
     await detailPage.closeSettings();
 
     // Assert the header reflects the new name.
-    const headerName = await detailPage.headerName();
-    expect(headerName).toBe(newName);
+    await expect(detailPage.header).toHaveText(newName);
 
     // Reload and verify the rename persisted via the API.
     const getRes = await request.get(`/api/workspaces/${wsId}`);

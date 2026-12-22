@@ -1,13 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import {
-  Popover,
-  PopoverButton,
-  PopoverPanel,
-  Transition,
-} from '@headlessui/react';
-import { Fragment } from 'react';
+import { Popover, PopoverButton } from '@headlessui/react';
+import PopoverPanel from '@/components/ui/PopoverPanel';
 import { cn } from '@/lib/utils';
 import { Textarea } from '@/components/ui/Textarea';
 import { formatTokens } from '@/lib/utils/tokens';
@@ -102,114 +97,104 @@ export default function ContextIndicator({
             </svg>
           </PopoverButton>
 
-          <Transition
-            as={Fragment}
-            enter="transition-[opacity,transform] ease-out duration-150"
-            enterFrom="opacity-0 scale-95"
-            enterTo="opacity-100 scale-100"
-            leave="transition-[opacity,transform] ease-in duration-100"
-            leaveFrom="opacity-100 scale-100"
-            leaveTo="opacity-0 scale-95"
-          >
-            <PopoverPanel className="absolute bottom-full right-0 mb-2 w-80 z-50 bg-surface border border-surface-2 rounded-floating shadow-floating p-4">
-              <div className="flex flex-col space-y-3">
-                {/* Usage breakdown */}
-                <div>
-                  <p className="text-xs font-semibold mb-2">Context Usage</p>
-                  <div className="flex items-center gap-2 mb-1.5">
-                    <div className="flex-1 h-2 bg-surface-2 rounded-pill overflow-hidden">
-                      <div
-                        className={cn(
-                          'h-full rounded-pill transition-[width] duration-200',
-                          pct > 75
-                            ? 'bg-danger'
-                            : pct >= 60
-                              ? 'bg-warning'
-                              : 'bg-accent',
-                        )}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                    <span
+          <PopoverPanel className="absolute bottom-full right-0 mb-2 w-80 z-50 bg-surface border border-surface-2 rounded-floating shadow-floating p-4">
+            <div className="flex flex-col space-y-3">
+              {/* Usage breakdown */}
+              <div>
+                <p className="text-xs font-semibold mb-2">Context Usage</p>
+                <div className="flex items-center gap-2 mb-1.5">
+                  <div className="flex-1 h-2 bg-surface-2 rounded-pill overflow-hidden">
+                    <div
                       className={cn(
-                        'text-xs font-semibold tabular-nums',
+                        'h-full rounded-pill transition-[width] duration-200',
                         pct > 75
-                          ? 'text-danger'
+                          ? 'bg-danger'
                           : pct >= 60
-                            ? 'text-warning'
-                            : 'text-fg',
+                            ? 'bg-warning'
+                            : 'bg-accent',
                       )}
-                    >
-                      {pct}%
-                    </span>
+                      style={{ width: `${pct}%` }}
+                    />
                   </div>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-fg-subtle">Used</span>
-                    <span className="text-fg-subtle">Free</span>
-                  </div>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-fg font-semibold tabular-nums">
-                      {formatTokens(estimatedUsage)}
-                    </span>
-                    <span className="text-fg font-semibold tabular-nums">
-                      {formatTokens(
-                        Math.max(0, chatModelContextWindow - estimatedUsage),
-                      )}
-                    </span>
-                  </div>
+                  <span
+                    className={cn(
+                      'text-xs font-semibold tabular-nums',
+                      pct > 75
+                        ? 'text-danger'
+                        : pct >= 60
+                          ? 'text-warning'
+                          : 'text-fg',
+                    )}
+                  >
+                    {pct}%
+                  </span>
                 </div>
-
-                <hr className="border-surface-2" />
-
-                {/* Compact instructions */}
-                <div>
-                  <p className="text-xs font-semibold mb-1.5">
-                    Compaction Instructions
-                  </p>
-                  <Textarea
-                    aria-label="Compaction instructions"
-                    value={compactInstructions}
-                    onChange={(e) => setCompactInstructions(e.target.value)}
-                    placeholder="Optional: specify what the summary should capture (key decisions, preferences, code patterns, etc.)"
-                    rows={2}
-                    className="px-2 py-1 text-xs resize-none"
-                  />
+                <div className="flex justify-between text-xs">
+                  <span className="text-fg-subtle">Used</span>
+                  <span className="text-fg-subtle">Free</span>
                 </div>
-
-                {/* Compact button */}
-                <button
-                  type="button"
-                  disabled={
-                    messageCount < MIN_MESSAGES_FOR_COMPACTION || compacting
-                  }
-                  className={cn(
-                    'w-full border border-transparent py-1.5 text-xs font-semibold rounded-control transition-colors duration-150 flex items-center justify-center gap-1.5 focus-border-contrast',
-                    messageCount >= MIN_MESSAGES_FOR_COMPACTION && !compacting
-                      ? 'bg-accent text-accent-fg hover:bg-accent-700'
-                      : 'bg-surface-2 text-fg-subtle cursor-not-allowed',
-                  )}
-                  onClick={() => {
-                    onCompact(compactInstructions.trim() || undefined);
-                    setCompactInstructions('');
-                  }}
-                >
-                  {compacting ? (
-                    <>
-                      <LoaderCircle className="animate-spin size-3" />
-                      Compacting…
-                    </>
-                  ) : (
-                    'Compact conversation'
-                  )}
-                </button>
-                <p className="text-xs text-fg-muted">
-                  {messageCount < MIN_MESSAGES_FOR_COMPACTION
-                    ? `At least ${MIN_MESSAGES_FOR_COMPACTION} messages are needed before compaction is available.`
-                    : 'Summarizes old messages to free up context space. The most recent messages are kept verbatim.'}
-                </p>
+                <div className="flex justify-between text-xs">
+                  <span className="text-fg font-semibold tabular-nums">
+                    {formatTokens(estimatedUsage)}
+                  </span>
+                  <span className="text-fg font-semibold tabular-nums">
+                    {formatTokens(
+                      Math.max(0, chatModelContextWindow - estimatedUsage),
+                    )}
+                  </span>
+                </div>
               </div>
-            </PopoverPanel>
-          </Transition>
+
+              <hr className="border-surface-2" />
+
+              {/* Compact instructions */}
+              <div>
+                <p className="text-xs font-semibold mb-1.5">
+                  Compaction Instructions
+                </p>
+                <Textarea
+                  aria-label="Compaction instructions"
+                  value={compactInstructions}
+                  onChange={(e) => setCompactInstructions(e.target.value)}
+                  placeholder="Optional: specify what the summary should capture (key decisions, preferences, code patterns, etc.)"
+                  rows={2}
+                  className="px-2 py-1 text-xs resize-none"
+                />
+              </div>
+
+              {/* Compact button */}
+              <button
+                type="button"
+                disabled={
+                  messageCount < MIN_MESSAGES_FOR_COMPACTION || compacting
+                }
+                className={cn(
+                  'w-full border border-transparent py-1.5 text-xs font-semibold rounded-control transition-colors duration-150 flex items-center justify-center gap-1.5 focus-border-contrast',
+                  messageCount >= MIN_MESSAGES_FOR_COMPACTION && !compacting
+                    ? 'bg-accent text-accent-fg hover:bg-accent-700'
+                    : 'bg-surface-2 text-fg-subtle cursor-not-allowed',
+                )}
+                onClick={() => {
+                  onCompact(compactInstructions.trim() || undefined);
+                  setCompactInstructions('');
+                }}
+              >
+                {compacting ? (
+                  <>
+                    <LoaderCircle className="animate-spin size-3" />
+                    Compacting…
+                  </>
+                ) : (
+                  'Compact conversation'
+                )}
+              </button>
+              <p className="text-xs text-fg-muted">
+                {messageCount < MIN_MESSAGES_FOR_COMPACTION
+                  ? `At least ${MIN_MESSAGES_FOR_COMPACTION} messages are needed before compaction is available.`
+                  : 'Summarizes old messages to free up context space. The most recent messages are kept verbatim.'}
+              </p>
+            </div>
+          </PopoverPanel>
         </>
       )}
     </Popover>

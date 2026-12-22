@@ -39,6 +39,8 @@ Responses stream into the conversation while the agent works. The answer can sho
 
 Web search can be limited to pages from the past day, week, month, or year; the agent chooses this per search, and the tool-call card shows the range. Every built-in search provider supports it: SearXNG applies it only through its engines that support time filtering, Brave uses the page's reported date, and Mojeek its last-modified date.
 
+By default, answers cite the claims a reader is most likely to check, such as figures, dates, quotes, and disputed points, with the citation next to the claim. The Scholarly persona cites every sourced claim, and a custom persona can set its own rules; one that says nothing about citations keeps only the basic default.
+
 A citation is usable only when the corresponding tool returned a source document. Each source keeps one number for the whole response, including when the agent opens a page it first found in search and when findings come from Deep Research or an Agent Panel. Search snippets may be followed by URL retrieval, PDF text extraction, or a YouTube transcript before the final answer is written. A provider error, blocked page, missing transcript, or empty result can leave a tool without a source.
 
 ## Mathematical notation

@@ -2,6 +2,7 @@ import { formatDateForLLM, type RunClock } from '@/lib/clock';
 import { formattingAndCitationsLocal } from '@/lib/prompts/templates';
 import { buildChartingGuidance } from './chartingGuidance';
 import { artifactGuidance } from './artifactGuidance';
+import { researchCitationGuidance } from './citationGuidance';
 import { mathGuidance } from './mathGuidance';
 
 /**
@@ -36,8 +37,7 @@ export function buildLocalResearchPrompt(
     - If you have sufficient information from the documents, you can move on to the respond stage.
     - If you need to gather more specific information, consider performing additional targeted file searches.
     - Look for connections and relationships between different document sources.
-5. **Respond**: Combine all document insights into a coherent, well-cited response.
-    - Ensure that all sources are properly cited and referenced
+5. **Respond**: Combine all document insights into a coherent response.
     - Resolve any contradictions or gaps in the document information
     - Provide comprehensive analysis based on the available document content
     - Only respond with your final answer once you've gathered all relevant information and are done with tool use`;
@@ -69,6 +69,7 @@ ${mathGuidance}
 These rules always apply regardless of research strategy:
 - **file_search**: Search uploaded documents with specific questions. The tool automatically searches through all available uploaded files and returns relevant content sections.
 - Use the available tools effectively to analyze and extract information from uploaded documents
+${researchCitationGuidance}
 
 ${researchStrategy}
 
@@ -79,5 +80,5 @@ ${artifactsEnabled ? artifactGuidance : ''}
 ## Current Context
 - Today's Date: ${formatDateForLLM(clock)}
 
-Use all available tools strategically to provide comprehensive, well-researched, formatted responses with proper citations based on uploaded documents.`;
+Use all available tools strategically to provide comprehensive, well-researched, formatted responses based on uploaded documents.`;
 }

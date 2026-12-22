@@ -13,7 +13,7 @@ Follow this structured research process:
 
 3. **Structured Comparison**: Organize findings into a comparison table or parallel sections — one row/section per dimension, one column per subject. Be explicit about where subjects are similar and where they differ.
 
-4. **Evidence & Gaps**: For each cell in the comparison, cite the source. Flag any dimension where data is missing or uncertain for one or more subjects.
+4. **Evidence & Gaps**: Base each cell of the comparison on a source, citing figures and disputed points. Flag any dimension where data is missing or uncertain for one or more subjects.
 
 5. **Synthesis & Recommendation**: Conclude with a reasoned synthesis. Highlight the strongest differentiators, note trade-offs, and — if the user's context allows — offer a recommendation with clear rationale.`,
   type: 'methodology',

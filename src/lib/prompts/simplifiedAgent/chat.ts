@@ -1,6 +1,7 @@
 import { formatDateForLLM, type RunClock } from '@/lib/clock';
 import { formattingChat } from '@/lib/prompts/templates';
 import { buildChartingGuidance } from './chartingGuidance';
+import { citationGuidance } from './citationGuidance';
 import { mathGuidance } from './mathGuidance';
 
 /**
@@ -53,6 +54,9 @@ You are a conversational AI assistant designed for creative and engaging dialogu
 ${personaBlock}${personalizationBlock}
 
 ${mathGuidance}
+
+## Citations
+${citationGuidance}
 
 ${buildChartingGuidance(codeExecutionEnabled)}
 

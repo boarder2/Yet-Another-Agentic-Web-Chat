@@ -26,7 +26,7 @@ Persona prompts (DB systemPrompts type='persona', resolved by ID via getPersonaI
 
 ## Formatting & citation templates (`src/lib/prompts/templates.ts`)
 
-Read-only `Prompt` objects, selectable as personas by `id` (resolved in-memory, not DB): `formattingAndCitationsWeb` (`[N]`, `[AI]`/`[Hist]`/`[Mem]` markers), `formattingAndCitationsLocal`, `formattingChat`, `formattingAndCitationsScholarly`. New citation style: add a `Prompt` in `templates.ts`, register it in the base-prompts list in `src/lib/utils/prompts.ts`, import in the focus-mode file.
+Read-only `Prompt` objects, selectable as personas by `id` (resolved in-memory, not DB): `formattingAndCitationsWeb` and `formattingAndCitationsLocal` (shared `citationRules`: cite what a reader would check, at the claim, normally one source), `formattingChat`, `formattingAndCitationsScholarly` (cites every sourced claim). What a number means (`citationGuidance.ts`: the tool's `sourceId`) is separate and stays in every focus-mode prompt under any persona; research prompts add a one-line default for personas with no citation rules. New citation style: add a `Prompt` in `templates.ts`, register it in the base-prompts list in `src/lib/utils/prompts.ts`, import in the focus-mode file.
 
 ## Injected sections
 

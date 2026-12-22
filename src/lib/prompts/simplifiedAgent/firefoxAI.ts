@@ -1,4 +1,5 @@
 import { formatDateForLLM, type RunClock } from '@/lib/clock';
+import { citationGuidance } from './citationGuidance';
 import { mathGuidance } from './mathGuidance';
 
 /**
@@ -58,5 +59,8 @@ ${
 ${personalizationSection ? `\n\n${personalizationSection}` : ''}
 
 ${mathGuidance}
+
+## Citations
+${citationGuidance}
 `;
 }

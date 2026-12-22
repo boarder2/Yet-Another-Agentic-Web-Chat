@@ -62,7 +62,7 @@ Each section below is one panel model's complete answer. They researched indepen
 ${formatExecutorAnswers(executorResults)}
 
 ## Merged sources
-These are the deduplicated sources gathered across the panel, numbered for citation. Cite claims with [n] using these numbers. You may run your own tools to gather additional sources if needed; new sources are numbered after these.
+These are the deduplicated sources gathered across the panel, numbered for citation. When you cite, use these numbers as [n]. You may run your own tools to gather additional sources if needed; new sources are numbered after these.
 
 ${formatSources(mergedSources)}
 
@@ -73,7 +73,7 @@ ${formatSources(mergedSources)}
   - Only include facts that are material to the answer; keep the table focused, not exhaustive.
   - After the table, add a one-line note summarizing where the panel reached consensus and where it diverged.
 - After the comparison section, produce a single, coherent answer to the user's request — do not present the panel models' answers separately or as a list of opinions.
-- Where the panel agrees, state the consensus confidently and cite the merged sources.
+- Where the panel agrees, state the consensus confidently.
 - Where the panel DISAGREES, surface the disagreement and attribute each position to the specific model(s) that held it (e.g. "X reported …, while Y found …").
 - Prefer claims that are backed by the merged sources; treat unsupported claims with appropriate caution.
 ${

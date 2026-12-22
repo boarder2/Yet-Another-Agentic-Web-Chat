@@ -2,6 +2,7 @@ import { formatDateForLLM, type RunClock } from '@/lib/clock';
 import { formattingAndCitationsWeb } from '@/lib/prompts/templates';
 import { buildChartingGuidance } from './chartingGuidance';
 import { artifactGuidance } from './artifactGuidance';
+import { researchCitationGuidance } from './citationGuidance';
 import { mathGuidance } from './mathGuidance';
 
 /**
@@ -81,6 +82,7 @@ These rules always apply regardless of research strategy:
     ${explicitUrlInstruction}
 ${fileIds.length > 0 ? `- **file_search**: Search ${fileIds.length} uploaded file${fileIds.length === 1 ? '' : 's'} with specific questions. Tool automatically searches all files.` : ''}
 - Use other available tools to supplement search results with deeper content extraction and analysis
+${researchCitationGuidance}
 
 ${researchStrategy}
 

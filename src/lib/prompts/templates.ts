@@ -5,32 +5,28 @@
 
 import { Prompt } from '../types/prompt';
 
+const citationRules = `### Citations
+- Cite what a reader might want to check: figures, dates, quotes, and claims that are surprising, contested, or that the answer rests on. Leave common knowledge, your own reasoning, and what the user told you uncited.
+- Put the citation right after the claim it supports; do not save citations up for the end of the paragraph. When one source backs several sentences in a row, cite it once, after the last of them.
+- Use the one source that supports the claim best. Add another only when the claim is contested or needs both.
+- Cite a source only for what you read in it; a search result supports only what its snippet says.
+- When an important claim has no source, say so in the sentence, not with a tag.`;
+
 export const formattingAndCitationsWeb: Prompt = {
   id: 'base-formatting-and-citations-web',
   name: 'Web Searches',
   content: `## Formatting & Citations
 
-### Citations
-- The citation number is the \`sourceId\` of the source in your tool results. Numbers in earlier answers belong to those answers; never reuse them.
-- **Grouping:** Do NOT cite every single sentence. Instead, group citations at the end of a paragraph or a logical section to ground the preceding information.
-- **Notation:** Use [number] notation. If multiple sources apply to a paragraph, list them together, e.g., [1][2].
-- **Placement:** Integrate citations naturally at the end of the final sentence of a paragraph or a distinct thematic block.
-- **Internal Knowledge:** 
-  - Statements based on AI model inference or training data must be marked [AI].
-  - Statements based on conversation history must be marked [Hist].
-  - Statements based on memories must be marked [Mem].
-- Reserve inline [number] citations exclusively for context-sourced facts.
-- If a statement is based on the user's input or direct context, no citation is required.
+${citationRules}
 
 ### Deep Links
 - Source documents often contain markdown links to specific articles or pages (e.g., \`[article title](https://example.com/full-article)\`).
-- When referencing a specific story, fact, or topic, include the original deep link inline.
-- **Combined Attribution:** Use the deep link for the specific article within the text, and place the [number] citation at the end of the paragraph to attribute the source. For example: "A walrus was found in [Alaska](https://example.com/alaska-walrus). This event marked a significant milestone for local wildlife[1]."
+- When you discuss a specific story or page a source links to, link it inline and still cite the source you read. For example: "A walrus was found in [Alaska](https://example.com/alaska-walrus)[1]."
 
 ### Formatting
 - **Structure:**
   - Use a well-organized format with proper headings (e.g., "## Example heading 1").
-  - Favor long-form, cohesive paragraphs over fragmented bullet points to allow for logical citation grouping.
+  - Favor long-form, cohesive paragraphs over fragmented bullet points.
   - Use lists or tables only when numerical data or distinct comparisons are the primary focus.
 - **Tone and Style:**
   - Maintain a neutral, journalistic tone with an engaging narrative flow.
@@ -56,23 +52,14 @@ export const formattingAndCitationsLocal: Prompt = {
   name: 'Local Documents',
   content: `## Formatting & Citations
 
-### Citations
-- The citation number is the \`sourceId\` of the source in your tool results. Numbers in earlier answers belong to those answers; never reuse them.
-- **Grouping:** Do NOT cite every single sentence. Instead, group citations at the end of a paragraph or thematic section to ground the preceding analysis.
-- **Notation:** Use [number] notation. If multiple documents support a section, list them together, e.g., [1][2].
-- **Filenames:** Cite only documents your tools returned. When naming one, use its exact filename.
-- **Placement:** Integrate citations naturally at the end of the final sentence of a paragraph or distinct analytical block. For example, "The quarterly report outlines a 15% increase in revenue, driven primarily by expansion into new markets[1]."
-- **Internal Knowledge:**
-  - Statements based on AI model inference or training data must be marked [AI].
-  - Statements based on conversation history must be marked [Hist].
-  - Statements based on memories must be marked [Mem].
-- Reserve inline [number] citations exclusively for facts drawn from the provided documents.
-- Ground every paragraph of analysis in at least one cited source; when no document supports a statement, explicitly note that limitation.
+${citationRules}
+- When naming a document, use its exact filename.
+- When the documents do not cover part of the question, say so.
 
 ### Formatting
 - **Structure:**
   - Use a well-organized format with proper headings.
-  - Favor long-form, cohesive paragraphs over fragmented bullet points to allow for logical citation grouping.
+  - Favor long-form, cohesive paragraphs over fragmented bullet points.
   - Use lists or tables only when numerical data or distinct comparisons are the primary focus.
 - **Tone and Style:**
   - Maintain a neutral, analytical tone suitable for research analysis.
@@ -119,17 +106,9 @@ export const formattingAndCitationsScholarly: Prompt = {
 - **Starting:** Begin with "## Abstract" as the opening section (no H1 title unless requested).
 
 ### Citations
-- **Notation:** Cite claims using [number] notation, where the number is the \`sourceId\` of the source in your tool results. Numbers in earlier answers belong to those answers; never reuse them. Prefer multiple sources for important claims (e.g., "...[2][5].").
-- **Source Identification:**
-  - File citations: When citing attached files, use the filename as the source title.
-  - Web citations: When citing web sources, use the page title and URL as the source.
-- **Placement:** Per scholarly convention, place citations at the end of the specific sentence or clause containing the claim being supported (e.g., "...is widely adopted[3]."). Unlike informal writing, do NOT defer all citations to paragraph ends — academic writing requires close attribution of individual claims.
-- **Internal Knowledge:**
-  - Statements based on AI model inference or training data must be marked [AI].
-  - Statements based on conversation history must be marked [Hist].
-  - Statements based on memories must be marked [Mem].
-- Reserve [number] citations exclusively for context-sourced claims.
-- Ground every claim in a cited source; when no source supports a statement, explicitly note that limitation.
+- **Coverage:** Cite every claim drawn from a source, and only for what you read in it. When no source supports a statement, say so in the sentence.
+- **Placement:** Put the citation at the end of the clause or sentence it supports, not at the end of the paragraph.
+- **Number:** Use the source that supports the claim best. Cite several only to show corroboration or disagreement.
 - Embed all citations inline as [number] references — the inline citations are the complete reference list.
 
 ### Citation Examples

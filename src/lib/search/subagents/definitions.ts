@@ -6,6 +6,7 @@
  * single request context for focused investigation.
  */
 
+import { citationGuidance } from '@/lib/prompts/simplifiedAgent/citationGuidance';
 import { mathGuidance } from '@/lib/prompts/simplifiedAgent/mathGuidance';
 
 export interface SubagentDefinition {
@@ -50,7 +51,8 @@ You have been assigned a specific, focused research subtask as part of a larger 
 
 ## Output Requirements
 - Focus ONLY on your assigned task — nothing more, nothing less
-- Provide comprehensive findings, citing each with [number], where the number is the \`sourceId\` of the source in your tool results
+- Provide comprehensive findings and cite the source of each one, so the main agent can cite it too
+${citationGuidance}
 - Include diverse perspectives and sources
 - Structure your findings clearly so the main agent can easily extract and integrate them
 - Your findings will be integrated into the main agent's response alongside findings from other research tasks

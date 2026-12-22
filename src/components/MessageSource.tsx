@@ -8,6 +8,7 @@ import {
   Sparkles,
   Zap,
 } from 'lucide-react';
+import { isCapabilityDocument, sourceName } from '@/lib/utils/sources';
 
 interface MessageSourceProps {
   source: Document;
@@ -17,10 +18,6 @@ interface MessageSourceProps {
   style?: React.CSSProperties;
   className?: string;
   oneLiner?: boolean;
-}
-
-function isCapabilityDocument(source: Document): boolean {
-  return source.metadata.source === 'yaawc_docs';
 }
 
 /** Rendered inside the caller's sized pill, which supplies the background. */
@@ -65,6 +62,7 @@ const MessageSource = ({
 }: MessageSourceProps) => {
   const isInternal = isCapabilityDocument(source);
   const sourceUrl = String(source.metadata.url ?? '');
+  const origin = isInternal ? sourceUrl : sourceName(source);
   const linkProps = isInternal
     ? {}
     : { target: '_blank', rel: 'noopener noreferrer' };
@@ -133,9 +131,9 @@ const MessageSource = ({
             (isInternal ? 'YAAWC documentation' : sourceUrl)}
         </h3>
 
-        <p className="text-xs text-fg-subtle">
-          {isInternal ? sourceUrl : sourceUrl.replace(/.+\/\/|www\.|\..+/g, '')}
-        </p>
+        {origin !== source.metadata.title && (
+          <p className="text-xs text-fg-subtle">{origin}</p>
+        )}
 
         {passage ? (
           <div className="space-y-1">

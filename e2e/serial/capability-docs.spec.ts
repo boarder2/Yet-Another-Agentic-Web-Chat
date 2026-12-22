@@ -39,6 +39,7 @@ test.describe('capability documentation chat treatment', () => {
 
     await chat.openSources();
     const source = page
+      .getByRole('region', { name: 'Cited', exact: true })
       .locator(
         'a[href="/docs/capabilities/chat-and-research#choose-a-focus-mode"]',
       )
@@ -65,6 +66,8 @@ test.describe('capability documentation chat treatment', () => {
       'href',
       '/docs/capabilities/chat-and-research#choose-a-focus-mode',
     );
+    await expect(citation).toHaveText('YAAWC docs');
+
     // The second citation closes a claim the section states almost verbatim.
     const evidence = page.locator('blockquote', {
       hasText: 'The composer has three focus modes.',

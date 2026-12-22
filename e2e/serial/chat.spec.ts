@@ -205,8 +205,11 @@ test.describe('chat conversation flow', () => {
 
     await expect(chat.sourcesButton).toBeVisible();
     await chat.openSources();
+    // The canned answer cites nothing, so the file was only read.
     await expect(
-      page.getByRole('heading', { level: 3, name: fileName, exact: true }),
+      page
+        .getByRole('region', { name: 'Read', exact: true })
+        .getByRole('heading', { level: 3, name: fileName, exact: true }),
     ).toBeVisible();
   });
 

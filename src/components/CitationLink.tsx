@@ -3,6 +3,7 @@ import { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocalStorageBoolean } from '@/lib/hooks/useLocalStorage';
 import { cn } from '@/lib/utils';
+import { sourceName } from '@/lib/utils/sources';
 import MessageSource from './MessageSource';
 
 interface CitationLinkProps {
@@ -26,14 +27,17 @@ const CitationLink = ({ number, source, passage, url }: CitationLinkProps) => {
   });
   const spanRef = useRef<HTMLSpanElement>(null);
 
+  const label = source ? sourceName(source) : number;
+
   const linkContent = (
     <a
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      className="bg-surface px-1 rounded-control ml-1 no-underline text-xs text-fg-muted relative hover:bg-surface-2 transition-colors duration-150 border border-surface-2"
+      aria-label={`${label}, source ${number}`}
+      className="inline-block max-w-40 truncate align-middle bg-surface px-1 rounded-control ml-1 no-underline text-xs text-fg-muted relative hover:bg-surface-2 transition-colors duration-150 border border-surface-2"
     >
-      {number}
+      {label}
     </a>
   );
 
@@ -81,6 +85,7 @@ const CitationLink = ({ number, source, passage, url }: CitationLinkProps) => {
               <div className="bg-surface border rounded-surface border-surface-2 shadow-raised w-96">
                 <MessageSource
                   source={source}
+                  number={Number(number)}
                   passage={passagesEnabled ? passage : undefined}
                   className="shadow-none border-none bg-transparent hover:bg-transparent cursor-pointer"
                 />

@@ -1,5 +1,6 @@
 import { Document } from '@langchain/core/documents';
 import { remapCitations } from '@/lib/utils/citations';
+import { isSnippet } from '@/lib/utils/sources';
 
 function documentKey(document: Document): string {
   const metadata = (document.metadata ?? {}) as Record<string, unknown>;
@@ -21,11 +22,6 @@ function documentKey(document: Document): string {
   const title = typeof metadata.title === 'string' ? metadata.title : '';
   return `content:${title}::${document.pageContent}`;
 }
-
-const SNIPPET_TYPES = new Set(['preview-only', 'image-search']);
-
-const isSnippet = (document: Document): boolean =>
-  SNIPPET_TYPES.has(document.metadata?.processingType);
 
 /**
  * One run's sources and the numbers they are cited by. A source keeps its

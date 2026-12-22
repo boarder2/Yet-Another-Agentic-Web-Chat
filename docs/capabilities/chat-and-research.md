@@ -33,7 +33,7 @@ Responses stream into the conversation while the agent works. The answer can sho
 - Tool-call cards with the operation, query or detail, and success or failure state.
 - Reasoning panels when the model provides reasoning content.
 - Todo progress for multi-step work and expandable deep-research or panel activity.
-- Source cards with titles, previews, processing indicators, and numbered citation links.
+- Citations labelled with the name of their source, and a source list with titles, previews, and processing indicators.
 - Images and Videos panels when the resolved search capabilities support them.
 - Related suggestions after completion when automatic suggestions are enabled, or after selecting **Load suggestions**.
 
@@ -42,6 +42,8 @@ Web search can be limited to pages from the past day, week, month, or year; the 
 By default, answers cite the claims a reader is most likely to check, such as figures, dates, quotes, and disputed points, with the citation next to the claim. The Scholarly persona cites every sourced claim, and a custom persona can set its own rules; one that says nothing about citations keeps only the basic default.
 
 A citation is usable only when the corresponding tool returned a source document. Each source keeps one number for the whole response, including when the agent opens a page it first found in search and when findings come from Deep Research or an Agent Panel.
+
+A citation shows its source's site, the file's title for an attached document, or **YAAWC docs** for this documentation. The source list has three groups: **Cited** in the answer, **Read** by the agent but not cited, and **Found in search**, which the agent saw only as search results. The list and the card you see when pointing at a citation also show the source's number, which **Copy response** and exports use in place of the name.
 
 Point at a citation to see its source. Once the answer is complete, the card quotes the passage in the source that most closely matches the cited sentence. The match compares wording only, so it shows where to look and does not prove the claim. The card shows the source's usual preview instead when no passage is close enough, when the response was stopped or failed, when the content was written by a model (such as an image analysis), or when the original page is no longer in the server's page cache. **Quote sources on citations** in **Settings → Automation** hides the quotes for the whole instance. They are still saved with each answer, so turning it back on shows them again.
 

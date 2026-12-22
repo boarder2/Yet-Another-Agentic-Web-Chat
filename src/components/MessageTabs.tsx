@@ -331,7 +331,10 @@ const MessageTabs = ({
                   )}
                 </div>
               )}
-              <MessageSources sources={message.sources!} />
+              <MessageSources
+                answer={message.content}
+                sources={message.sources!}
+              />
             </div>
           )}
 

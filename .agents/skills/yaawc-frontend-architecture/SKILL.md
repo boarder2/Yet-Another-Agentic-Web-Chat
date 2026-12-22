@@ -57,7 +57,7 @@ Non-secret settings are DB-backed with a localStorage cache — the sync layer, 
 - **Legacy path (frozen, read-only)** — pre-migration `<ToolCall>`/`<SubagentExecution>`/`<PanelColumns>` tag markup still renders (base64-decoded attrs); historical chat and dashboard `<Chart>` placeholders still resolve through `ChartElement`. New chat model tags are stripped in streaming and nothing new writes legacy chat tags; agents use `show_chart`.
 - **`ArtifactMention`** — a user's `@[Title](artifact:<id>)` is ordinary markdown; the `a` override renders it as a chip (dimmed, inert if deleted). The workspace sidebar reaches the panel/composer via `ArtifactBridgeContext`.
 - **`ChartEnvelope`** — exact private canonical chart-id lookup from a writer-authored `yaawc:chart` placement; an unregistered or guessed id renders nothing. `ChartElement` is only the legacy historical-chat/dashboard `<Chart>` resolver.
-- **`<a>`** — citation links (`[N]`), labelled with `sourceName()` (`src/lib/utils/sources.ts`, which also groups the source list) by `CitationLink`, whose card quotes the source's `metadata.evidence` passage for that claim, or its preview when there is none or the setting hides it.
+- **`<a>`** — citation links (`[N]`), labelled with `sourceName()` (`src/lib/utils/sources.ts`, which also groups the source list) by `CitationLink`, whose card quotes the source's `metadata.evidence` passage for that claim, or its preview when there is none or the setting hides it; an accent edge on the chip marks a quotable passage.
 - **Think blocks** — `<think>…</think>` extracted before parsing, rendered as collapsible `ThinkBox` above content.
 - **Security** — `iframe`, `script`, `object`, `style` render as `null`.
 

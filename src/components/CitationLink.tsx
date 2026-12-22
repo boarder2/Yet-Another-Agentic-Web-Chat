@@ -28,14 +28,21 @@ const CitationLink = ({ number, source, passage, url }: CitationLinkProps) => {
   const spanRef = useRef<HTMLSpanElement>(null);
 
   const label = source ? sourceName(source) : number;
+  const shownPassage = passagesEnabled ? passage : undefined;
 
   const linkContent = (
     <a
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={`${label}, source ${number}`}
-      className="inline-block max-w-40 truncate align-middle bg-surface px-1 rounded-control ml-1 no-underline text-xs text-fg-muted relative hover:bg-surface-2 transition-colors duration-150 border border-surface-2"
+      aria-label={`${label}, source ${number}${shownPassage ? ', matching passage available' : ''}`}
+      className={cn(
+        'inline-block max-w-40 truncate align-middle bg-surface px-1 rounded-control ml-1 no-underline text-xs text-fg-muted relative hover:bg-surface-2 transition-colors duration-150 border',
+        // A border cannot fade between colors, so a gradient shows through a transparent one.
+        shownPassage
+          ? 'border-transparent [--fill:var(--color-surface)] hover:[--fill:var(--color-surface-2)] [background:linear-gradient(var(--fill),var(--fill))_padding-box,linear-gradient(to_top,var(--color-accent)_1px,var(--color-surface-2)_var(--radius-control))_border-box]'
+          : 'border-surface-2',
+      )}
     >
       {label}
     </a>
@@ -86,7 +93,7 @@ const CitationLink = ({ number, source, passage, url }: CitationLinkProps) => {
                 <MessageSource
                   source={source}
                   number={Number(number)}
-                  passage={passagesEnabled ? passage : undefined}
+                  passage={shownPassage}
                   className="shadow-none border-none bg-transparent hover:bg-transparent cursor-pointer"
                 />
               </div>

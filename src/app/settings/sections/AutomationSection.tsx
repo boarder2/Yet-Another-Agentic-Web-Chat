@@ -63,7 +63,7 @@ export default function AutomationSection({
           icon={Quote}
           className="p-3 rounded-surface bg-surface transition-colors duration-150 hover:bg-surface-2"
           label="Quote sources on citations"
-          description="Show the closest matching passage when you point at a citation. When off, citations show the source's preview instead. Applies instance-wide."
+          description="Show the closest matching passage when you point at a citation, and mark the citations that have one. When off, citations show the source's preview instead. Applies instance-wide."
           checked={citationPassagesEnabled}
           onChange={onToggleCitationPassages}
         />

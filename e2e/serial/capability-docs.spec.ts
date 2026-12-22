@@ -119,6 +119,7 @@ test.describe('capability documentation chat treatment', () => {
       )
       .nth(1);
     const passage = page.getByText('Closest passage');
+    const marked = /matching passage available$/;
 
     await setQuotes(false);
     const chat = new ChatPage(page);
@@ -134,11 +135,13 @@ test.describe('capability documentation chat treatment', () => {
       }),
     ).toBeVisible();
     await expect(passage).toHaveCount(0);
+    await expect(citation).not.toHaveAccessibleName(marked);
     const chatUrl = page.url();
 
     await setQuotes(true);
     await page.goto(chatUrl);
     await citation.hover();
     await expect(passage).toBeVisible();
+    await expect(citation).toHaveAccessibleName(marked);
   });
 });

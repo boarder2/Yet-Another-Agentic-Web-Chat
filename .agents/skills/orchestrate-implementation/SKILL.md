@@ -13,7 +13,7 @@ Plan already in this chat: restate it from the history above. Linked markdown fi
 
 Write the plan down as an **acceptance checklist**: each line a behavior someone can verify, the files or areas it touches, and what is explicitly out of scope. Show it to the user before delegating anything.
 
-Record the baseline — `git status --short`, current branch. Unrelated dirty work is the user's; never stash, revert, or fold it into the change.
+Record the baseline — `git status --short`, current branch, and a **before** screenshot of every screen the plan changes, taken before anything is edited. Unrelated dirty work is the user's; never stash, revert, or fold it into the change.
 
 ## 2. Read the standards you will enforce
 
@@ -27,6 +27,8 @@ Use your environment's subagent mechanism — the `herdr-subagents` skill (`hc`)
 - **tester** — writes and runs the tests at the lowest level that proves the behavior; never edits production code to make a test pass.
 - **reviewer** — read-only; judges the diff against the checklist and the standards: completeness, correctness, safety and security, usability, repo idioms, test level, docs.
 
+Compiling is not working. Anything user-visible is judged on rendered evidence: run the app, capture **before** and **after** screenshots of each affected screen under identical conditions — same route, viewport, theme, and data — and look at them yourself before you accept the round. Screenshots go to files with their paths in the report.
+
 Add roles the plan asks for (docs, security, UX). Rules that keep a fan-out safe:
 
 - One writer per set of files — parallelize by scope, not by optimism; overlapping files go sequentially.
@@ -39,6 +41,7 @@ Add roles the plan asks for (docs, security, UX). Rules that keep a fan-out safe
 coder → tester → reviewer, then feed the findings back. A round closes only when:
 
 - every checklist item is implemented and demonstrated, not merely claimed;
+- every user-visible change has a before/after pair showing it renders correctly;
 - you have seen a fresh run of the repo's own gates — lint, typecheck, and the tests covering the change — pass, not a subagent's summary of them;
 - the reviewer has no unresolved findings, and the coder has closed or answered each one.
 
@@ -47,5 +50,5 @@ A finding is a claim to adjudicate, not an order: accept it, or record why not. 
 ## 5. Hand it over
 
 - Leave the changes **uncommitted on the current branch**. No commit, push, or PR unless asked.
-- Open a Plannotator review of the worktree — the `plannotator` tool when you have one, otherwise `plannotator review` — and let it block for the user's feedback. Address what comes back through the same loop, then re-review.
+- Open a Plannotator review of the worktree — the `plannotator` tool when you have one, otherwise `plannotator review` — and put the before/after screenshot pairs in front of the reviewer with the diff, so the final pass judges what the user will actually see. Let it block for feedback and address what comes back through the same loop, then re-review.
 - Clean up the subagents you started, then report: what changed, how it was verified, what the reviewer flagged, what remains.

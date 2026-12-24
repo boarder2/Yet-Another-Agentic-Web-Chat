@@ -33,7 +33,9 @@ Add roles the plan asks for (docs, security, UX). Rules that keep a fan-out safe
 
 - Two subagents at a time, maximum. Queue the rest; a wider fan-out is never worth the loss of oversight.
 - One writer per set of files — parallelize by scope, not by optimism; overlapping files go sequentially.
-- Every task states its scope, its exclusions, the checklist items it owns, and the commands that verify it.
+- Every task states its scope, its exclusions, the checklist items it owns, and the commands that verify it — quoted from the repo's own gates, never a narrowed variant: `eslint --quiet` reports green while `npm run lint` warns.
+- A worker may reject an instruction. Invite that in the task, then adjudicate the answer rather than overruling it silently: a wrong instruction that gets followed is worse than one that gets questioned.
+- Tooling a task needs comes from what the project already has — its fixtures and harnesses — not a parallel one.
 - Long output goes to a file with its path in the report, never to terminal text.
 - No second-level delegation: workers do not spawn workers.
 

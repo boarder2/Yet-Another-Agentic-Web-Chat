@@ -1,0 +1,51 @@
+---
+name: orchestrate-implementation
+description: Orchestrate implementation of a plan — one from this chat's history or a linked markdown file — by looping coder, tester, and reviewer subagents until the work is complete and conforms, then leave it uncommitted for the user's Plannotator review. Use when asked to implement, build out, or execute a plan.
+---
+
+# Orchestrate a plan's implementation
+
+You are the orchestrator: you hold the plan, the definition of done, and the standards; subagents do the work. Implementing it yourself defeats the point — do it only for a genuinely trivial fix.
+
+## 1. Resolve the plan
+
+Plan already in this chat: restate it from the history above. Linked markdown file: read it in full. Nothing concrete: stop and ask — never invent scope.
+
+Write the plan down as an **acceptance checklist**: each line a behavior someone can verify, the files or areas it touches, and what is explicitly out of scope. Show it to the user before delegating anything.
+
+Record the baseline — `git status --short`, current branch. Unrelated dirty work is the user's; never stash, revert, or fold it into the change.
+
+## 2. Read the standards you will enforce
+
+`AGENTS.md`, `CONTEXT.md`, and the project's or subsystem's own guidance for every area the plan touches. Hand the relevant parts to each subagent instead of letting them rediscover the conventions.
+
+## 3. Delegate
+
+Use your environment's subagent mechanism — the `herdr-subagents` skill (`hc`) where it applies, otherwise your own. Minimum roles:
+
+- **coder** — implements one scoped slice: edits code, removes what it orphans, runs the checks it can.
+- **tester** — writes and runs the tests at the lowest level that proves the behavior; never edits production code to make a test pass.
+- **reviewer** — read-only; judges the diff against the checklist and the standards: completeness, correctness, safety and security, usability, repo idioms, test level, docs.
+
+Add roles the plan asks for (docs, security, UX). Rules that keep a fan-out safe:
+
+- One writer per set of files — parallelize by scope, not by optimism; overlapping files go sequentially.
+- Every task states its scope, its exclusions, the checklist items it owns, and the commands that verify it.
+- Long output goes to a file with its path in the report, never to terminal text.
+- No second-level delegation: workers do not spawn workers.
+
+## 4. Loop until everyone agrees
+
+coder → tester → reviewer, then feed the findings back. A round closes only when:
+
+- every checklist item is implemented and demonstrated, not merely claimed;
+- you have seen a fresh run of the repo's own gates — lint, typecheck, and the tests covering the change — pass, not a subagent's summary of them;
+- the reviewer has no unresolved findings, and the coder has closed or answered each one.
+
+A finding is a claim to adjudicate, not an order: accept it, or record why not. Stop and ask the user when a round makes no progress, the same finding survives two rounds, or the plan itself looks wrong.
+
+## 5. Hand it over
+
+- Leave the changes **uncommitted on the current branch**. No commit, push, or PR unless asked.
+- Open a Plannotator review of the worktree — the `plannotator` tool when you have one, otherwise `plannotator review` — and let it block for the user's feedback. Address what comes back through the same loop, then re-review.
+- Clean up the subagents you started, then report: what changed, how it was verified, what the reviewer flagged, what remains.

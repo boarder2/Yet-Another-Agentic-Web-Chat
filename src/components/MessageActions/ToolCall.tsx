@@ -42,6 +42,8 @@ import { cn } from '@/lib/utils';
 import { useMessage } from '@/lib/hooks/api/useMessage';
 import { decodeHtmlEntities } from '@/lib/utils/html';
 import { useEmbedBridge } from '@/lib/browserExtension/EmbedBridgeProvider';
+import { useImageLightbox } from '@/components/ui/ImageLightboxProvider';
+import { imageSlide } from '@/lib/lightbox/slides';
 import MarkdownRenderer from '../MarkdownRenderer';
 
 /**
@@ -268,6 +270,7 @@ export const ToolCall = ({
 }) => {
   const [expanded, setExpanded] = useState(false);
   const embedded = !!useEmbedBridge();
+  const { openImage } = useImageLightbox();
 
   // MCP tools render with a `mcp__<server>__<tool>` type and surface their
   // calling arguments + response in an expandable section. `mcpArgs`/`mcpResult`
@@ -452,6 +455,8 @@ export const ToolCall = ({
     }
 
     if (type === 'image_generation') {
+      const imageSrc = imageId ? `/api/uploads/images/${imageId}` : undefined;
+      const imageAlt = decodeHtmlEntities(query || '');
       return (
         <>
           <span className="mr-2">{getIcon(type)}</span>
@@ -459,17 +464,35 @@ export const ToolCall = ({
           <ArgChip maxWidth="xs">
             {decodeHtmlEntities(query || (children as string))}
           </ArgChip>
-          {status === 'success' && imageId && (
+          {status === 'success' && imageSrc && (
             <div className="mt-2">
               <a
-                href={`/api/uploads/images/${imageId}`}
+                href={imageSrc}
                 target="_blank"
                 rel="noreferrer"
+                onClick={(event) => {
+                  // A plain left click zooms in place; modifier and middle
+                  // clicks keep the anchor's open-in-new-tab behaviour.
+                  if (
+                    event.button !== 0 ||
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  ) {
+                    return;
+                  }
+                  event.preventDefault();
+                  openImage({
+                    slides: [imageSlide({ src: imageSrc, alt: imageAlt })],
+                    trigger: event.currentTarget,
+                  });
+                }}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- local API image with unknown dimensions */}
                 <img
-                  src={`/api/uploads/images/${imageId}`}
-                  alt={decodeHtmlEntities(query || '')}
+                  src={imageSrc}
+                  alt={imageAlt}
                   className="max-w-full max-h-96 rounded-control border border-fg/10"
                 />
               </a>

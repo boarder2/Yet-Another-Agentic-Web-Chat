@@ -1,0 +1,3 @@
+# Scenarios belong to one change; only the example is kept.
+*.spec.ts
+!example.spec.ts

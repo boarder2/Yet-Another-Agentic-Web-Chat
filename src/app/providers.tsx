@@ -10,6 +10,7 @@ import {
   resyncSettingsFromDb,
 } from '@/lib/settings/persist';
 import TitleBadge from '@/components/TitleBadge';
+import ImageLightboxProvider from '@/components/ui/ImageLightboxProvider';
 
 /**
  * Installs the localStorage→DB persistence interceptor and hydrates the local
@@ -52,7 +53,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <SettingsHydrator />
       <TitleBadge />
-      {children}
+      <ImageLightboxProvider>{children}</ImageLightboxProvider>
       {process.env.NODE_ENV === 'development' && (
         <ReactQueryDevtools initialIsOpen={false} />
       )}

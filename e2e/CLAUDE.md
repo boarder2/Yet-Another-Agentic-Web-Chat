@@ -99,6 +99,7 @@ e2e/
   api/            Pure HTTP specs (see e2e/api/CLAUDE.md)
   serial/         Specs that mutate shared, DB-synced settings — single-worker project, run mutually exclusive of every other spec
   encryption-gate/ Specs against the second, ENCRYPTION_PASSPHRASE-less webServer — the only place the "not configured" blocking gate can be exercised
+  evidence/       Before/after screenshot scenarios for review, own config, not part of the suite (see e2e/evidence/README.md)
   fixtures/       Extend @playwright/test — always import from here, never @playwright/test directly
   pages/          Page Object Models (add when a flow is reused across 3+ specs)
   utils/          Shared test helpers

@@ -49,6 +49,10 @@ Point at a citation to see its source. Once the answer is complete, the card quo
 
 Search snippets may be followed by URL retrieval, PDF text extraction, or a YouTube transcript before the final answer is written. A provider error, blocked page, missing transcript, or empty result can leave a tool without a source.
 
+## View an image full screen
+
+Click an image in a response, an attachment, a tool call, or an image or video result to open it full screen. Drag to pan; scroll, pinch, or double-click to zoom. The controls give a readout of the image's size as a percentage of its actual pixels — **100%** is 1:1 — zoom out and zoom in, and a toggle between **1:1** (actual pixels) and **Fit**; zooming continues past **1:1** up to four times actual size. They are hidden on a video and when the image already fits. The on-screen arrows and the arrow keys move between the images of that message or result list. Clicking the image takes it to actual size, from below or from above, and does nothing when it is already there. A click that only ends a drag or pan, and the second click of a double-click, act as neither. The close button, Escape, and a click on the area around the image are the only ways to close the viewer. The viewer has no download action.
+
 ## Mathematical notation
 
 Formula rendering is always on for visible Markdown in shared chat surfaces, including historical content and nested Agent Panel and deep-research responses. It is not applied to capability-document pages.

@@ -19,6 +19,10 @@ Attach is gated by the `imageCapable` localStorage flag (key `SELECTION_KEYS.ima
 4. History replay: `buildHistoryFromDb()` (`src/lib/utils/buildHistory.ts`) calls the same builder for rows with `metadata.images` — the DB row is the single source of truth, no tuple format.
 5. `GET /api/uploads/images/[imageId]` serves with immutable cache headers; hex-only id validation (`/^[a-f0-9]{32}$/`) prevents path traversal.
 
+## Display
+
+Rendered Markdown images and attachment thumbnails are plain buttons that call `useImageLightbox()` (`src/components/ui/ImageLightboxProvider.tsx`); it opens the deck of slides in `src/components/ui/ImageLightbox.tsx`. Attachment thumbnails keep their crop — the viewer shows the uncropped image. The same viewer serves tool-call images, image and video results, the generated-image preview, and the workspace file viewer.
+
 ## Key files
 
-`src/app/api/uploads/images/(…)route.ts` (upload/serve) · `src/lib/utils/images.ts` · `src/lib/utils/buildHistory.ts` · `src/components/MessageInput.tsx` (paste, thumbnails) · `MessageInputActions/Attach.tsx` (picker routes images vs documents) · `MessageBox.tsx` (gallery in user messages).
+`src/app/api/uploads/images/(…)route.ts` (upload/serve) · `src/lib/utils/images.ts` · `src/lib/utils/buildHistory.ts` · `src/components/MessageInput.tsx` (paste, thumbnails) · `MessageInputActions/Attach.tsx` (picker routes images vs documents) · `MessageBox.tsx` (gallery in user messages) · `components/ui/ImageLightboxProvider.tsx` + `components/ui/ImageLightbox.tsx` (full-screen viewer) · `src/lib/lightbox/slides.ts` (deck builders).

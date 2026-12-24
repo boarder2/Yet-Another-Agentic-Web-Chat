@@ -19,6 +19,7 @@
     "test:e2e:gate": "npm run build && playwright test --project=smoke --project=api",
     "test:e2e:ui": "npm run build && playwright test --ui",
     "test:e2e:report": "playwright show-report",
+    "evidence": "playwright test --config=playwright.evidence.config.ts",
     "db:push": "drizzle-kit migrate && drizzle-kit push",
     "db:generate": "drizzle-kit generate",
     "prepare": "husky",

@@ -3,6 +3,10 @@
 import { memo } from 'react';
 import { cn } from '@/lib/utils';
 import { type MarkdownToJSX } from 'markdown-to-jsx';
+import type { Slide } from 'yet-another-react-lightbox';
+import { useImageLightbox } from './ui/ImageLightboxProvider';
+import { imageSlide, imageSlides } from '@/lib/lightbox/slides';
+import { extractMarkdownImages } from '@/lib/markdown/images';
 import FormulaMarkdown from './FormulaMarkdown';
 import ThinkBox from './ThinkBox';
 import { CodeBlock } from './CodeBlock';
@@ -96,6 +100,33 @@ const removeThinkTags = (content: string): string => {
     );
   }
   return result.trim();
+};
+
+/**
+ * Strip fenced code regions so image syntax inside one never reaches the zoom
+ * deck: a fenced image renders as code text (CodeBlock), not a clickable
+ * <img>, so it must not contribute a slide. Mirrors how markdown reads
+ * fences — a line of three or more backticks or tildes (indented up to three
+ * spaces) opens a block, a same-character run closes it. An unclosed fence
+ * (mid-stream) swallows the rest, exactly as the renderer would show it.
+ *
+ * Fences are the only code form recognised. A 4-space-indented image also
+ * renders as code, yet still lands in the deck with no trigger to open it —
+ * left as it is, because reading indentation here would strip ordinary prose
+ * indented the same way, which is the worse failure.
+ */
+const stripCodeFences = (text: string): string => {
+  let openChar = '';
+  return text
+    .split('\n')
+    .filter((line) => {
+      const fence = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+      if (!fence) return openChar === '';
+      if (openChar === '') openChar = fence[1][0];
+      else if (fence[1][0] === openChar) openChar = '';
+      return false;
+    })
+    .join('\n');
 };
 
 // Split content into alternating markdown and think segments.
@@ -354,6 +385,52 @@ const MarkdownAnchor = ({
   );
 };
 
+/**
+ * markdown-to-jsx `img` override: the whole image is the viewer trigger. The
+ * deck is handed in through props (like `sources` on the anchor override)
+ * because override components must stay at module scope for referential
+ * identity. The image's own `alt` is the trigger's accessible name.
+ */
+const MarkdownImage = ({
+  slides,
+  ...props
+}: React.ComponentProps<'img'> & { slides: readonly Slide[] }) => {
+  const { openImage } = useImageLightbox();
+  return (
+    // Prose hangs the image's vertical rhythm off the img, but a button never
+    // collapses its child's margins and an inline-level button adds a line-box
+    // strut. `not-prose` drops the img's rhythm so this wrapper can restore it,
+    // and `flex` blockifies the trigger.
+    <span className="not-prose my-8 flex">
+      <button
+        type="button"
+        // A blank alt (models emit `![](url)`) names nothing, leaving the
+        // trigger unlabelled. Only then does the button carry a name of its
+        // own, so a real alt is never overridden or repeated.
+        aria-label={props.alt?.trim() ? undefined : 'Zoom image'}
+        className="cursor-zoom-in"
+        onClick={(event) => {
+          // A markdown image can sit inside a link (`[![alt](img)](url)`); the
+          // button click must open the viewer instead of navigating the anchor.
+          event.preventDefault();
+          // markdown-to-jsx only ever hands a string destination; React 19's
+          // types widen `src` for experimental Blob support.
+          const src = typeof props.src === 'string' ? props.src : '';
+          const index = slides.findIndex((slide) => slide.src === src);
+          openImage({
+            slides: index >= 0 ? slides : [imageSlide({ src, alt: props.alt })],
+            index: Math.max(index, 0),
+            trigger: event.currentTarget,
+          });
+        }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text -- markdown carries arbitrary remote image URLs, and the alt arrives through the spread */}
+        <img {...props} />
+      </button>
+    </span>
+  );
+};
+
 const ThinkTagProcessor = ({
   children,
   id,
@@ -406,6 +483,21 @@ const MarkdownRenderer = ({
   // are restored on the way into markdown-to-jsx.
   const { text: masked, fences } = maskWidgets(content);
 
+  // The viewer's deck: exactly the images this renderer renders as markdown,
+  // in document order. Derived from the widget-masked text (fence payloads are
+  // opaque model text, never images); think content is dropped, because the
+  // nested renderer below builds its own deck; code fences are stripped, since
+  // a fenced image renders as code text and is not clickable either.
+  const markdownText = showThinking
+    ? splitByThinkBlocks(masked)
+        .filter((segment) => segment.type === 'markdown')
+        .map((segment) => segment.content)
+        .join('\n')
+    : removeThinkTags(masked);
+  const slides = imageSlides(
+    extractMarkdownImages(stripCodeFences(markdownText)),
+  );
+
   // Markdown formatting options — <think> is intentionally absent; handled pre-render
   const markdownOverrides: MarkdownToJSX.Options = {
     overrides: {
@@ -442,6 +534,10 @@ const MarkdownRenderer = ({
       a: {
         component: MarkdownAnchor,
         props: { sources },
+      },
+      img: {
+        component: MarkdownImage,
+        props: { slides },
       },
       // Prevent rendering of certain HTML elements for security
       iframe: NullElement,

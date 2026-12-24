@@ -1,8 +1,8 @@
 /* eslint-disable @next/next/no-img-element */
-import { useEffect, useRef, useState } from 'react';
-import Lightbox from 'yet-another-react-lightbox';
-import 'yet-another-react-lightbox/styles.css';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Message } from './ChatWindow';
+import { useImageLightbox } from '@/components/ui/ImageLightboxProvider';
+import { imageSlides } from '@/lib/lightbox/slides';
 import { DEFAULT_CONTEXT_WINDOW } from '@/lib/models/presets';
 import { clientFetch } from '@/lib/api/client';
 
@@ -27,10 +27,20 @@ const SearchImages = ({
 }) => {
   const [images, setImages] = useState<Image[] | null>(null);
   const [loading, setLoading] = useState(true);
-  const [open, setOpen] = useState(false);
-  const [slides, setSlides] = useState<{ src: string }[]>([]);
   const [displayLimit, setDisplayLimit] = useState(10); // Initially show only 10 images
   const loadedMessageIdsRef = useRef<Set<string>>(new Set());
+  const { openImage } = useImageLightbox();
+
+  const slides = useMemo(
+    () =>
+      imageSlides(
+        (images ?? []).map((image) => ({
+          src: image.img_src,
+          alt: image.title,
+        })),
+      ),
+    [images],
+  );
 
   // Function to show more images when the Show More button is clicked
   const handleShowMore = () => {
@@ -102,13 +112,6 @@ const SearchImages = ({
 
         const images = data.images ?? [];
         setImages(images);
-        setSlides(
-          images.map((image: Image) => {
-            return {
-              src: image.img_src,
-            };
-          }),
-        );
         if (onImagesLoaded && images.length > 0) {
           onImagesLoaded(images.length);
         }
@@ -143,13 +146,8 @@ const SearchImages = ({
             {images.slice(0, displayLimit).map((image, i) => (
               <button
                 type="button"
-                onClick={() => {
-                  setOpen(true);
-                  setSlides([
-                    slides[i],
-                    ...slides.slice(0, i),
-                    ...slides.slice(i + 1),
-                  ]);
+                onClick={(event) => {
+                  openImage({ slides, index: i, trigger: event.currentTarget });
                 }}
                 key={i}
                 aria-label={`Open image ${image.title}`}
@@ -177,7 +175,6 @@ const SearchImages = ({
               </button>
             </div>
           )}
-          <Lightbox open={open} close={() => setOpen(false)} slides={slides} />
         </>
       )}
     </>

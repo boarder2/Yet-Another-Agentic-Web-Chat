@@ -2,9 +2,12 @@
 
 import Link from 'next/link';
 import { Download, MessageCircle } from 'lucide-react';
+import { useRef } from 'react';
 import { buttonClasses } from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import WorkspaceChip from '@/components/Workspaces/WorkspaceChip';
+import { useImageLightbox } from '@/components/ui/ImageLightboxProvider';
+import { imageSlide } from '@/lib/lightbox/slides';
 import type { HistoryImageItem } from '@/lib/hooks/api/useArtifacts';
 
 export interface GeneratedImageWorkspace {
@@ -39,6 +42,14 @@ export default function GeneratedImagePreview({
   workspace?: GeneratedImageWorkspace | null;
   onClose: () => void;
 }) {
+  const { openImage } = useImageLightbox();
+  // Escape ordering: headlessui and the viewer both listen for Escape on
+  // document, so while the viewer is open the modal must swallow its own
+  // close and let the viewer consume the key. The provider refocuses the
+  // trigger when the viewer exits — that focus is the local signal that the
+  // viewer is gone and the modal is closable again.
+  const viewerOpen = useRef(false);
+
   if (!image) return null;
 
   const originatingChatHref = chatHref(image);
@@ -47,7 +58,10 @@ export default function GeneratedImagePreview({
   return (
     <Modal
       open
-      onClose={onClose}
+      onClose={() => {
+        if (viewerOpen.current) return;
+        onClose();
+      }}
       title={image.title}
       size="lg"
       footer={
@@ -63,13 +77,28 @@ export default function GeneratedImagePreview({
     >
       <div className="space-y-5">
         <div className="overflow-hidden rounded-surface border border-surface-2 bg-well">
-          {/* Generated images are local API resources, so a regular image keeps the preview unoptimized. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={image.imageUrl}
-            alt={image.title}
-            className="mx-auto max-h-[60vh] max-w-full object-contain"
-          />
+          <button
+            type="button"
+            className="block w-full cursor-zoom-in"
+            onFocus={() => {
+              viewerOpen.current = false;
+            }}
+            onClick={(event) => {
+              viewerOpen.current = true;
+              openImage({
+                slides: [imageSlide({ src: image.imageUrl, alt: image.title })],
+                trigger: event.currentTarget,
+              });
+            }}
+          >
+            {/* Generated images are local API resources, so a regular image keeps the preview unoptimized. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={image.imageUrl}
+              alt={image.title}
+              className="mx-auto max-h-[60vh] max-w-full object-contain"
+            />
+          </button>
         </div>
 
         <section aria-labelledby="generated-image-prompt" className="space-y-2">

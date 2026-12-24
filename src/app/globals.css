@@ -70,6 +70,10 @@
   --color-border-strong: color-mix(in oklch, var(--color-fg), transparent 70%);
   --color-overlay: oklch(0 0 0 / 0.6);
   --color-overlay-strong: oklch(0 0 0 / 0.8);
+  /* Constant light foreground for content over a scrim. The scrim tokens are
+   * black-based in both modes while --color-fg inverts, so this must mix
+   * toward white and never vary by mode. */
+  --color-on-overlay: color-mix(in oklch, white 94%, transparent);
 
   /* === BRAND === (seed: accent) */
   --color-accent: #2563eb;
@@ -157,6 +161,28 @@
   color-scheme: light;
   --color-overlay: oklch(0 0 0 / 0.5);
   --color-overlay-strong: oklch(0 0 0 / 0.7);
+}
+
+/* yet-another-react-lightbox is driven entirely by CSS variables, so the image
+ * viewer is themed here rather than through `.yarl__*` class overrides. Its
+ * default foregrounds are literal whites, which is why every one of them maps
+ * to --color-on-overlay: the scrim is black-based in both modes. */
+:root {
+  --yarl__color_backdrop: var(--color-overlay-strong);
+  --yarl__color_button: color-mix(
+    in oklch,
+    var(--color-on-overlay),
+    transparent 20%
+  );
+  --yarl__color_button_active: var(--color-accent);
+  --yarl__color_button_disabled: color-mix(
+    in oklch,
+    var(--color-on-overlay),
+    transparent 60%
+  );
+  --yarl__slide_icon_loading_color: var(--color-accent);
+  --yarl__slide_icon_error_color: var(--color-danger);
+  --yarl__icon_size: 15px; /* the design system's control icon size */
 }
 
 /* Layout geometry the artifact panel writes at runtime (`useArtifactPanel`).

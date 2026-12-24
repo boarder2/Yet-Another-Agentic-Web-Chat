@@ -45,6 +45,19 @@ playwright-cli -s=yaawc close
 
 Refs (`e96`) change on reload — re-snapshot before acting. Full command set: `playwright-cli` skill.
 
+## Visual evidence — before/after screenshots
+
+A diff that changes what someone _sees_ needs rendered evidence, not a YAML tree.
+Write a short scenario for the change, run it before editing and again after, and
+look at the pairs:
+
+```bash
+EVIDENCE_RUN=before npm run evidence -- <change>   # …then EVIDENCE_RUN=after
+```
+
+It runs its own dev server on :5070 with the mocked LLM and a scratch database.
+Authoring guide: `e2e/evidence/README.md`.
+
 ## API smoke (no browser)
 
 ```bash

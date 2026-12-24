@@ -31,7 +31,7 @@ The workspace sidebar exposes Files, Artifacts, Instructions, and Memory beside 
 
 ## Work with workspace files
 
-Workspace uploads are limited to 10 MB per file. Text files can be viewed and edited in the app; Markdown is rendered as Markdown and common source/config files use syntax highlighting. PDF and DOCX files can be text-extracted for text operations and search. Images and unsupported binary files can be stored and viewed when supported, but are not editable or searchable as text.
+Workspace uploads are limited to 10 MB per file. Text files can be viewed and edited in the app; Markdown is rendered as Markdown and common source/config files use syntax highlighting. PDF and DOCX files can be text-extracted for text operations and search. Images and unsupported binary files can be stored and viewed when supported, but are not editable or searchable as text. An image opens in the full-screen viewer described in [Chat and research](./chat-and-research.md).
 
 The agent can list, read, grep, create, and edit workspace files in an interactive workspace chat. File edits and creates normally pause for approval. Auto-accept can be enabled at the workspace level, with a per-file override; use it only when the workspace's instructions and files are trusted.
 

@@ -10,6 +10,8 @@ import MarkdownRenderer from '@/components/MarkdownRenderer';
 import { Card } from '@/components/ui/Card';
 import { ListEmptyState, ListLoading } from '@/components/ui/List';
 import { Button } from '@/components/ui/Button';
+import { useImageLightbox } from '@/components/ui/ImageLightboxProvider';
+import { imageSlide } from '@/lib/lightbox/slides';
 import DocEditActions from './DocEditActions';
 
 // CodeMirror touches window/document at module load, so load it client-only.
@@ -67,6 +69,7 @@ export default function FileViewer({
   const saveContent = useSaveFileContent(scope, fileId);
   const theme = useActiveTheme();
   const syntax = prismStyleFor(theme.syntax, theme.mode);
+  const { openImage } = useImageLightbox();
 
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState(startEditing);
@@ -130,6 +133,7 @@ export default function FileViewer({
   }
 
   const { file: meta, content, isBinary } = data;
+  const imageSrc = `${filesApiBase(scope)}/${fileId}?raw=true`;
 
   return (
     <div className="space-y-4">
@@ -185,12 +189,23 @@ export default function FileViewer({
       {isBinary ? (
         meta.mime?.startsWith('image/') ? (
           <Card radius="floating" className="p-4 flex justify-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={`${filesApiBase(scope)}/${fileId}?raw=true`}
-              alt={meta.name}
-              className="max-w-full max-h-[70vh] rounded-surface object-contain"
-            />
+            <button
+              type="button"
+              onClick={(event) =>
+                openImage({
+                  slides: [imageSlide({ src: imageSrc, alt: meta.name })],
+                  trigger: event.currentTarget,
+                })
+              }
+              className="cursor-zoom-in"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={imageSrc}
+                alt={meta.name}
+                className="max-w-full max-h-[70vh] rounded-surface object-contain"
+              />
+            </button>
           </Card>
         ) : (
           <Card radius="floating" className="text-fg-muted text-sm p-4">

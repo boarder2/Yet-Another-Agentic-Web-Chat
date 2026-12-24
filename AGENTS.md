@@ -11,6 +11,7 @@ Stack: Next.js App Router + React 19 + Tailwind 4, TanStack Query, LangChain/Lan
 - `npm run lint` / `npm run format:write` / `npx tsc --noEmit`
 - `npm run test` — all tests (the CI gate); `npm run test:unit` — vitest, isolated behavior
 - `npm run test:e2e` — Playwright suite in `e2e/` (`--project=chromium|api|smoke|serial`); mocked LLM, isolated test DB. See `e2e/CLAUDE.md`; coverage matrix in `e2e/COVERAGE.md`
+- `EVIDENCE_RUN=before|after npm run evidence -- <scenario>` — before/after screenshots of a user-visible change; see `e2e/evidence/README.md`
 - `npm run db:generate` after editing `src/lib/db/schema.ts`; `npm run db:push` to apply — never hand-write files in `drizzle/`
 - Setup: `cp sample.config.toml config.toml` (**never overwrite an existing `config.toml`**), then `npm install`
 

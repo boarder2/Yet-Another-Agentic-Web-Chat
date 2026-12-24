@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils';
 import { Pencil } from 'lucide-react';
 import Image from 'next/image';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { File, ImageAttachment, Message } from './ChatWindow';
 import { SKILL_TOKEN_SCAN_REGEX } from '@/lib/skills/validation';
 import MarkdownRenderer from './MarkdownRenderer';
@@ -9,6 +9,8 @@ import MessageInput from './MessageInput';
 import MessageTabs from './MessageTabs';
 import DeleteMessage from './MessageActions/DeleteMessage';
 import { IconButton } from '@/components/ui/IconButton';
+import { useImageLightbox } from '@/components/ui/ImageLightboxProvider';
+import { imageSlide } from '@/lib/lightbox/slides';
 import { Document } from '@langchain/core/documents';
 import PageCaptureChip from './BrowserExtension/PageCaptureChip';
 // Wrap valid /skill-name tokens with <SkillToken> so MarkdownRenderer styles
@@ -130,6 +132,20 @@ const MessageBox = ({
   const [editPendingImages, setEditPendingImages] = useState<ImageAttachment[]>(
     [],
   );
+  const { openImage } = useImageLightbox();
+  // Viewer deck: this message's attachments in order. Slides carry the
+  // original upload URL, never the `/_next/image` optimized one — the viewer
+  // shows the uncropped full-size image.
+  const attachmentSlides = useMemo(
+    () =>
+      (message.images ?? []).map((img) =>
+        imageSlide({
+          src: `/api/uploads/images/${img.imageId}`,
+          alt: img.fileName,
+        }),
+      ),
+    [message.images],
+  );
   // Initialize editing
   const startEditMessage = () => {
     if (loading) return;
@@ -229,15 +245,27 @@ const MessageBox = ({
                 )}
                 {message.images && message.images.length > 0 && (
                   <div className="flex flex-row gap-2 mt-3 flex-wrap">
-                    {message.images.map((img) => (
-                      <Image
+                    {message.images.map((img, i) => (
+                      <button
                         key={img.imageId}
-                        src={`/api/uploads/images/${img.imageId}`}
-                        alt={img.fileName}
-                        width={200}
-                        height={160}
-                        className="max-h-40 max-w-[200px] h-auto object-cover rounded-surface border border-surface-2"
-                      />
+                        type="button"
+                        onClick={(event) =>
+                          openImage({
+                            slides: attachmentSlides,
+                            index: i,
+                            trigger: event.currentTarget,
+                          })
+                        }
+                        className="self-start cursor-zoom-in"
+                      >
+                        <Image
+                          src={`/api/uploads/images/${img.imageId}`}
+                          alt={img.fileName}
+                          width={200}
+                          height={160}
+                          className="max-h-40 max-w-[200px] h-auto object-cover rounded-surface border border-surface-2"
+                        />
+                      </button>
                     ))}
                   </div>
                 )}

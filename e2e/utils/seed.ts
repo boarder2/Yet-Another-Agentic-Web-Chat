@@ -8,8 +8,10 @@ import { appendWidget } from '../../src/lib/widgets/envelope';
 import { uid, uniq, baseURL } from './helpers';
 import { streamChatUntil, collectSseEvents, type ChatEvent } from './sse';
 
-const E2E_DB_PATH = path.resolve('e2e/.test-data/db.sqlite');
-const E2E_UPLOADS_DIR = path.resolve('e2e/.test-data/uploads');
+// Not DATA_DIR: e2e runs set that to a build-only directory.
+const E2E_DATA_DIR = path.resolve(process.env.E2E_DATA_DIR ?? 'e2e/.test-data');
+const E2E_DB_PATH = path.join(E2E_DATA_DIR, 'db.sqlite');
+const E2E_UPLOADS_DIR = path.join(E2E_DATA_DIR, 'uploads');
 
 /** Overwrite a paused chat's durable config for invalid-snapshot transport tests. */
 export function overwriteActiveRunConfigSnapshot(
@@ -362,6 +364,37 @@ export async function seedGeneratedImage(
     extension,
     createdAt: persistedCreatedAt,
   };
+}
+
+/**
+ * A real 1600×1200 PNG committed as base64 (349 bytes, 1-bit palette).
+ * Zoom specs need an image whose natural size exceeds the viewport, because the
+ * viewer hides its zoom group when actual size is no zoom at all (maxZoom 1) —
+ * which is the case for `seedLegacyImage`'s non-image bytes and for the
+ * 1×1 image-generation fixture alike.
+ */
+const ZOOMABLE_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAABkAAAASwAQMAAACZzxTUAAAAA1BMVEUlY+vg9LpFAAAACXBIWXMAAAPoAAAD6AG1e1JrAAABAElEQVR42u3BAQ0AAADCoPdPbQ8HFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/BuuXQABlqDdSgAAAABJRU5ErkJggg==';
+
+/**
+ * Upload a real PNG of known dimensions through the image-upload route, so the
+ * returned URL resolves through the same path a user upload would.
+ */
+export async function seedZoomableImage(
+  request: APIRequestContext,
+): Promise<{ imageId: string; imageUrl: string }> {
+  const res = await request.post('/api/uploads/images', {
+    multipart: {
+      images: {
+        name: `${uniq('zoomable')}.png`,
+        mimeType: 'image/png',
+        buffer: Buffer.from(ZOOMABLE_PNG_BASE64, 'base64'),
+      },
+    },
+  });
+  expect(res.status()).toBe(200);
+  const [{ imageId }] = (await res.json()).images;
+  return { imageId, imageUrl: `/api/uploads/images/${imageId}` };
 }
 
 /** Seed an uploads/ image with no generated_images row, representing a legacy file. */
@@ -1126,7 +1159,7 @@ export const EXTENSION_RELEASE = {
 };
 
 export function seedExtensionReleases(): void {
-  const dir = path.resolve('e2e/.test-data/browser-extension');
+  const dir = path.join(E2E_DATA_DIR, 'browser-extension');
   fs.mkdirSync(dir, { recursive: true });
   // Rename into place so a concurrent spec's request never reads a partial file.
   const write = (name: string, body: string) => {

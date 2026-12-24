@@ -18,7 +18,7 @@ The viewer can switch between rendered preview and source, browse versions, down
 
 ## Generated images
 
-When Image Generation is enabled, the agent can create a PNG, JPEG, GIF, or WebP image from a prompt through the configured OpenRouter image model. The image is attached to the assistant turn and stored as a durable generated-image record for the chat or workspace. Images are listed in History and are removed with the owning chat or workspace according to their scope. See [Models and providers](./models-and-providers.md).
+When Image Generation is enabled, the agent can create a PNG, JPEG, GIF, or WebP image from a prompt through the configured OpenRouter image model. The image is attached to the assistant turn and stored as a durable generated-image record for the chat or workspace. Images are listed in History and are removed with the owning chat or workspace according to their scope. Clicking the image in its preview opens the full-screen viewer described in [Chat and research](./chat-and-research.md); closing the viewer returns to the preview. See [Models and providers](./models-and-providers.md).
 
 ## Add a dashboard widget
 

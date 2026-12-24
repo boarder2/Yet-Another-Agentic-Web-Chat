@@ -31,6 +31,7 @@ Compiling is not working. Anything user-visible is judged on rendered evidence: 
 
 Add roles the plan asks for (docs, security, UX). Rules that keep a fan-out safe:
 
+- Two subagents at a time, maximum. Queue the rest; a wider fan-out is never worth the loss of oversight.
 - One writer per set of files — parallelize by scope, not by optimism; overlapping files go sequentially.
 - Every task states its scope, its exclusions, the checklist items it owns, and the commands that verify it.
 - Long output goes to a file with its path in the report, never to terminal text.

@@ -79,7 +79,7 @@ Use a semver tag or commit recorded in the update log. Do not update by blindly 
 
 ### Install and migrate
 
-Use one explicit `DATA_DIR` for every database, build, and runtime command. This is required because the application defaults to `<working directory>/data`, while `drizzle-kit` defaults to the working directory itself when `DATA_DIR` is unset.
+Use one explicit `DATA_DIR` for every database, build, and runtime command. When it is unset, they all default to `<working directory>/data`.
 
 ```bash
 export DATA_DIR="$PWD/data"
@@ -87,7 +87,7 @@ npm ci
 npm run build
 ```
 
-`npm run build` runs `npm run db:push` before the Next.js build. If the schema must be applied separately, run `DATA_DIR="$DATA_DIR" npm run db:push`; keep the same value for the build and the later server process. Do not create a second database by omitting `DATA_DIR` from a Drizzle command.
+`npm run build` runs `npm run db:push` before the Next.js build. If the schema must be applied separately, run `DATA_DIR="$DATA_DIR" npm run db:push`; keep the same value for the build and the later server process. Omitting a custom `DATA_DIR` from a Drizzle command creates a second database.
 
 Start the reviewed build on the configured listener:
 

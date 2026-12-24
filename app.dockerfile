@@ -28,6 +28,8 @@ RUN npm run lint && npx tsc --noEmit
 # Declared last so a changing SHA does not also bust `npm ci`, lint, and tsc.
 ARG NEXT_PUBLIC_BUILD_SHA
 ENV NEXT_PUBLIC_BUILD_SHA=$NEXT_PUBLIC_BUILD_SHA
+# Build against a throwaway database so the image's data/ ships without one.
+ENV DATA_DIR=/tmp/build-data
 RUN npm run build
 
 RUN npx --yes @vercel/ncc build ./src/lib/db/migrate.ts -o migrator

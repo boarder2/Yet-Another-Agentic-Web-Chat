@@ -17,8 +17,8 @@ npm run dev
 
 Never overwrite an existing `config.toml`; set a non-empty
 `[SECURITY].ENCRYPTION_PASSPHRASE` before saving provider credentials. Keep the
-same explicit `DATA_DIR` for Drizzle, build, development, and runtime commands:
-the application and `drizzle-kit` have different defaults when it is unset.
+same explicit `DATA_DIR` for Drizzle, build, development, and runtime commands;
+all of them default to `data/` when it is unset.
 Docker and a reachable SearXNG service are needed for the corresponding
 features. Local `config.toml` is intentionally ignored; do not add
 secrets, database files, uploads, or workspace blobs to a change.

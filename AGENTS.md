@@ -7,7 +7,7 @@ Stack: Next.js App Router + React 19 + Tailwind 4, TanStack Query, LangChain/Lan
 ## Commands
 
 - `npm run dev` — dev server on :5005 (auto-bumps if taken — read the bound port from the log)
-- `DATA_DIR=/path/to/data npm run build` — db:push then next build; `DATA_DIR=/path/to/data npm start` serves it. Keep one explicit `DATA_DIR` across Drizzle, build, dev, and runtime commands because the runtime and Drizzle defaults differ when it is unset.
+- `DATA_DIR=/path/to/data npm run build` — db:push then next build; `DATA_DIR=/path/to/data npm start` serves it. Keep one explicit `DATA_DIR` across Drizzle, build, dev, and runtime commands.
 - `npm run lint` / `npm run format:write` / `npx tsc --noEmit`
 - `npm run test` — all tests (the CI gate); `npm run test:unit` — vitest, isolated behavior
 - `npm run test:e2e` — Playwright suite in `e2e/` (`--project=chromium|api|smoke|serial`); mocked LLM, isolated test DB. See `e2e/CLAUDE.md`; coverage matrix in `e2e/COVERAGE.md`
@@ -46,7 +46,7 @@ Subsystem detail lives in the `.agents/skills/yaawc-*` skills — read the relev
 - Dates an LLM reads come from the run's `RunClock` (`src/lib/clock.ts`): any request that can reach an LLM goes through `clientFetch`/`apiFetch`, which send the browser's `X-Current-Date`/`X-Timezone`; routes read them only via `getRequestClock`. Persisted timestamps stay server UTC
 - DB changes: edit `src/lib/db/schema.ts` only, then `npm run db:generate`
 - Tests use the lowest practical level: prefer fast Vitest unit tests for pure or isolated behavior; use Playwright for UI workflows and full application boundaries. Avoid duplicating unit coverage in e2e unless the e2e test verifies an additional integration boundary. E2e tests never call a real LLM (env-gated test provider — see `e2e/CLAUDE.md`)
-- Ask before adding dependencies
+- Justify any new table, dependency, or compatibility path before building it; ask before adding dependencies
 - Terse, factual responses; clarify via `AskUserQuestion`, never inline in prose; evaluate the user's proposals critically — say so with reasoning when one is weak
 - Keep this file and the `yaawc-*` skills accurate when a change touches what they document — big-picture only, no implementation minutiae. Docs/README additions equally terse
 - For every user-visible change, review the relevant `docs/capabilities/` page and update it in the same change when behavior, prerequisites, limits, privacy, availability, or failure states change. `docs/capabilities/` is authoritative; its pages must describe current behavior only and must not contain history or roadmap prose.

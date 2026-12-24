@@ -74,7 +74,7 @@ At runtime, `DATA_DIR` contains:
 
 YAAWC creates `uploads/` and `workspace-files/` when the data-directory module loads. `config.toml` is separate from this directory. In the Docker Compose setup, the `app-data` volume is mounted at `/home/yaawc/data`, while `config.toml` is mounted separately.
 
-There is an intentional default mismatch in the current implementation: the application reads the database from `<working directory>/data/db.sqlite` when `DATA_DIR` is unset, while `drizzle.config.ts` gives `drizzle-kit` `<working directory>/db.sqlite` when it is unset. This has not been changed. For manual database, build, and runtime commands, always use one explicit value:
+The application and `drizzle-kit` both use `<working directory>/data/db.sqlite` when `DATA_DIR` is unset. To store data elsewhere, use one explicit value for manual database, build, and runtime commands:
 
 ```bash
 export DATA_DIR="$PWD/data"

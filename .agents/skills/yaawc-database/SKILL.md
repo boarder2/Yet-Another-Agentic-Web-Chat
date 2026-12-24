@@ -5,7 +5,7 @@ description: SQLite/Drizzle schema, generated migrations, and query helpers; nev
 
 # Database
 
-SQLite + Drizzle ORM. Always set one explicit `DATA_DIR` for Drizzle, build, dev, tests, and runtime commands. Runtime defaults to `<cwd>/data/db.sqlite`, while Drizzle defaults to `<cwd>/db.sqlite` when `DATA_DIR` is unset; mixing defaults silently targets different databases. A build needs a working DB at `$DATA_DIR/db.sqlite`.
+SQLite + Drizzle ORM. Drizzle and the runtime share `src/lib/dataDir.ts`: both use `$DATA_DIR/db.sqlite`, defaulting to `<cwd>/data`. Use one `DATA_DIR` for Drizzle, build, dev, and runtime commands; mixing values silently targets different databases. A build needs a working DB at `$DATA_DIR/db.sqlite`.
 
 ## Golden rules
 

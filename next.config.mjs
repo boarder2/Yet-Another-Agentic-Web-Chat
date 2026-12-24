@@ -22,6 +22,10 @@ function buildSha() {
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
+  // A worktree nested in another checkout has two lockfiles above it; without
+  // these, Next picks the outer one as the root and misplaces standalone output.
+  turbopack: { root: import.meta.dirname },
+  outputFileTracingRoot: import.meta.dirname,
   images: {
     remotePatterns: [
       {

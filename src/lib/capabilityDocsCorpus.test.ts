@@ -374,12 +374,9 @@ describe('authoritative capability corpus', () => {
     }
 
     expect(configuration).toContain(
-      'the application reads the database from `<working directory>/data/db.sqlite`',
+      'The application and `drizzle-kit` both use `<working directory>/data/db.sqlite`',
     );
-    expect(configuration).toContain(
-      'while `drizzle.config.ts` gives `drizzle-kit` `<working directory>/db.sqlite`',
-    );
-    expect(configuration).toContain('always use one explicit value');
+    expect(configuration).toContain('use one explicit value');
     expect(configuration).toContain(
       '`config.toml` is separate from this directory',
     );
@@ -822,7 +819,6 @@ describe('authoritative capability corpus', () => {
     expect(readme).toContain('docs/capabilities/updating.md');
     expect(readme).toContain('export DATA_DIR="$PWD/data"');
     expect(agents).toContain('Keep one explicit `DATA_DIR`');
-    expect(agents).toContain('runtime and Drizzle defaults differ');
     expect(readme).not.toContain('docs/installation/');
     expect(readme).not.toContain('docs/architecture/');
     expect(readme).toContain('CONTRIBUTING.md');

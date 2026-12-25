@@ -1036,6 +1036,9 @@ export class AgentStreamDriver {
       else if (typeof input.at === 'string')
         attrs.checkAt = input.at.slice(0, TOOL_ARG_MAX_LENGTH);
     }
+    if (toolName === 'monitor_checks' && typeof input.action === 'string') {
+      attrs.action = input.action;
+    }
     if (toolName === 'set_check_outcome') {
       if (typeof input.outcome === 'string') attrs.outcome = input.outcome;
       if (typeof input.reason === 'string') {

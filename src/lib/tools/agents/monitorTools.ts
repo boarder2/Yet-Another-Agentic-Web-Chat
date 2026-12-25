@@ -18,7 +18,10 @@ import {
   createMonitor,
   createProposal,
   getMonitor,
+  listChecks,
   listMonitors,
+  listProposals,
+  listRevisions,
   scheduleOneOffCheck,
   type Monitor,
 } from '@/lib/monitors/service';
@@ -28,7 +31,8 @@ import {
   ONE_OFF_MIN_LEAD_MINUTES,
 } from '@/lib/monitors/oneOff';
 import { startMonitorCheck } from '@/lib/monitors/runner';
-import { monitorChatHref } from '@/lib/monitors/display';
+import { monitorChatHref, revisionChanges } from '@/lib/monitors/display';
+import { renderCheckTranscript } from '@/lib/monitors/transcript';
 import { resolveChatModelRefs } from '@/lib/chat/chatModelRefs';
 import { recordCheckOutcome } from '@/lib/monitors/outcome';
 import type { AgentMonitorConfig } from '@/lib/search/agentRunConfig';
@@ -301,6 +305,184 @@ export const scheduleOneOffCheckTool = defineTool(
   },
 );
 
+const LOG_PAGE_SIZE = 20;
+const LOG_TEXT_MAX_CHARS = 1_000;
+const TRANSCRIPT_PAGE_CHARS = 20_000;
+
+const clip = (text: string, rest = '') =>
+  text.length > LOG_TEXT_MAX_CHARS
+    ? `${text.slice(0, LOG_TEXT_MAX_CHARS)}… [${text.length - LOG_TEXT_MAX_CHARS} more characters${rest}]`
+    : text;
+
+/** Compact JSON without empty fields, with long strings passed through `text`. */
+const logJson = (value: unknown, text = (s: string) => clip(s)) =>
+  JSON.stringify(value, (_key, v) =>
+    v === null ? undefined : typeof v === 'string' ? text(v) : v,
+  );
+
+const checkEntry = (
+  check: ReturnType<typeof listChecks>[number],
+  at: (date: Date) => string,
+) => ({
+  id: check.id,
+  time: at(check.startedAt),
+  trigger: check.trigger,
+  status: check.status,
+  outcomeReason: check.outcomeReason,
+  skipReason: check.skipReason,
+  error: check.error,
+  oneOffReason: check.oneOffReason,
+  ...(check.noOutcome && { noOutcome: true }),
+  ...(check.filesChanged?.length && { filesChanged: check.filesChanged }),
+  transcriptAvailable: check.chatExists && check.status !== 'running',
+});
+
+/** One page of the check log with the changes and proposals beside it. */
+function checkLogPage(
+  monitor: Monitor,
+  offset: number,
+  at: (date: Date) => string,
+): string {
+  // One row past the page tells whether more remain, and gives the last
+  // revision shown its predecessor.
+  const page = { limit: LOG_PAGE_SIZE + 1, offset };
+  const checks = listChecks(monitor.id, page);
+  const revisions = listRevisions(monitor.id, page);
+  const proposals = listProposals(monitor.id, page);
+  const section = (title: string, rows: object[], rest?: string) =>
+    `## ${title}\n${
+      rows
+        .slice(0, LOG_PAGE_SIZE)
+        .map((row) => logJson(row, (s) => clip(s, rest)))
+        .join('\n') || '(none)'
+    }${rows.length > LOG_PAGE_SIZE ? '\n(older entries remain)' : ''}`;
+  const more = [checks, revisions, proposals].some(
+    (rows) => rows.length > LOG_PAGE_SIZE,
+  );
+  return [
+    `Newest first; times in ${monitor.timezone}. Checks past the retention period are purged; changes and proposals are kept.`,
+    section(
+      'Checks',
+      checks.map((check) => checkEntry(check, at)),
+    ),
+    section(
+      'Applied changes',
+      revisions.map((revision, i) => ({
+        revision: revision.revision,
+        time: at(revision.createdAt),
+        actor: revision.actor,
+        source: revision.source,
+        reason: revision.reason,
+        changes: revisionChanges(revision, revisions[i + 1]),
+        checkId: revision.checkId,
+      })),
+    ),
+    section(
+      'Proposals',
+      proposals.map((proposal) => ({
+        id: proposal.id,
+        time: at(proposal.createdAt),
+        // A pending proposal is only marked stale once someone accepts it.
+        status:
+          proposal.status === 'pending' &&
+          proposal.baseRevision !== monitor.revision
+            ? 'stale'
+            : proposal.status,
+        reason: proposal.reason,
+        changes: proposal.changes,
+        checkId: proposal.checkId,
+      })),
+      '; the full text is on the proposal card in this chat',
+    ),
+    ...(more
+      ? [
+          `For older entries, call monitor_checks with action "list" and offset ${offset + LOG_PAGE_SIZE}.`,
+        ]
+      : []),
+  ].join('\n\n');
+}
+
+/** One page of a check's details and transcript. */
+async function checkTranscriptPage(
+  monitor: Monitor,
+  checkId: string,
+  offset: number,
+  at: (date: Date) => string,
+): Promise<string> {
+  const [check] = listChecks(monitor.id, { checkId, limit: 1 });
+  if (!check) {
+    return 'Error: this monitor has no check with that id. It may have been purged by retention, in which case its transcript is gone.';
+  }
+  if (check.status === 'running') {
+    return 'This check is still running; its transcript is available once it finishes.';
+  }
+  const transcript =
+    check.chatId && check.chatExists
+      ? await renderCheckTranscript(check.chatId)
+      : null;
+  const text = [
+    `## Check\n${logJson(checkEntry(check, at), (s) => s)}`,
+    transcript ??
+      (check.status === 'skipped'
+        ? 'The check was skipped, so it never ran and has no transcript.'
+        : 'The check has no stored transcript.'),
+  ].join('\n\n');
+  if (offset >= text.length) {
+    return `Error: offset ${offset} is past the end; there are ${text.length} characters.`;
+  }
+  let end = Math.min(text.length, offset + TRANSCRIPT_PAGE_CHARS);
+  // Some providers reject a string cut inside a surrogate pair.
+  if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end--;
+  const body = text.slice(offset, end);
+  return end < text.length
+    ? `${body}\n\n[Characters ${offset}–${end} of ${text.length}. For the rest, call monitor_checks with action "read", this checkId, and offset ${end}.]`
+    : body;
+}
+
+export const monitorChecksTool = defineTool(
+  async ({ action, checkId, offset = 0 }, runtime): Promise<string> => {
+    const config = runtime.context.monitor;
+    if (config?.mode !== 'interactive') {
+      return "Error: monitor_checks is only available in a conversation in a monitor's main chat.";
+    }
+    // Nothing here is persisted: a copy in the main chat would outlive the
+    // check's retention.
+    try {
+      const monitor = getMonitor(config.id);
+      const at = (date: Date) =>
+        localIsoString({
+          now: date.toISOString(),
+          timeZone: monitor.timezone,
+        });
+      if (action === 'list') return checkLogPage(monitor, offset, at);
+      if (!checkId?.trim()) return 'Error: checkId is required to read.';
+      return await checkTranscriptPage(monitor, checkId.trim(), offset, at);
+    } catch (err) {
+      return `Error: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  },
+  {
+    name: 'monitor_checks',
+    description:
+      'Look up what this monitor\'s checks did and why (read-only). "list" returns recent checks, including silent, skipped, and failed ones, with their reasons, plus applied changes and proposals. "read" returns one check\'s final answer, tool calls, and stored tool outputs. Long results come in pages.',
+    schema: z.object({
+      action: z
+        .enum(['list', 'read'])
+        .describe('"list" the check log, or "read" one check.'),
+      checkId: z
+        .string()
+        .optional()
+        .describe('Check id from "list". Required to read.'),
+      offset: z
+        .number()
+        .int()
+        .min(0)
+        .optional()
+        .describe('Where to continue, as given by the previous page.'),
+    }),
+  },
+);
+
 export const manageMonitorsTool = defineTool(
   async (input, runtime): Promise<string> => {
     const {
@@ -439,7 +621,7 @@ export const monitorTools = (mode: AgentMonitorConfig['mode']) => [
     monitorFamily((context) => context.monitor?.mainChatId),
     { visionCapable: false },
   ),
-  ...(mode === 'check' ? [setCheckOutcomeTool] : []),
+  mode === 'check' ? setCheckOutcomeTool : monitorChecksTool,
   changeMonitorTool,
   scheduleOneOffCheckTool,
 ];

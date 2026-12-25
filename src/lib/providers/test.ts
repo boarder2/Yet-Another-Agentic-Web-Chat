@@ -374,6 +374,19 @@ class FakeChatModel extends BaseChatModel {
       return;
     }
 
+    // `checks` lists the check log, then reads the newest check it shows.
+    if (this.modelName.includes('monitor-checks') && toolResultCount < 2) {
+      const checkId = /^\{"id":"([^"]+)"/m.exec(
+        lastToolResultText(messages),
+      )?.[1];
+      yield lifecycleToolChunk(
+        'monitor_checks',
+        hasToolResult ? { action: 'read', checkId } : { action: 'list' },
+        `test-monitor-checks-${toolResultCount + 1}`,
+      );
+      return;
+    }
+
     // Artifact flows, scripted by the prompt. `artifact-multi` creates on the
     // first call and edits what it just created on the second, which is how a
     // spec exercises repeated writes landing on one card.
@@ -677,6 +690,7 @@ class FakeChatModel extends BaseChatModel {
     } else if (
       this.modelName.includes('artifact-read') ||
       this.modelName.includes('monitor-change') ||
+      this.modelName.includes('monitor-checks') ||
       this.modelName.includes('monitor-create') ||
       this.modelName.includes('monitor-schedule') ||
       this.modelName.includes('read-page')
@@ -1138,6 +1152,12 @@ export async function loadTestChatModels(): Promise<Record<string, ChatModel>> {
       displayName: 'Test (monitor schedule)',
       model: new FakeChatModel({
         modelName: 'test-monitor-schedule',
+      }) as unknown as BaseChatModel,
+    },
+    'test-monitor-checks': {
+      displayName: 'Test (monitor checks)',
+      model: new FakeChatModel({
+        modelName: 'test-monitor-checks',
       }) as unknown as BaseChatModel,
     },
     'test-monitor-create': {

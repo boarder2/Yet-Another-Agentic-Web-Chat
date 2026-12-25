@@ -78,4 +78,16 @@ describe('buildMonitorSection', () => {
     expect(section).toContain('### This conversation');
     expect(section).not.toContain('set_check_outcome');
   });
+
+  it('has only an interactive turn look checks up before explaining them', () => {
+    const interactive = buildMonitorSection(state, 'interactive', clock);
+
+    expect(interactive).toMatch(
+      /Before explaining what a check did or why, look it up with `monitor_checks`; do not guess/,
+    );
+    expect(interactive).toMatch(/purged, say so/);
+    expect(buildMonitorSection(state, 'check', clock)).not.toContain(
+      'monitor_checks',
+    );
+  });
 });

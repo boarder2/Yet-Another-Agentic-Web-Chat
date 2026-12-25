@@ -75,6 +75,8 @@ Every update, notice, and proposal marks the main chat unread. The Monitors page
 
 Main chats appear in History and their workspace's chat list. Check transcripts do not appear in History, history search, agent chat-history lookups, or workspace chat lists; they are reached only through the check log.
 
+In the main chat, ask the agent what a check did or why, for example why it stayed silent or was skipped. It can look up this monitor's check log, applied changes, and proposals, and read a finished check's final answer, tool calls, and stored tool outputs. It cannot look up another monitor's checks, and a purged check is gone for the agent too; only its posted update, changes, and proposals remain. Checks themselves cannot look up earlier checks.
+
 ## Workspace-owned monitors
 
 A monitor created in a workspace runs its checks with that workspace's instructions, read access to its files, and its MCP scope. Monitor storage stays separate from workspace files. Checks use the monitor's own models, not the workspace's model pin. Archiving the workspace does not affect the monitor.
@@ -100,7 +102,7 @@ See [Models and providers](./models-and-providers.md).
 
 ## Privacy and storage
 
-The main chat, check transcripts, check log, storage files, proposals, and change history are stored in the local YAAWC database and data directory. Each check sends the monitor's prompt, recent main-chat messages, storage contents it reads, and the workspace instructions (for a workspace-owned monitor) to the monitor's model providers, and its search queries to the configured search provider.
+The main chat, check transcripts, check log, storage files, proposals, and change history are stored in the local YAAWC database and data directory. Each check sends the monitor's prompt, recent main-chat messages, storage contents it reads, and the workspace instructions (for a workspace-owned monitor) to the monitor's model providers, and its search queries to the configured search provider. When the agent looks up checks in a main-chat conversation, the log entries and transcripts it reads, including stored tool outputs such as fetched pages, go to the provider of the Chat model selected for that conversation, which may differ from the monitor's own. They are not saved as separate copies in the main chat, though the agent's reply may quote them.
 
 **Settings → Retention** sets how many days check transcripts are kept (default 7, minimum 1). Retention cleanup runs every few minutes and deletes each finished check older than that, with its transcript, whatever its outcome. Updates already posted to the main chat are kept, and main chats are never deleted by retention. See [Privacy and data](./privacy-and-data.md).
 

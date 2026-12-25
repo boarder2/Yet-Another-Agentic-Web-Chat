@@ -32,6 +32,7 @@ const dataDir = mkdtempSync(join(tmpdir(), 'yaawc-monitor-tools-'));
 let tools: typeof import('./monitorTools');
 let service: typeof import('@/lib/monitors/service');
 let outcome: typeof import('@/lib/monitors/outcome');
+let runStore: typeof import('@/lib/skills/runStore');
 
 beforeAll(async () => {
   vi.stubEnv('DATA_DIR', dataDir);
@@ -53,6 +54,7 @@ beforeAll(async () => {
   tools = await import('./monitorTools');
   service = await import('@/lib/monitors/service');
   outcome = await import('@/lib/monitors/outcome');
+  runStore = await import('@/lib/skills/runStore');
 });
 
 afterAll(() => {
@@ -71,6 +73,7 @@ beforeEach(() => {
   for (const table of [
     schema.monitors,
     schema.monitorRevisions,
+    schema.monitorChecks,
     schema.monitorProposals,
     schema.chats,
     schema.messages,
@@ -100,7 +103,7 @@ async function invoke(
     }
   ).invoke(
     { type: 'tool_call', name: tool.name, id: 'call-1', args },
-    { context: { monitor }, toolCallId: 'call-1' },
+    { context: { monitor, runId: 'run-1' }, toolCallId: 'call-1' },
   )) as { content: unknown };
   return String(result.content);
 }
@@ -441,6 +444,477 @@ describe('change_monitor', () => {
       await invoke(tools.changeMonitorTool, { status: 'paused', reason: 'x' }),
     ).toMatch(/^Error: /);
     expect(service.getMonitor(monitor.id).revision).toBe(1);
+  });
+});
+
+describe('monitor_checks', () => {
+  type Check = typeof schema.monitorChecks.$inferInsert;
+
+  const seedCheck = (monitorId: string, values: Partial<Check> = {}) =>
+    testDb
+      .insert(schema.monitorChecks)
+      .values({ monitorId, trigger: 'cron', status: 'silent', ...values })
+      .returning()
+      .get();
+
+  /** A finished check with its transcript, stored as a check run stores it. */
+  const seedTranscript = (
+    monitorId: string,
+    answer: string,
+    outputs: string[] = [],
+    values: Partial<Check> = {},
+  ) => {
+    const chatId = crypto.randomUUID();
+    testDb
+      .insert(schema.chats)
+      .values({
+        id: chatId,
+        title: 'check',
+        createdAt: Date.now(),
+        focusMode: 'webSearch',
+        monitorId,
+        monitorRole: 'check',
+      })
+      .run();
+    testDb
+      .insert(schema.messages)
+      .values([
+        { chatId, messageId: 'u', role: 'user', content: 'Run the check.' },
+        { chatId, messageId: 'a', role: 'assistant', content: answer },
+        ...outputs.map((content, i) => ({
+          chatId,
+          messageId: `s${i}`,
+          role: 'system' as const,
+          content,
+          metadata: JSON.stringify({
+            kind: 'url_fetch',
+            invoker: 'agent',
+            parentMessageId: 'a',
+          }),
+        })),
+      ])
+      .run();
+    return seedCheck(monitorId, { chatId, ...values });
+  };
+
+  const checks = (
+    monitor: { id: string; chatId: string },
+    args: Record<string, unknown>,
+  ) =>
+    invoke(tools.monitorChecksTool, args, {
+      id: monitor.id,
+      mainChatId: monitor.chatId,
+      mode: 'interactive',
+    });
+
+  /** The JSON rows of one section of a `list` result. */
+  const rowsOf = (result: string, title: string) =>
+    (result.split(`## ${title}\n`)[1] ?? '')
+      .split('\n\n')[0]
+      .split('\n')
+      .filter((line) => line.startsWith('{'))
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+
+  const nextOffset = (result: string) => {
+    const match = /offset (\d+)\.\]?$/.exec(result);
+    return match ? Number(match[1]) : undefined;
+  };
+
+  it('lists checks newest first with why each ended as it did', async () => {
+    const monitor = service.applyMonitorChange(
+      create().id,
+      { timezone: 'America/New_York' },
+      { actor: 'user', source: 'ui', reason: null, checkId: null },
+    );
+    const silent = seedTranscript(monitor.id, 'Nothing new.', [], {
+      outcomeReason: 'Same date as before',
+      filesChanged: ['state.md'],
+      startedAt: new Date('2026-01-01T12:00:00Z'),
+    });
+    const skipped = seedCheck(monitor.id, {
+      status: 'skipped',
+      skipReason: 'Main chat was busy',
+      startedAt: new Date('2026-01-01T15:00:00Z'),
+    });
+    const failed = seedCheck(monitor.id, {
+      trigger: 'once',
+      status: 'error',
+      error: 'Model unavailable',
+      oneOffReason: 'After the game',
+      startedAt: new Date('2026-01-01T14:00:00Z'),
+    });
+    const undecided = seedCheck(monitor.id, {
+      noOutcome: true,
+      startedAt: new Date('2026-01-01T13:00:00Z'),
+    });
+
+    const result = await checks(monitor, { action: 'list' });
+    const rows = rowsOf(result, 'Checks');
+
+    expect(rows.map((row) => row.id)).toEqual([
+      skipped.id,
+      failed.id,
+      undecided.id,
+      silent.id,
+    ]);
+    expect(rows[0]).toMatchObject({
+      status: 'skipped',
+      skipReason: 'Main chat was busy',
+      transcriptAvailable: false,
+    });
+    expect(rows[1]).toMatchObject({
+      trigger: 'once',
+      status: 'error',
+      error: 'Model unavailable',
+      oneOffReason: 'After the game',
+    });
+    expect(rows[2]).toMatchObject({ status: 'silent', noOutcome: true });
+    expect(rows[3]).toMatchObject({
+      trigger: 'cron',
+      status: 'silent',
+      outcomeReason: 'Same date as before',
+      filesChanged: ['state.md'],
+      transcriptAvailable: true,
+    });
+    // Noon UTC, in the monitor's zone.
+    expect(rows[3].time).toMatch(/^2026-01-01T07:00:00.*-05:00$/);
+    expect(result).toContain('America/New_York');
+  });
+
+  it('pages the check log until every check was listed once', async () => {
+    const monitor = create();
+    const expected = Array.from(
+      { length: 45 },
+      (_, i) =>
+        seedCheck(monitor.id, {
+          startedAt: new Date(Date.UTC(2026, 0, 1, 0, i)),
+        }).id,
+    ).reverse();
+
+    const seen: unknown[] = [];
+    let offset: number | undefined = 0;
+    let pages = 0;
+    while (offset !== undefined && pages < 10) {
+      const result = await checks(monitor, { action: 'list', offset });
+      const ids = rowsOf(result, 'Checks').map((row) => row.id);
+      expect(ids.length).toBeLessThan(expected.length);
+      seen.push(...ids);
+      offset = nextOffset(result);
+      pages++;
+    }
+
+    expect(seen).toEqual(expected);
+  });
+
+  it('bounds and pages changes and proposals too', async () => {
+    const monitor = create();
+    for (let i = 0; i < 25; i++) {
+      service.applyMonitorChange(
+        monitor.id,
+        { cronExpression: `${i + 1} * * * *` },
+        {
+          actor: 'agent',
+          source: 'check_auto',
+          reason: `Change ${i}`,
+          checkId: null,
+        },
+      );
+      testDb
+        .insert(schema.monitorProposals)
+        .values({
+          monitorId: monitor.id,
+          checkId: 'gone',
+          changes: { prompt: 'x' },
+          reason: `Proposal ${i}`,
+          baseRevision: 1,
+          createdAt: new Date(Date.UTC(2026, 0, 1, 0, i)),
+        })
+        .run();
+    }
+
+    const first = await checks(monitor, { action: 'list' });
+    const second = await checks(monitor, {
+      action: 'list',
+      offset: nextOffset(first),
+    });
+
+    const reasons = (title: string) => {
+      const pages = [first, second].map((page) => rowsOf(page, title));
+      expect(pages[0].length).toBeLessThan(25);
+      return pages.flat().map((row) => row.reason);
+    };
+    const newestFirst = (label: string) =>
+      Array.from({ length: 25 }, (_, i) => `${label} ${24 - i}`);
+    // The creation revision has no reason.
+    expect(reasons('Applied changes')).toEqual([
+      ...newestFirst('Change'),
+      undefined,
+    ]);
+    expect(reasons('Proposals')).toEqual(newestFirst('Proposal'));
+    expect(nextOffset(second)).toBeUndefined();
+    // The oldest change of a page is still described against its predecessor.
+    expect(
+      rowsOf(first, 'Applied changes').every(
+        (row) => (row.changes as string[]).length === 1,
+      ),
+    ).toBe(true);
+  });
+
+  it('still lists the changes and proposals of a purged check', async () => {
+    const monitor = create();
+    const config = {
+      ...checkMode(monitor.id, monitor.chatId),
+      checkId: 'purged-check',
+    };
+    await invoke(
+      tools.changeMonitorTool,
+      { cron: '*/5 * * * *', reason: 'Launch is close' },
+      config,
+    );
+    await invoke(
+      tools.changeMonitorTool,
+      { cron: '0 9 * * *', reason: 'Nothing moves hourly' },
+      config,
+    );
+
+    const result = await checks(monitor, { action: 'list' });
+
+    expect(rowsOf(result, 'Checks')).toEqual([]);
+    expect(rowsOf(result, 'Applied changes')[0]).toMatchObject({
+      revision: 2,
+      actor: 'agent',
+      source: 'check_auto',
+      reason: 'Nothing moves hourly',
+      checkId: 'purged-check',
+      changes: [expect.stringMatching(/hourly at :00.* → daily 09:00/)],
+    });
+    // The later change outdated the proposal, as the main chat shows it.
+    expect(rowsOf(result, 'Proposals')).toEqual([
+      expect.objectContaining({
+        status: 'stale',
+        reason: 'Launch is close',
+        checkId: 'purged-check',
+        changes: { cronExpression: '*/5 * * * *' },
+      }),
+    ]);
+  });
+
+  it('says how much of a long reason it left out, and reads it in full', async () => {
+    const monitor = create();
+    const reason = `${'r'.repeat(5_000)}END`;
+    const check = seedCheck(monitor.id, { outcomeReason: reason });
+
+    const [row] = rowsOf(await checks(monitor, { action: 'list' }), 'Checks');
+    const listed = String(row.outcomeReason);
+    const kept = /^r+/.exec(listed)![0].length;
+    expect(kept).toBeLessThan(5_000);
+    expect(listed).toContain(`${reason.length - kept} more characters`);
+
+    expect(
+      await checks(monitor, { action: 'read', checkId: check.id }),
+    ).toContain(reason);
+  });
+
+  it('reads the answer, tool calls, and stored outputs without thinking', async () => {
+    const monitor = create();
+    const toolCall = {
+      id: 't1',
+      type: 'url_fetch',
+      status: 'success',
+      query: 'https://launch.test',
+    };
+    const check = seedTranscript(
+      monitor.id,
+      `<think>secret plan\n\n\`\`\`yaawc:tool_call\n${JSON.stringify(toolCall)}\n\`\`\`\n\nmore secrets</think>The date is unchanged.`,
+      ['Launch page: May 4', 'Second page'],
+      { outcomeReason: 'Same date' },
+    );
+
+    const result = await checks(monitor, {
+      action: 'read',
+      checkId: check.id,
+    });
+
+    expect(result).toContain('Same date');
+    expect(result).toContain('The date is unchanged.');
+    expect(result).toContain('url_fetch');
+    expect(result).toContain('https://launch.test');
+    expect(result).toContain('Launch page: May 4');
+    expect(result.indexOf('Second page')).toBeGreaterThan(
+      result.indexOf('Launch page: May 4'),
+    );
+    expect(result).not.toContain('secret');
+    expect(result).not.toContain('think>');
+    expect(result).not.toContain('yaawc:');
+    expect(nextOffset(result)).toBeUndefined();
+  });
+
+  it('says which tool activity a transcript cannot show', async () => {
+    const monitor = create();
+    const check = seedTranscript(monitor.id, 'Nothing new.');
+
+    expect(
+      await checks(monitor, { action: 'read', checkId: check.id }),
+    ).toMatch(/## Tool calls\nDeep research.*not listed.*may have failed/);
+  });
+
+  it('points to the proposal card for a clipped proposed prompt', async () => {
+    const monitor = create();
+    service.createProposal(monitor, {
+      checkId: 'gone',
+      changes: { prompt: 'p'.repeat(2_500) },
+      reason: 'Broader scope',
+    });
+
+    const [row] = rowsOf(
+      await checks(monitor, { action: 'list' }),
+      'Proposals',
+    );
+    expect((row.changes as { prompt: string }).prompt).toMatch(
+      /more characters; the full text is on the proposal card in this chat\]$/,
+    );
+  });
+
+  it('leaves out thinking that was cut off before it closed', async () => {
+    const monitor = create();
+    const check = seedTranscript(monitor.id, 'Same date.<think>secret plan');
+
+    const result = await checks(monitor, {
+      action: 'read',
+      checkId: check.id,
+    });
+    expect(result).toContain('Same date.');
+    expect(result).not.toContain('secret');
+  });
+
+  it('pages a long transcript without losing a character', async () => {
+    const monitor = create();
+    // Two UTF-16 units each, at both parities, so a cut can fall inside one.
+    const outputs = ['🚀'.repeat(30_000), `x${'🛰'.repeat(30_000)}`];
+    const check = seedTranscript(monitor.id, 'Done.', outputs);
+
+    let text = '';
+    let offset: number | undefined = 0;
+    let pages = 0;
+    while (offset !== undefined && pages < 50) {
+      const result = await checks(monitor, {
+        action: 'read',
+        checkId: check.id,
+        offset,
+      });
+      expect(result.length).toBeLessThan(25_000);
+      expect(result.isWellFormed()).toBe(true);
+      const next = nextOffset(result);
+      const body =
+        next === undefined
+          ? result
+          : result.slice(0, result.lastIndexOf('\n\n['));
+      if (next !== undefined) {
+        expect(next).toBe(offset + body.length);
+        expect(result.slice(body.length)).toMatch(/of \d+\. For the rest/);
+      }
+      text += body;
+      offset = next;
+      pages++;
+    }
+
+    expect(pages).toBeGreaterThan(1);
+    for (const output of outputs) expect(text).toContain(output);
+    expect(
+      await checks(monitor, {
+        action: 'read',
+        checkId: check.id,
+        offset: text.length,
+      }),
+    ).toMatch(/^Error: .*past the end/);
+  });
+
+  it("does not tell another monitor's check from an unknown one", async () => {
+    const monitor = create();
+    const foreign = seedTranscript(create().id, 'Foreign answer', ['Foreign']);
+
+    const result = await checks(monitor, {
+      action: 'read',
+      checkId: foreign.id,
+    });
+
+    expect(result).toMatch(/^Error: .*no check with that id.*purged/);
+    expect(result).toBe(
+      await checks(monitor, { action: 'read', checkId: 'no-such-check' }),
+    );
+    expect(rowsOf(await checks(monitor, { action: 'list' }), 'Checks')).toEqual(
+      [],
+    );
+  });
+
+  it('explains a check that has no transcript to read', async () => {
+    const monitor = create();
+    const skipped = seedCheck(monitor.id, {
+      status: 'skipped',
+      skipReason: 'Main chat was busy',
+    });
+    const running = seedTranscript(monitor.id, 'Half an ans', [], {
+      status: 'running',
+    });
+
+    const read = (checkId?: string) =>
+      checks(monitor, { action: 'read', checkId });
+    const skippedResult = await read(skipped.id);
+    expect(skippedResult).toContain('Main chat was busy');
+    expect(skippedResult).toMatch(/skipped.*no transcript/);
+    const runningResult = await read(running.id);
+    expect(runningResult).toContain('still running');
+    expect(runningResult).not.toContain('Half an ans');
+    expect(await read()).toMatch(/^Error: checkId is required/);
+    expect(await read(' ')).toMatch(/^Error: checkId is required/);
+  });
+
+  it('is refused in a check and outside a monitor', async () => {
+    const monitor = create();
+    const check = seedTranscript(monitor.id, 'Private answer');
+
+    for (const config of [checkMode(monitor.id, monitor.chatId), undefined])
+      for (const args of [
+        { action: 'list' },
+        { action: 'read', checkId: check.id },
+      ])
+        expect(await invoke(tools.monitorChecksTool, args, config)).toMatch(
+          /^Error: .*only available in a conversation/,
+        );
+  });
+
+  it('stores nothing in the main chat', async () => {
+    const monitor = create();
+    const check = seedTranscript(monitor.id, 'Done.', ['Page text']);
+    // With a run context, a persisted tool output would become a row.
+    runStore.setRunContext('run-1', {
+      chatId: monitor.chatId,
+      parentMessageId: 'msg-1',
+    });
+    try {
+      await checks(monitor, { action: 'list' });
+      expect(
+        await checks(monitor, { action: 'read', checkId: check.id }),
+      ).toContain('Page text');
+      expect(mainChatContent(monitor.chatId)).toEqual([]);
+
+      // The same context does store the output of a tool that persists.
+      const ls = tools
+        .monitorTools('interactive')
+        .find((t) => t.name === 'monitor_ls')!;
+      await invoke(
+        ls,
+        {},
+        {
+          id: monitor.id,
+          mainChatId: monitor.chatId,
+          mode: 'interactive',
+        },
+      );
+      expect(mainChatContent(monitor.chatId)).toHaveLength(1);
+    } finally {
+      runStore.cleanupSkillsForRun('run-1');
+    }
   });
 });
 

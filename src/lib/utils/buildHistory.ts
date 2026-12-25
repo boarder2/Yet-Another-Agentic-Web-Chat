@@ -25,7 +25,7 @@ interface UserRowMetadata {
 const escapeForCdata = (s: string): string =>
   s.replace(/]]>/g, ']]]]><![CDATA[>');
 
-const renderToolEvidence = (rows: DbMessageRow[]): string => {
+export const renderToolEvidence = (rows: DbMessageRow[]): string => {
   const blocks = rows.map((r) => {
     const md = JSON.parse((r.metadata as string) || '{}') as SystemRowMetadata;
     const attrs = [

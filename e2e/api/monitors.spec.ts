@@ -11,8 +11,10 @@ import {
   seedWorkspace,
   waitForMonitorCheck,
 } from '../utils/seed';
-import { uniq } from '../utils/helpers';
+import { baseURL, uid, uniq } from '../utils/helpers';
+import { eventsOfType, joinResponseText, streamChatUntil } from '../utils/sse';
 import {
+  MONITOR_SILENT_ANSWER,
   MONITOR_STATE_FILE,
   MONITOR_UPDATE_ANSWER,
 } from '../../src/lib/providers/test';
@@ -318,6 +320,56 @@ test.describe('monitor checks', () => {
     expect((await request.get(`/api/messages/${messageId}`)).status()).toBe(
       404,
     );
+  });
+
+  test('a main-chat turn can explain a silent check from its transcript', async ({
+    request,
+  }) => {
+    const { monitor, check } = await postMonitor(request, {
+      chatModel: 'test-monitor-silent',
+      runFirstCheck: true,
+    });
+    await waitForMonitorCheck(request, monitor.id, check!.checkId);
+
+    const model = { provider: 'test', name: 'test-monitor-checks' };
+    const events = await streamChatUntil(
+      baseURL(),
+      {
+        message: {
+          messageId: uid(),
+          chatId: monitor.chatId,
+          content: 'Why did the last check stay silent?',
+        },
+        focusMode: 'webSearch',
+        files: [],
+        chatModel: model,
+        systemModel: model,
+        selectedSystemPromptIds: [],
+      },
+      (evts) => evts.some((e) => e.type === 'messageEnd'),
+    );
+
+    expect(
+      eventsOfType(events, 'tool_call_started').map((e) => e.data),
+    ).toEqual([
+      expect.objectContaining({
+        toolType: 'monitor_checks',
+        attrs: { action: 'list' },
+      }),
+      expect.objectContaining({
+        toolType: 'monitor_checks',
+        attrs: { action: 'read' },
+      }),
+    ]);
+    // The model answers with what `read` returned: the check's outcome, its
+    // answer, and the storage listing it saw, none of which was posted here.
+    const answer = joinResponseText(events);
+    expect(answer).toContain(check!.checkId);
+    expect(answer).toContain('Nothing new.');
+    expect(answer).toContain(MONITOR_SILENT_ANSWER);
+    expect(answer).toContain('[monitor_ls]\n{"files":[]}');
+    // A copy of the transcript in the main chat would outlive its retention.
+    expect(eventsOfType(events, 'context_grew')).toEqual([]);
   });
 
   test('an update check posts to the main chat and marks it unread', async ({

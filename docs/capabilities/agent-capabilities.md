@@ -39,7 +39,7 @@ If a model narrates a placement instead of calling `show_chart` — writing `{ch
 - Artifact tools create, edit, and read self-contained HTML documents. They are available only where artifacts can be owned; private chats withhold them. See [Artifacts and dashboards](./artifacts-and-dashboards.md).
 - Workspace tools list, read, search, create, and edit files when the chat belongs to a workspace. See [Files and workspaces](./files-and-workspaces.md).
 - The scheduled-task tool lists, creates, updates, deletes, and immediately runs cron scheduled tasks from an interactive chat; every change except listing requires user approval. See [Automation](./automation.md).
-- The monitor tool lists monitors and creates one from an interactive chat after user approval. In a monitor's own chat and checks, the agent also manages the monitor's storage and changes its settings. See [Monitors](./monitors.md).
+- The monitor tool lists monitors and creates one from an interactive chat after user approval. In a monitor's own chat and checks, the agent also manages the monitor's storage and changes its settings; in the chat it can also look up what past checks did and why. See [Monitors](./monitors.md).
 
 ## Deep research
 

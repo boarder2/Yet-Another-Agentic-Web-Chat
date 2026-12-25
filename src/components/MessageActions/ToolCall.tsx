@@ -375,6 +375,7 @@ export const ToolCall = ({
       case 'change_monitor':
       case 'set_check_outcome':
       case 'schedule_one_off_check':
+      case 'monitor_checks':
         return <Radar size={16} className="text-accent" />;
       default:
         return <Settings size={16} className="text-fg-muted" />;
@@ -897,6 +898,19 @@ export const ToolCall = ({
               {decodeHtmlEntities(query)}
             </ArgChip>
           )}
+        </>
+      );
+    }
+
+    if (type === 'monitor_checks') {
+      return (
+        <>
+          <span className="mr-2">{getIcon(type)}</span>
+          <span>
+            {action === 'read'
+              ? 'Reading check transcript'
+              : 'Reviewing check log'}
+          </span>
         </>
       );
     }

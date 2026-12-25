@@ -238,23 +238,28 @@ export function modelTextStart(content: string): number {
   return 0;
 }
 
+/** Every widget payload of `kind`, in order; malformed ones are skipped. */
+export function listWidgets<T extends WithId>(
+  content: string,
+  kind: WidgetKind,
+): T[] {
+  return [...content.matchAll(fenceRegex(kind))].flatMap(([, body]) => {
+    try {
+      const payload = JSON.parse(body) as T | null;
+      return payload ? [payload] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
 /** Find a widget of `kind` by `id`, or `undefined` if not present. */
 export function findWidget<T extends WithId>(
   content: string,
   kind: WidgetKind,
   id: string,
 ): T | undefined {
-  const re = fenceRegex(kind);
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(content))) {
-    try {
-      const payload = JSON.parse(match[1]) as T;
-      if (payload && payload.id === id) return payload;
-    } catch {
-      // malformed fence body — skip
-    }
-  }
-  return undefined;
+  return listWidgets<T>(content, kind).find((payload) => payload.id === id);
 }
 
 /**

@@ -790,6 +790,31 @@ describe('AgentStreamDriver', () => {
     ]);
   });
 
+  it.each(['list', 'read'])(
+    'tells the monitor_checks widget it is a %s',
+    (action) => {
+      const { driver, events } = makeHarness();
+
+      toolCallbacks(driver, { kind: 'start' }).handleToolStart(
+        { name: 'monitor_checks' },
+        { action, checkId: 'check-1' },
+        'checks-run',
+      );
+
+      expect(events).toEqual([
+        {
+          type: 'tool_call_started',
+          data: {
+            toolCallId: 'checks-run',
+            toolType: 'monitor_checks',
+            status: 'running',
+            attrs: { action },
+          },
+        },
+      ]);
+    },
+  );
+
   it('enriches the manage_monitors widget and links it to the new monitor chat', async () => {
     const { driver, events } = makeHarness();
     const callbacks = toolCallbacks(driver, { kind: 'start' });

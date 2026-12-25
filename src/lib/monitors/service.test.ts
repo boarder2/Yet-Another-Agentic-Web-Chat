@@ -612,6 +612,48 @@ describe('monitor views', () => {
     ]);
   });
 
+  it('slices the check log, changes, and proposals, and returns all by default', () => {
+    const monitor = create();
+    for (let i = 0; i < 3; i++) {
+      testDb
+        .insert(schema.monitorChecks)
+        .values({
+          id: `check-${i}`,
+          monitorId: monitor.id,
+          trigger: 'cron',
+          status: 'silent',
+          startedAt: new Date(Date.UTC(2026, 0, 1, i)),
+        })
+        .run();
+      service.applyMonitorChange(
+        monitor.id,
+        { prompt: `Prompt ${i}` },
+        userEdit,
+      );
+    }
+    const [oldest, middle, newest] = [1, 2, 3].map(
+      (revision) => proposal(monitor.id, revision).id,
+    );
+    const page = { limit: 1, offset: 1 };
+
+    const checkIds = (...args: Parameters<typeof service.listChecks>) =>
+      service.listChecks(...args).map((c) => c.id);
+    expect(checkIds(monitor.id)).toEqual(['check-2', 'check-1', 'check-0']);
+    expect(checkIds(monitor.id, page)).toEqual(['check-1']);
+    expect(checkIds(monitor.id, { checkId: 'check-0' })).toEqual(['check-0']);
+    expect(checkIds(create().id, { checkId: 'check-0' })).toEqual([]);
+
+    const revisionsOf = (...args: Parameters<typeof service.listRevisions>) =>
+      service.listRevisions(...args).map((r) => r.revision);
+    expect(revisionsOf(monitor.id)).toEqual([4, 3, 2, 1]);
+    expect(revisionsOf(monitor.id, page)).toEqual([3]);
+
+    const proposalIds = (...args: Parameters<typeof service.listProposals>) =>
+      service.listProposals(...args).map((p) => p.id);
+    expect(proposalIds(monitor.id)).toEqual([newest, middle, oldest]);
+    expect(proposalIds(monitor.id, page)).toEqual([middle]);
+  });
+
   it('shows a proposal against its base revision', () => {
     const monitor = create();
     const { id } = proposal(monitor.id, 1);

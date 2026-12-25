@@ -84,9 +84,10 @@ describe('SimplifiedAgent monitor turns', () => {
         'schedule_one_off_check',
       ]),
     );
-    expect(names(agentFor({ mode: 'interactive' }))).not.toContain(
-      'set_check_outcome',
-    );
+    expect(names(check)).not.toContain('monitor_checks');
+    const interactive = names(agentFor({ mode: 'interactive' }));
+    expect(interactive).toContain('monitor_checks');
+    expect(interactive).not.toContain('set_check_outcome');
     expect(
       names(plain).filter((n) =>
         /^monitor_|check_outcome|change_monitor|one_off_check/.test(n),

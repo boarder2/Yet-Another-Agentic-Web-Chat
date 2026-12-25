@@ -35,6 +35,7 @@ const FIRST_CHECK_GUIDANCE =
 
 const INTERACTIVE_GUIDANCE = `### This conversation
 The user is talking to the monitor in its chat. Answer them, using storage and research as needed. Change the monitor's prompt, cadence, timezone, or status only through \`change_monitor\`: slowing down, pausing, or completing apply at once; any other change needs the user's approval.
+Silent, skipped, and failed checks do not appear in this conversation. Before explaining what a check did or why, look it up with \`monitor_checks\`; do not guess. If the check was purged, say so.
 Only the recent part of this chat is replayed to you or to checks. When the user states a lasting preference (for example what to report or ignore), propose it as a prompt change through \`change_monitor\`, or record it in storage, so it outlasts the conversation.`;
 
 const oneOffGuidance = (timezone: string) => `### One-off checks

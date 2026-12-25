@@ -517,9 +517,22 @@ export function getMonitorView(monitorId: string): MonitorView {
   return view;
 }
 
+/** A slice of a newest-first list; everything when omitted. */
+interface Page {
+  limit?: number;
+  offset?: number;
+}
+
+// Drizzle leaves out a negative limit and a zero offset.
+const ALL = { limit: -1, offset: 0 };
+
 /** A monitor's check log, newest first; `chatExists` is false once the
  *  transcript is purged (or for a skipped check, which has none). */
-export function listChecks(monitorId: string) {
+export function listChecks(
+  monitorId: string,
+  { checkId, ...page }: Page & { checkId?: string } = {},
+) {
+  const { limit, offset } = { ...ALL, ...page };
   getMonitor(monitorId);
   return db
     .select({
@@ -528,8 +541,15 @@ export function listChecks(monitorId: string) {
     })
     .from(monitorChecks)
     .leftJoin(chats, eq(chats.id, monitorChecks.chatId))
-    .where(eq(monitorChecks.monitorId, monitorId))
+    .where(
+      and(
+        eq(monitorChecks.monitorId, monitorId),
+        checkId === undefined ? undefined : eq(monitorChecks.id, checkId),
+      ),
+    )
     .orderBy(desc(monitorChecks.startedAt), desc(sql`${monitorChecks}.rowid`))
+    .limit(limit)
+    .offset(offset)
     .all()
     .map(({ check, chatExists }) => ({
       ...check,
@@ -538,13 +558,33 @@ export function listChecks(monitorId: string) {
 }
 
 /** A monitor's applied changes, newest first. */
-export function listRevisions(monitorId: string) {
+export function listRevisions(monitorId: string, page: Page = {}) {
+  const { limit, offset } = { ...ALL, ...page };
   getMonitor(monitorId);
   return db
     .select()
     .from(monitorRevisions)
     .where(eq(monitorRevisions.monitorId, monitorId))
     .orderBy(desc(monitorRevisions.revision))
+    .limit(limit)
+    .offset(offset)
+    .all();
+}
+
+/** A monitor's proposals, newest first. */
+export function listProposals(monitorId: string, page: Page = {}) {
+  const { limit, offset } = { ...ALL, ...page };
+  getMonitor(monitorId);
+  return db
+    .select()
+    .from(monitorProposals)
+    .where(eq(monitorProposals.monitorId, monitorId))
+    .orderBy(
+      desc(monitorProposals.createdAt),
+      desc(sql`${monitorProposals}.rowid`),
+    )
+    .limit(limit)
+    .offset(offset)
     .all();
 }
 

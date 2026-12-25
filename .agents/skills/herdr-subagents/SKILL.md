@@ -23,18 +23,21 @@ other work. `hc` is at `~/.local/bin/hc` if not on `PATH`.
 | ---------------------------------------------- | ---------------------------------------------------------------------------- |
 | Fast command whose output you need now         | your own shell tool                                                          |
 | Slow command (build, suite, install, CI watch) | `hc run --bg --rm --no-notify --name <slug> …` then `hc wait <slug>`         |
-| A scoped task done by a coding agent           | `hc run --bg --name <slug> <template\|agent> "<task>"`                       |
+| A scoped task done by a coding agent           | `hc run --bg --name <slug> <template\|harness> "<task>"`                     |
 | Server / long-lived process                    | `hc run --bg --name <slug> …`, then `hc wait <slug> --output "<ready text>"` |
 | Short command on another machine, exact output | `hc exec --on <machine> --cwd <dir> …` (`hc machine ls`)                     |
 
+**Harness:** launch agents with the same harness you are running in — written
+`<harness>` below; substitute its CLI command — unless the user names another.
 Run `hc templates` before writing argv: a role template (`reviewer`, …) already
-knows its model and standing rules. `--name` is 1–32 of `a-z 0-9 - _`, unique
+knows its model and standing rules, but use one only if it launches that
+harness; otherwise put the role in the task yourself. `--name` is 1–32 of `a-z 0-9 - _`, unique
 among live terminals; prefix it with the task so you can find your own later.
 
 ## Launch
 
 ```sh
-hc run --bg --name auth-review --cwd /workspaces/YAAWC pi \
+hc run --bg --name auth-review --cwd "$PWD" <harness> \
   "Review only src/lib/auth/. Read-only: no edits, no subagents. Write findings to /tmp/auth-review.md and report with hc send $HC_TERMINAL_ID when done or stuck."
 ```
 
@@ -97,7 +100,7 @@ labels: `hc get "$HC_TERMINAL_ID"`):
 ```sh
 SP=$(hc get "$HC_TERMINAL_ID" --json | jq -r '.labels["herdr.space"]')
 hc run --bg --keep --outlive-parent --name migration \
-  --label "herdr.space=$SP" --label herdr.tab=watch-migration -- pi
+  --label "herdr.space=$SP" --label herdr.tab=watch-migration -- <harness>
 ```
 
 An id Herdr doesn't know becomes a new space or tab. Do not label background

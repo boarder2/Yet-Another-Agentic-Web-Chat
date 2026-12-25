@@ -74,7 +74,7 @@ Subagents, panels, scheduled runs, and monitor checks do not have an interactive
 
 ## Sandboxed code execution
 
-Enable code execution in `config.toml` under `[TOOLS.CODE_EXECUTION]` and provide a reachable Docker daemon. The default limits are a 30-second timeout, 128 MB memory, and 50,000 output characters; code input is limited to 50,000 characters. The runtime uses an official Node image, drops Linux capabilities, runs without network access, and does not give user code access to the host filesystem.
+Enable code execution in `config.toml` under `[TOOLS.CODE_EXECUTION]` and provide a reachable Docker daemon. The default limits are a 30-second timeout, 128 MB memory, and 50,000 output characters; code input is limited to 50,000 characters. The runtime uses an official Node image, runs as an unprivileged user without Linux capabilities or network access, and does not give user code access to the host filesystem.
 
 By default, every call shows the exact JavaScript and pauses for Run or Deny approval. Settings → Automation can instead enable the instance-wide **Auto-run generated code** preference. Every local off-to-on change requires a dedicated risk confirmation and is active only after it is saved; automatic mode skips per-call approval, but code and results remain visible in the chat and persisted context. The preference applies to normal and private top-level chats and continuable manual workflow chats. It does not make code execution available to Agent Panel executors, deep-research subagents, schedules, or headless workflow runs.
 

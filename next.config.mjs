@@ -54,6 +54,11 @@ const nextConfig = {
     NEXT_PUBLIC_BUILD_DATE: new Date().toISOString().slice(0, 10),
   },
   allowedDevOrigins,
+  experimental: {
+    // src/proxy.ts makes Next buffer API request bodies and silently truncate
+    // them at this size. Finite because refused requests are buffered too.
+    proxyClientMaxBodySize: '1gb',
+  },
   // Only the browser extension's sidebar (and the app itself) may frame the
   // embed; every other route keeps the browser's default framing behavior.
   async headers() {

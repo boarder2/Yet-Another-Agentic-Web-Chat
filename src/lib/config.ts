@@ -178,6 +178,9 @@ export const getMojeekApiKey = () => getCredential('search.mojeek');
 
 export const getDeepseekApiKey = () => getCredential('model.deepseek');
 
+const DEFAULT_CODE_EXECUTION_IMAGE =
+  'node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f';
+
 // Any tag or digest of the official `node` image: the sandbox only ever runs
 // `node -e`, so the repository is the security boundary, not the variant.
 const ALLOWED_IMAGE_PATTERN =
@@ -188,12 +191,12 @@ const ALLOWED_DOCKER_HOST_PATTERN =
 export const getCodeExecutionConfig = () => {
   const config = loadConfig();
   const ce = config.TOOLS?.CODE_EXECUTION;
-  const dockerImage = ce?.DOCKER_IMAGE ?? 'node:24-alpine';
+  const dockerImage = ce?.DOCKER_IMAGE ?? DEFAULT_CODE_EXECUTION_IMAGE;
   const dockerHost = ce?.DOCKER_HOST ?? 'unix:///var/run/docker.sock';
 
   const disabledConfig = {
     enabled: false,
-    dockerImage: 'node:24-alpine',
+    dockerImage: DEFAULT_CODE_EXECUTION_IMAGE,
     dockerHost: 'unix:///var/run/docker.sock',
     timeoutSeconds: 30,
     memoryMb: 128,

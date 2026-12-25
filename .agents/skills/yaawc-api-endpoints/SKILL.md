@@ -117,6 +117,7 @@ For UI callers, add a TanStack Query hook under `src/lib/hooks/api/` using `apiF
 
 ## Conventions
 
+- `src/proxy.ts` refuses cross-site writes to `/api/*` with a 403: a non-GET/HEAD/OPTIONS request that carries an `Origin` must match `Host`, `X-Forwarded-Host`, or `BASE_URL`. Never change state in a `GET` handler; the check skips it.
 - Export named HTTP method functions; catch expected failures and return structured `NextResponse.json()` errors.
 - Never expose secrets or unscoped rows in response payloads.
 - Streaming endpoints use `TransformStream` plus typed JSON lines; the chat vocabulary belongs to `yaawc-streaming-events`.

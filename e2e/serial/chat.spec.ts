@@ -154,6 +154,8 @@ test.describe('chat conversation flow', () => {
     // The agent run lives server-side, decoupled from this HTTP connection, so
     // a hard reload while the run is still in flight must reattach to it
     // (ChatWindow's mount-time attachToRun) rather than losing the answer.
+    // The URL gains the chat id only once the server accepts the send.
+    await page.waitForURL(/\/c\//);
     const chatId = new URL(page.url()).pathname.split('/').pop()!;
     await page.reload();
     await chat.input.waitFor({ state: 'visible' });

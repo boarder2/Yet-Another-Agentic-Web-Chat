@@ -53,7 +53,7 @@ Do not use it for:
 | File descriptors | 64 soft/hard |
 | Processes | 32 PIDs max |
 | stdout/stderr | truncated at ${maxOutputChars.toLocaleString('en-US')} chars each |
-| User | unprivileged \`1000:1000\`, all capabilities dropped |
+| User | unprivileged \`65532:65532\`, all capabilities dropped |
 
 Practical consequences:
 

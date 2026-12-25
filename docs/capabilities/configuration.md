@@ -8,15 +8,16 @@ Create `config.toml` from `sample.config.toml` in the server's working directory
 
 Environment variables are process inputs, not additional TOML sections. The supported overrides are:
 
-| Environment input       | Precedence and default                                                                                                                                    | Scope                                                                               |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `CONFIG_PATH`           | Uses the supplied path; otherwise `config.toml` in the working directory.                                                                                 | Selects the TOML file.                                                              |
-| `BASE_URL`              | A non-empty value overrides `[GENERAL].BASE_URL`; otherwise the file value is used.                                                                       | Public URL construction, including OpenSearch and MCP OAuth callbacks.              |
-| `ENCRYPTION_PASSPHRASE` | An explicitly present value overrides `[SECURITY].ENCRYPTION_PASSPHRASE`, including an empty value.                                                       | Credential encryption and the encryption gate.                                      |
-| `SEARXNG_API_URL`       | A non-empty value overrides the SearXNG URL stored in Settings. Docker Compose sets `http://searxng:8080`. There is no other application default.         | Server-side SearXNG requests.                                                       |
-| `DATA_DIR`              | The application runtime defaults to `<working directory>/data`; Docker Compose sets `/home/yaawc/data`.                                                   | SQLite, uploads, and workspace-file storage. See [Data directory](#data-directory). |
-| `PORT`                  | The Docker image and the repository's `dev`/`start` scripts use port `5005`. Those scripts pass `-p 5005`, so changing `PORT` alone does not change them. | HTTP listener and the matching container/host port mapping.                         |
-| `DOCKER_GID`            | Not read by YAAWC. When the commented Compose `group_add` entry is enabled, its interpolation fallback is `999`.                                          | Adds the app container to the host Docker socket's group.                           |
+| Environment input       | Precedence and default                                                                                                                                       | Scope                                                                               |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `CONFIG_PATH`           | Uses the supplied path; otherwise `config.toml` in the working directory.                                                                                    | Selects the TOML file.                                                              |
+| `BASE_URL`              | A non-empty value overrides `[GENERAL].BASE_URL`; otherwise the file value is used.                                                                          | Public URL construction and the origin check on API writes.                         |
+| `ENCRYPTION_PASSPHRASE` | An explicitly present value overrides `[SECURITY].ENCRYPTION_PASSPHRASE`, including an empty value.                                                          | Credential encryption and the encryption gate.                                      |
+| `SEARXNG_API_URL`       | A non-empty value overrides the SearXNG URL stored in Settings. Docker Compose sets `http://searxng:8080`. There is no other application default.            | Server-side SearXNG requests.                                                       |
+| `DATA_DIR`              | The application runtime defaults to `<working directory>/data`; Docker Compose sets `/home/yaawc/data`.                                                      | SQLite, uploads, and workspace-file storage. See [Data directory](#data-directory). |
+| `PORT`                  | The Docker image and the repository's `dev`/`start` scripts use port `5005`. Those scripts pass `-p 5005`, so changing `PORT` alone does not change them.    | HTTP listener and the matching container/host port mapping.                         |
+| `DOCKER_GID`            | Not read by YAAWC. When the commented Compose `group_add` entry is enabled, its interpolation fallback is `999`.                                             | Adds the app container to the host Docker socket's group.                           |
+| `SEARXNG_SECRET`        | Not read by YAAWC. Compose passes it to SearXNG from the shell or an `.env` file; when it is unset or empty, SearXNG gets a new random secret at each start. | SearXNG's signing key.                                                              |
 
 For `BASE_URL` and `SEARXNG_API_URL`, an empty environment value falls back to the file or database value because the runtime uses a non-empty override. An explicitly empty `ENCRYPTION_PASSPHRASE` environment value instead forces the unconfigured state.
 
@@ -25,6 +26,8 @@ For `BASE_URL` and `SEARXNG_API_URL`, an empty environment value falls back to t
 ### `[GENERAL]`
 
 `BASE_URL` is an optional string and defaults to an empty string. When it is empty, OpenSearch URL generation detects the request origin and honors reverse-proxy headers. When it is set, YAAWC uses the configured value after removing trailing slashes where an origin is generated.
+
+Browser writes to `/api` are refused with a `403` when their `Origin` matches none of the `Host` header, the `X-Forwarded-Host` header, or `BASE_URL`. Behind a reverse proxy that rewrites `Host` or drops its port, set `BASE_URL` to the public address, port included. Requests without an `Origin`, such as those from scripts, are unaffected.
 
 ### `[SECURITY]`
 
@@ -40,14 +43,16 @@ OpenAI-compatible providers are configured in **Settings → AI Models**, not in
 
 Code execution is disabled by default and requires a reachable Docker daemon. The fields in `sample.config.toml` are:
 
-| Field              | Default                       | Behavior and validation                                                                                                                                                        |
-| ------------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ENABLED`          | `false`                       | Enables the code-execution tool when the rest of the configuration is valid.                                                                                                   |
-| `DOCKER_IMAGE`     | `node:24-alpine`              | Must match the official `node` image form `node[:tag][@sha256:digest]`. An invalid value disables code execution and exposes a validation error.                               |
-| `DOCKER_HOST`      | `unix:///var/run/docker.sock` | Must be the default Unix socket or an explicit `http(s)` proxy URL with a hostname and optional port. An invalid value disables code execution and exposes a validation error. |
-| `TIMEOUT_SECONDS`  | `30`                          | Per-container execution timeout.                                                                                                                                               |
-| `MEMORY_MB`        | `128`                         | Per-container memory and swap limit in megabytes.                                                                                                                              |
-| `MAX_OUTPUT_CHARS` | `50000`                       | Default stdout and stderr cap for code execution.                                                                                                                              |
+| Field              | Default                            | Behavior and validation                                                                                                                                                        |
+| ------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ENABLED`          | `false`                            | Enables the code-execution tool when the rest of the configuration is valid.                                                                                                   |
+| `DOCKER_IMAGE`     | `node:24-alpine`, pinned by digest | Must match the official `node` image form `node[:tag][@sha256:digest]`. An invalid value disables code execution and exposes a validation error.                               |
+| `DOCKER_HOST`      | `unix:///var/run/docker.sock`      | Must be the default Unix socket or an explicit `http(s)` proxy URL with a hostname and optional port. An invalid value disables code execution and exposes a validation error. |
+| `TIMEOUT_SECONDS`  | `30`                               | Per-container execution timeout.                                                                                                                                               |
+| `MEMORY_MB`        | `128`                              | Per-container memory and swap limit in megabytes.                                                                                                                              |
+| `MAX_OUTPUT_CHARS` | `50000`                            | Default stdout and stderr cap for code execution.                                                                                                                              |
+
+A `DOCKER_IMAGE` with a digest always runs that exact image; one without a digest follows its tag, which YAAWC pulls again at most hourly while code runs. To move the pin, read the current digest with `docker buildx imagetools inspect node:24-alpine` and set `node:24-alpine@sha256:<digest>`.
 
 The loader supplies the defaults above when fields are omitted. It validates the image and Docker host but does not range-check the numeric limits. Docker-backed code execution also fails closed when the daemon cannot be reached. Code widgets use the same timeout and memory settings while applying their own output limit.
 
@@ -87,7 +92,20 @@ Use the same exported `DATA_DIR` for `npm run dev`, `npm run db:push`, and any o
 
 ## Docker setup and trust boundary
 
-The Compose file starts the app and SearXNG on the `yaawc-network`, publishes the app on host port `5005`, sets `DATA_DIR=/home/yaawc/data`, and supplies `SEARXNG_API_URL=http://searxng:8080`. The app image runs as the unprivileged `node` user. `SYS_ADMIN` is present for the Playwright browser sandbox and is separate from code-execution access.
+The Compose file starts the app and SearXNG on the `yaawc-network`, publishes the app on host port `5005`, sets `DATA_DIR=/home/yaawc/data`, and supplies `SEARXNG_API_URL=http://searxng:8080`. YAAWC has no login: anyone who can reach port `5005` can use it.
+
+The app container runs as the unprivileged `node` user with no Linux capabilities, `no-new-privileges`, and a read-only root filesystem. These paths are writable:
+
+- `/home/yaawc/data`, the `app-data` volume.
+- `/home/yaawc/model-cache`, the `model-cache` volume. It holds downloaded embedding and voice models, so they survive container and image updates. It is safe to delete; models download again when needed.
+- `/tmp`, held in memory. It holds browser profiles and the page and embedding caches, and is emptied when the container stops.
+- `/home/yaawc/.next/cache`, held in memory, for resized images.
+
+The container is limited to 8 GB of memory, including the in-memory paths, and 2,048 processes and threads. Indexing a large document with the larger local embedding models can use 5 to 7 GB by itself; raise `mem_limit` if the container is killed while it indexes documents.
+
+`docker/seccomp-chromium.json` is Docker's default seccomp profile plus two rules for Chromium's own sandbox: one allows new user, process, and network namespaces, the other `chroot`. Other new namespaces stay blocked. It must stay beside the Compose file at that path. If web pages fail to load and the app log reports `No usable sandbox`, check that the profile is applied, and check whether the host restricts unprivileged user namespaces, for example with `sysctl kernel.apparmor_restrict_unprivileged_userns` on Ubuntu.
+
+SearXNG is published on `127.0.0.1:4000` only, so other machines cannot reach it directly. It reads `./searxng` through a read-only mount, so the files there must be readable by the container. Its image is pinned by tag and digest. To move the pin, choose a tag from the `searxng/searxng` repository, read its digest with `docker buildx imagetools inspect searxng/searxng:<tag>`, and replace both in the Compose file.
 
 To enable Docker-backed code execution in Compose:
 
@@ -96,11 +114,11 @@ To enable Docker-backed code execution in Compose:
 3. Uncomment `group_add` and start Compose with `DOCKER_GID` set to that value.
 4. Set `TOOLS.CODE_EXECUTION.ENABLED = true` in `config.toml` and restart the app.
 
-The code-execution runner creates sibling containers through the mounted host daemon. The sandbox drops capabilities, disables networking, uses a read-only root filesystem, and applies resource limits, but access to the Docker socket is still a host-level trust boundary. Only enable it for a deployment whose app, configuration, and users are trusted; Docker socket access must not be treated as a complete host-isolation guarantee.
+The code-execution runner creates sibling containers through the mounted host daemon. The sandbox drops capabilities, disables networking, uses a read-only root filesystem, runs as an unprivileged user, keeps its output out of the Docker logs, and applies resource limits, but access to the Docker socket is still a host-level trust boundary. Only enable it for a deployment whose app, configuration, and users are trusted; Docker socket access must not be treated as a complete host-isolation guarantee.
 
 ## TTS worker controls
 
-Neural voice uses the local Kokoro model on CPU. Synthesis normally runs in one lazy, serialized worker process so it does not compete with the web server; the worker is stopped after an idle period and starts again on demand. The model is downloaded into the Transformers cache on first use.
+Neural voice uses the local Kokoro model on CPU. Synthesis normally runs in one lazy, serialized worker process so it does not compete with the web server; the worker is stopped after an idle period and starts again on demand. The model is downloaded on first use. The Docker image keeps it in `/home/yaawc/model-cache`; other installations keep it in a `.cache` directory inside the Transformers package that `kokoro-js` uses, so reinstalling dependencies removes it.
 
 | Environment input     | Default                                               | Effect                                                                                                                                                                     |
 | --------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

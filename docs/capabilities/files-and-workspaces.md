@@ -4,7 +4,7 @@ YAAWC has two related file workflows: temporary documents attached to a chat for
 
 ## Research attached documents
 
-The composer accepts `.pdf`, `.docx`, and `.txt` documents. Upload processing extracts text, splits it into searchable sections, creates semantic topics, and indexes the sections with the embedding model selected in **Settings → Model Settings**. The agent can then use `file_search` in Local Research, or alongside Web Search when files are attached.
+The composer accepts `.pdf`, `.docx`, and `.txt` documents. One upload can total at most 1 GB. Upload processing extracts text, splits it into searchable sections, creates semantic topics, and indexes the sections with the embedding model selected in **Settings → Model Settings**. The agent can then use `file_search` in Local Research, or alongside Web Search when files are attached.
 
 Attached documents remain associated with the chat. File-search results include the filename and relevant excerpts so the answer can cite the document rather than only relying on the model.
 

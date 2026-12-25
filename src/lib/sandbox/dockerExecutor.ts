@@ -129,7 +129,7 @@ export async function executeCode(
   const container = await docker.createContainer({
     Image: config.dockerImage,
     Cmd: ['node', '-e', code],
-    User: '1000:1000',
+    User: '65532:65532',
     Tty: false,
     AttachStdout: true,
     AttachStderr: true,
@@ -152,6 +152,9 @@ export async function executeCode(
       PidsLimit: 32,
       Tmpfs: { '/tmp': 'rw,noexec,nosuid,size=64m,mode=1777' },
       Ulimits: [{ Name: 'nofile', Soft: 64, Hard: 64 }],
+      // Output is read over attach; a log driver would also write it, unbounded,
+      // to the host disk.
+      LogConfig: { Type: 'none', Config: {} },
     },
   });
 

@@ -42,6 +42,20 @@ docker compose up -d
 
 `docker compose up -d` recreates the app when the image or configuration changed. The container's entrypoint runs the database migrator before starting the server. If the Compose file's SearXNG image or configuration also needs an update, review that change separately and pull/recreate the intended service explicitly.
 
+A deployment that keeps its own copy of `docker-compose.yaml` must carry over the release's Compose settings and place `docker/seccomp-chromium.json` beside the file. Update the Compose file and the app image together: the read-only container can store downloaded models only with an image that contains `/home/yaawc/model-cache`. SearXNG needs a secret, so a copy of `searxng/settings.yml` without `secret_key` also needs the Compose file's SearXNG `entrypoint`, or `SEARXNG_SECRET`.
+
+Before running `git pull`, check who owns `searxng/`. If it belongs to the SearXNG container's user, take it back first, or the pull stops partway with a permission error:
+
+```bash
+sudo chown -R "$(id -u):$(id -g)" searxng
+```
+
+If a pull already failed that way, run the same command, then `git stash -u` and pull again. The stash holds the partly updated files and any local edits.
+
+A deployment behind a reverse proxy must set `BASE_URL` to the public address, port included, unless the proxy passes the original `Host`. Otherwise browser writes, such as sending a message or saving a setting, are refused with a `403`.
+
+An existing `config.toml` keeps its own `DOCKER_IMAGE`. A value without a digest works but is not pinned; see [Configuration](./configuration.md).
+
 For a pinned release, set the app image to a semver tag or digest before pulling, for example:
 
 ```yaml

@@ -9,7 +9,7 @@ This skill documents the interactive chat `code_execution` tool. Dashboard code 
 
 ## Availability and configuration
 
-`buildCodeExecutionSkill()` and the dynamic tool getter fail closed unless `[TOOLS.CODE_EXECUTION]` is enabled and image/host validation succeeds. Defaults are an official Node Alpine image, local Docker Unix socket, 30 seconds, 128 MiB, and 50,000 stdout/stderr characters.
+`buildCodeExecutionSkill()` and the dynamic tool getter fail closed unless `[TOOLS.CODE_EXECUTION]` is enabled and image/host validation succeeds. Defaults are an official Node Alpine image pinned by digest, local Docker Unix socket, 30 seconds, 128 MiB, and 50,000 stdout/stderr characters.
 
 - `DOCKER_IMAGE` accepts only official `node[:tag][@sha256:digest]` forms.
 - `DOCKER_HOST` accepts the default Unix socket or explicit HTTP(S).
@@ -35,7 +35,7 @@ Never imply that manually approved code ran before acceptance. There is no appro
 
 `src/lib/sandbox/dockerExecutor.ts` runs an ephemeral container with:
 
-- UID/GID 1000;
+- UID/GID 65532, chosen to match no ordinary host user;
 - no network;
 - dropped capabilities and `no-new-privileges`;
 - read-only root filesystem;
@@ -43,6 +43,7 @@ Never imply that manually approved code ran before acceptance. There is no appro
 - 0.5 CPU, 32 PIDs, and 64 file descriptors;
 - 64 MiB writable `/tmp` with `noexec,nosuid`;
 - Node heap capped from the memory limit;
+- log driver `none`: output is read only over attach, so a flood cannot fill the host disk;
 - no host volumes; forced container removal in `finally`.
 
 This is risk reduction, not perfect isolation. JavaScript can use Node built-ins such as `child_process` and inspect the image filesystem. A local Docker socket or configured remote Docker API is a root-equivalent host trust boundary; plain HTTP also lacks transport encryption. Container escapes remain possible. Enable only on trusted self-hosted deployments.

@@ -62,7 +62,13 @@ COPY entrypoint.sh ./entrypoint.sh
 # preserving the cwd-relative path the parent resolves (src/lib/tts/ttsWorker.js).
 COPY src/lib/tts/ttsWorker.js ./src/lib/tts/ttsWorker.js
 
-RUN chown -R node:node /home/yaawc && \
+# Both transformers copies cache models inside their own package, and kokoro-js
+# does not expose the setting. Point them at one directory a volume can cover.
+RUN mkdir model-cache && \
+    for pkg in node_modules/@huggingface/transformers node_modules/kokoro-js/node_modules/@huggingface/transformers; do \
+      ln -s /home/yaawc/model-cache "$pkg/.cache" || exit 1; \
+    done && \
+    chown -R node:node /home/yaawc && \
     chmod +x /home/yaawc/entrypoint.sh && \
     node node_modules/playwright/cli.js install-deps chromium && \
     apt-get update && \

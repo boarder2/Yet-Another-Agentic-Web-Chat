@@ -1,18 +1,41 @@
 services:
   searxng:
-    image: docker.io/searxng/searxng:latest
+    image: docker.io/searxng/searxng:2026.12.25-9d6818d9a@sha256:a49d5072fcdf5a5b3e907815e65103e44a155be986a8d92d617a5f6f38b39cf2
+    # Uses SEARXNG_SECRET when set, otherwise a random secret per start.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        : "$${SEARXNG_SECRET:=$$(head -c 32 /dev/urandom | base64)}"
+        [ -n "$$SEARXNG_SECRET" ] || exit 1
+        export SEARXNG_SECRET
+        exec /usr/local/searxng/entrypoint.sh
+    environment:
+      - SEARXNG_SECRET
+      - FORCE_OWNERSHIP=false # leave ./searxng owned by the host user
     volumes:
-      - ./searxng:/etc/searxng:rw
+      - ./searxng:/etc/searxng:ro
     ports:
-      - 4000:8080
+      - 127.0.0.1:4000:8080
     networks:
       - yaawc-network
     restart: unless-stopped
 
   app:
     image: boarder2/yaawc:latest
-    cap_add:
-      - SYS_ADMIN # Required for Playwright sandboxing
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges
+      # Docker's default profile plus the namespaces and chroot Chromium's sandbox needs.
+      - seccomp=./docker/seccomp-chromium.json
+    read_only: true
+    tmpfs:
+      # Browser profiles, page and embedding caches. Counts toward mem_limit.
+      - /tmp:size=2g
+      - /home/yaawc/.next/cache:uid=1000,gid=1000,mode=0700,size=64m
+    pids_limit: 2048
+    mem_limit: 8g
     init: true
     environment:
       - SEARXNG_API_URL=http://searxng:8080
@@ -30,12 +53,13 @@ services:
       - yaawc-network
     volumes:
       - app-data:/home/yaawc/data # single user-data volume
+      - model-cache:/home/yaawc/model-cache # downloaded embedding and voice models
       - ./config.toml:/home/yaawc/config.toml # config bind mount (unchanged)
       # Legacy: drains old uploads into app-data on first start. Remove next release.
       - uploads:/home/yaawc/uploads-legacy
       # Uncomment below to enable sandboxed code execution.
       # The app creates sibling containers on the host Docker daemon.
-      # See README.md "Code Execution (Sandbox)" for permission setup.
+      # See docs/capabilities/configuration.md for permission setup.
       # - /var/run/docker.sock:/var/run/docker.sock
     # Uncomment and set DOCKER_GID to your host's docker group ID
     # (find it with: stat -c '%g' /var/run/docker.sock)
@@ -48,4 +72,5 @@ networks:
 
 volumes:
   app-data:
+  model-cache:
   uploads: # legacy, remove next release

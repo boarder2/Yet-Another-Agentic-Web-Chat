@@ -1,0 +1,12 @@
+# Used by `devbox` when it creates the sandbox.
+port 5005:5005
+# Plannotator reviews
+port 19432:19432
+
+allow api.search.brave.com:443
+allow openrouter.ai:443
+# Embedding and speech models
+allow huggingface.co:443
+allow **.hf.co:443
+# Token counts; without it the e2e suite fails
+allow tiktoken.pages.dev:443

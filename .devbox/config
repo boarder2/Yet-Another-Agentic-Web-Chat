@@ -1,7 +1,13 @@
 # Used by `devbox` when it creates the sandbox.
 port 5005:5005
-# Plannotator reviews
+port 5006:5006
+port 5007:5007
+port 5008:5008
+# Plannotator reviews, one port per open review
 port 19432:19432
+port 19433:19433
+port 19434:19434
+port 19435:19435
 
 allow api.search.brave.com:443
 allow openrouter.ai:443

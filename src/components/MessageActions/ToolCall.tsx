@@ -62,6 +62,7 @@ type ArgChipProps = {
   mono?: boolean;
   bordered?: boolean;
   href?: string;
+  icon?: LucideIcon;
 };
 
 const ArgChip = ({
@@ -71,9 +72,11 @@ const ArgChip = ({
   mono = true,
   bordered = false,
   href,
+  icon: Icon,
 }: ArgChipProps) => {
   const className = cn(
     'ml-2 rounded-control bg-surface-2 px-2 py-0.5 text-sm',
+    Icon && 'inline-flex items-center gap-1',
     mono && 'font-mono',
     (wide || maxWidth) && 'truncate',
     wide && !maxWidth && 'max-w-md',
@@ -81,6 +84,15 @@ const ArgChip = ({
     maxWidth === 'md' && 'max-w-md',
     bordered && 'border border-surface-2',
     href && 'text-accent hover:underline',
+  );
+
+  const content = Icon ? (
+    <>
+      <Icon size={14} aria-hidden="true" />
+      {children}
+    </>
+  ) : (
+    children
   );
 
   if (href) {
@@ -91,12 +103,12 @@ const ArgChip = ({
         rel="noopener noreferrer"
         className={className}
       >
-        {children}
+        {content}
       </a>
     );
   }
 
-  return <span className={className}>{children}</span>;
+  return <span className={className}>{content}</span>;
 };
 
 /** The file-tool families (`workspace_*`, `monitor_*`) share one rendering per operation. */
@@ -159,6 +171,14 @@ type ToolCallSectionProps = {
   children: React.ReactNode;
   border?: 'surface' | 'danger';
   className?: string;
+};
+
+/** Human labels for `web_search` time ranges; anything else reads as-is. */
+const TIME_RANGE_LABELS: Record<string, string> = {
+  day: 'past 24 hours',
+  week: 'past week',
+  month: 'past month',
+  year: 'past year',
 };
 
 /** How a `change_monitor` call ended (patched in when the tool returns). */
@@ -389,7 +409,11 @@ export const ToolCall = ({
           <span className="mr-2">{getIcon(type)}</span>
           <span>Web search:</span>
           <ArgChip>{decodeHtmlEntities(query || (children as string))}</ArgChip>
-          {timeRange && <ArgChip bordered>past {timeRange}</ArgChip>}
+          {timeRange && (
+            <ArgChip bordered mono={false} icon={CalendarClock}>
+              {TIME_RANGE_LABELS[timeRange] ?? `past ${timeRange}`}
+            </ArgChip>
+          )}
         </>
       );
     }

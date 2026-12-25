@@ -8,16 +8,16 @@ Create `config.toml` from `sample.config.toml` in the server's working directory
 
 Environment variables are process inputs, not additional TOML sections. The supported overrides are:
 
-| Environment input       | Precedence and default                                                                                                                                       | Scope                                                                               |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| `CONFIG_PATH`           | Uses the supplied path; otherwise `config.toml` in the working directory.                                                                                    | Selects the TOML file.                                                              |
-| `BASE_URL`              | A non-empty value overrides `[GENERAL].BASE_URL`; otherwise the file value is used.                                                                          | Public URL construction and the origin check on API writes.                         |
-| `ENCRYPTION_PASSPHRASE` | An explicitly present value overrides `[SECURITY].ENCRYPTION_PASSPHRASE`, including an empty value.                                                          | Credential encryption and the encryption gate.                                      |
-| `SEARXNG_API_URL`       | A non-empty value overrides the SearXNG URL stored in Settings. Docker Compose sets `http://searxng:8080`. There is no other application default.            | Server-side SearXNG requests.                                                       |
-| `DATA_DIR`              | The application runtime defaults to `<working directory>/data`; Docker Compose sets `/home/yaawc/data`.                                                      | SQLite, uploads, and workspace-file storage. See [Data directory](#data-directory). |
-| `PORT`                  | The Docker image and the repository's `dev`/`start` scripts use port `5005`. Those scripts pass `-p 5005`, so changing `PORT` alone does not change them.    | HTTP listener and the matching container/host port mapping.                         |
-| `DOCKER_GID`            | Not read by YAAWC. When the commented Compose `group_add` entry is enabled, its interpolation fallback is `999`.                                             | Adds the app container to the host Docker socket's group.                           |
-| `SEARXNG_SECRET`        | Not read by YAAWC. Compose passes it to SearXNG from the shell or an `.env` file; when it is unset or empty, SearXNG gets a new random secret at each start. | SearXNG's signing key.                                                              |
+| Environment input       | Precedence and default                                                                                                                                                                                                                                                           | Scope                                                                               |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `CONFIG_PATH`           | Uses the supplied path; otherwise `config.toml` in the working directory.                                                                                                                                                                                                        | Selects the TOML file.                                                              |
+| `BASE_URL`              | A non-empty value overrides `[GENERAL].BASE_URL`; otherwise the file value is used.                                                                                                                                                                                              | Public URL construction and the origin check on API writes.                         |
+| `ENCRYPTION_PASSPHRASE` | An explicitly present value overrides `[SECURITY].ENCRYPTION_PASSPHRASE`, including an empty value.                                                                                                                                                                              | Credential encryption and the encryption gate.                                      |
+| `SEARXNG_API_URL`       | A non-empty value overrides the SearXNG URL stored in Settings. Docker Compose sets `http://searxng:8080`. There is no other application default.                                                                                                                                | Server-side SearXNG requests.                                                       |
+| `DATA_DIR`              | The application runtime defaults to `<working directory>/data`; Docker Compose sets `/home/yaawc/data`.                                                                                                                                                                          | SQLite, uploads, and workspace-file storage. See [Data directory](#data-directory). |
+| `PORT`                  | The Docker image and the repository's `dev`/`start` scripts use port `5005`. Those scripts pass `-p 5005`, so changing `PORT` alone does not change them.                                                                                                                        | HTTP listener and the matching container/host port mapping.                         |
+| `DOCKER_GID`            | Not read by YAAWC. When the commented Compose `group_add` entry is enabled, its interpolation fallback is `999`.                                                                                                                                                                 | Adds the app container to the host Docker socket's group.                           |
+| `SEARXNG_SECRET`        | Not read by YAAWC. Compose passes it to SearXNG from the shell or an `.env` file; when it is unset or empty, SearXNG gets a new random secret at each start. Compose always sets the variable for SearXNG, so it takes precedence over a `secret_key` in `searxng/settings.yml`. | SearXNG's signing key.                                                              |
 
 For `BASE_URL` and `SEARXNG_API_URL`, an empty environment value falls back to the file or database value because the runtime uses a non-empty override. An explicitly empty `ENCRYPTION_PASSPHRASE` environment value instead forces the unconfigured state.
 
@@ -77,7 +77,7 @@ At runtime, `DATA_DIR` contains:
 - `uploads/` — uploaded and generated image files plus extracted upload data.
 - `workspace-files/` — content-addressed workspace-file blobs.
 
-YAAWC creates `uploads/` and `workspace-files/` when the data-directory module loads. `config.toml` is separate from this directory. In the Docker Compose setup, the `app-data` volume is mounted at `/home/yaawc/data`, while `config.toml` is mounted separately.
+YAAWC creates `uploads/` and `workspace-files/` when the data-directory module loads. `config.toml` is separate from this directory. In the Docker Compose setup, the `app-data` volume is mounted at `/home/yaawc/data`, while `config.toml` is mounted separately and read-only.
 
 The application and `drizzle-kit` both use `<working directory>/data/db.sqlite` when `DATA_DIR` is unset. To store data elsewhere, use one explicit value for manual database, build, and runtime commands:
 
@@ -101,11 +101,19 @@ The app container runs as the unprivileged `node` user with no Linux capabilitie
 - `/tmp`, held in memory. It holds browser profiles and the page and embedding caches, and is emptied when the container stops.
 - `/home/yaawc/.next/cache`, held in memory, for resized images.
 
+`config.toml` is mounted read-only. YAAWC only reads it; edit it on the host and restart the app.
+
 The container is limited to 8 GB of memory, including the in-memory paths, and 2,048 processes and threads. Indexing a large document with the larger local embedding models can use 5 to 7 GB by itself; raise `mem_limit` if the container is killed while it indexes documents.
 
-`docker/seccomp-chromium.json` is Docker's default seccomp profile plus two rules for Chromium's own sandbox: one allows new user, process, and network namespaces, the other `chroot`. Other new namespaces stay blocked. It must stay beside the Compose file at that path. If web pages fail to load and the app log reports `No usable sandbox`, check that the profile is applied, and check whether the host restricts unprivileged user namespaces, for example with `sysctl kernel.apparmor_restrict_unprivileged_userns` on Ubuntu.
+`docker/seccomp-chromium.json` is Docker's default seccomp profile with these changes:
 
-SearXNG is published on `127.0.0.1:4000` only, so other machines cannot reach it directly. It reads `./searxng` through a read-only mount, so the files there must be readable by the container. Its image is pinned by tag and digest. To move the pin, choose a tag from the `searxng/searxng` repository, read its digest with `docker buildx imagetools inspect searxng/searxng:<tag>`, and replace both in the Compose file.
+- Two added rules for Chromium's own sandbox: one allows new user, process, and network namespaces, the other `chroot`. Other new namespaces stay blocked.
+- Processes can open only Unix, IPv4, IPv6, and netlink routing sockets. Other socket types, such as netfilter netlink (nf_tables) and packet sockets, are refused.
+- 32-bit system calls are refused, so 32-bit programs do not run in the container.
+
+The profile must stay beside the Compose file at that path. If web pages fail to load and the app log reports `No usable sandbox`, check that the profile is applied, and check whether the host restricts unprivileged user namespaces, for example with `sysctl kernel.apparmor_restrict_unprivileged_userns` on Ubuntu.
+
+SearXNG is published on `127.0.0.1:4000` only, so other machines cannot reach it directly. Its container runs as the image's `searxng` user (UID 977) with no Linux capabilities, `no-new-privileges`, and a read-only root filesystem, and is limited to 1 GB of memory and 512 processes and threads. Its caches are held in memory and emptied when the container stops. It reads `./searxng` through a read-only mount, so UID 977 must be able to read that directory and its files; `chmod -R a+rX searxng` grants that. Its image is pinned by tag and digest. To move the pin, choose a tag from the `searxng/searxng` repository, read its digest with `docker buildx imagetools inspect searxng/searxng:<tag>`, and replace both in the Compose file.
 
 To enable Docker-backed code execution in Compose:
 

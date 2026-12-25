@@ -4,31 +4,31 @@
   "archMap": [
     {
       "architecture": "SCMP_ARCH_X86_64",
-      "subArchitectures": ["SCMP_ARCH_X86", "SCMP_ARCH_X32"]
+      "subArchitectures": null
     },
     {
       "architecture": "SCMP_ARCH_AARCH64",
-      "subArchitectures": ["SCMP_ARCH_ARM"]
+      "subArchitectures": null
     },
     {
       "architecture": "SCMP_ARCH_MIPS64",
-      "subArchitectures": ["SCMP_ARCH_MIPS", "SCMP_ARCH_MIPS64N32"]
+      "subArchitectures": null
     },
     {
       "architecture": "SCMP_ARCH_MIPS64N32",
-      "subArchitectures": ["SCMP_ARCH_MIPS", "SCMP_ARCH_MIPS64"]
+      "subArchitectures": null
     },
     {
       "architecture": "SCMP_ARCH_MIPSEL64",
-      "subArchitectures": ["SCMP_ARCH_MIPSEL", "SCMP_ARCH_MIPSEL64N32"]
+      "subArchitectures": null
     },
     {
       "architecture": "SCMP_ARCH_MIPSEL64N32",
-      "subArchitectures": ["SCMP_ARCH_MIPSEL", "SCMP_ARCH_MIPSEL64"]
+      "subArchitectures": null
     },
     {
       "architecture": "SCMP_ARCH_S390X",
-      "subArchitectures": ["SCMP_ARCH_S390"]
+      "subArchitectures": null
     },
     {
       "architecture": "SCMP_ARCH_RISCV64",
@@ -50,12 +50,12 @@
           "op": "SCMP_CMP_MASKED_EQ"
         }
       ],
-      "comment": "Chromium's sandbox, 1 of 2 additions to moby's default profile (https://github.com/moby/profiles/blob/9ee3204f0d0cfa19ca2c6a7b0fcf5a2b353954ae/seccomp/default.json): new user, pid and net namespaces, but not mount, cgroup, uts or ipc."
+      "comment": "Chromium's sandbox, change 1 of 4 to moby's default profile (https://github.com/moby/profiles/blob/9ee3204f0d0cfa19ca2c6a7b0fcf5a2b353954ae/seccomp/default.json): new user, pid and net namespaces, but not mount, cgroup, uts or ipc."
     },
     {
       "names": ["chroot"],
       "action": "SCMP_ACT_ALLOW",
-      "comment": "Chromium's sandbox, 2 of 2 additions: chroot inside its own user namespace."
+      "comment": "Chromium's sandbox, change 2 of 4: chroot inside its own user namespace."
     },
     {
       "names": [
@@ -368,7 +368,6 @@
         "signalfd4",
         "sigprocmask",
         "sigreturn",
-        "socketcall",
         "splice",
         "stat",
         "stat64",
@@ -437,40 +436,8 @@
           "value": 3,
           "op": "SCMP_CMP_LT"
         }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 7,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 8,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 9,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
+      ],
+      "comment": "Kernel attack surface, change 3 of 4: only AF_UNIX, AF_INET, AF_INET6 and NETLINK_ROUTE sockets, and only AF_UNIX socket pairs. moby allows nearly every family."
     },
     {
       "names": ["socket"],
@@ -489,274 +456,16 @@
       "args": [
         {
           "index": 0,
-          "value": 13,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 14,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 15,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
           "value": 16,
           "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
+        },
         {
-          "index": 0,
-          "value": 17,
+          "index": 2,
+          "value": 0,
           "op": "SCMP_CMP_EQ"
         }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 18,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 21,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 22,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 24,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 26,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 27,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 28,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 29,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 30,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 31,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 32,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 33,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 35,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 36,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 39,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 41,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 42,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 43,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 44,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socket"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 45,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
+      ],
+      "comment": "Change 4 of 4: every subArchitectures above is null and socketcall is not allowed. 32-bit calls and socketcall would bypass the socket rules, because seccomp cannot read the arguments socketcall takes by pointer."
     },
     {
       "names": ["socketpair"],
@@ -765,17 +474,6 @@
         {
           "index": 0,
           "value": 1,
-          "op": "SCMP_CMP_EQ"
-        }
-      ]
-    },
-    {
-      "names": ["socketpair"],
-      "action": "SCMP_ACT_ALLOW",
-      "args": [
-        {
-          "index": 0,
-          "value": 30,
           "op": "SCMP_CMP_EQ"
         }
       ]

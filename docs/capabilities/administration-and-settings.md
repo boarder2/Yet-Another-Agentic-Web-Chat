@@ -43,7 +43,7 @@ See [Models and providers](./models-and-providers.md) for the provider capabilit
 
 ## MCP server administration
 
-Add a server name and URL, choose Auto, Streamable HTTP, or SSE transport, and configure no auth, bearer/API-key-style auth, OAuth client credentials, or interactive OAuth as supported by the server. Additional request headers can be stored for servers that need them. Secret values are write-only in the UI and encrypted at rest.
+Add a server name and URL, choose Auto, Streamable HTTP, or SSE transport, and configure no auth, bearer/API-key-style auth, OAuth client credentials, or interactive OAuth as supported by the server. Enter the server's final URL: a redirect to a different host or port is refused. Additional request headers can be stored for servers that need them. Secret values are write-only in the UI and encrypted at rest.
 
 For each server you can enable or disable it, test the connection, authorize OAuth, refresh discovered tools, and set workspace scope. A server with no workspace scope is available to all chats; a scoped server can be made visible in unscoped chats with **visible in general chat**. Each discovered tool has its own enabled switch and either **Ask** or **Auto-run** approval policy.
 

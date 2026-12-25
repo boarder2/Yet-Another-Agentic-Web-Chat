@@ -44,6 +44,12 @@ docker compose up -d
 
 A deployment that keeps its own copy of `docker-compose.yaml` must carry over the release's Compose settings and place `docker/seccomp-chromium.json` beside the file. Update the Compose file and the app image together: the read-only container can store downloaded models only with an image that contains `/home/yaawc/model-cache`. SearXNG needs a secret, so a copy of `searxng/settings.yml` without `secret_key` also needs the Compose file's SearXNG `entrypoint`, or `SEARXNG_SECRET`.
 
+When carrying over the settings, check these:
+
+- Take `docker/seccomp-chromium.json` from the same release as the Compose file. An older copy still works but allows more system calls.
+- `config.toml` is mounted with `:ro`.
+- The SearXNG service sets `user`, `cap_drop`, `security_opt`, `read_only`, `tmpfs`, `pids_limit`, and `mem_limit`. Copy them together: the read-only container needs the `tmpfs` paths.
+
 Before running `git pull`, check who owns `searxng/`. If it belongs to the SearXNG container's user, take it back first, or the pull stops partway with a permission error:
 
 ```bash
@@ -51,6 +57,14 @@ sudo chown -R "$(id -u):$(id -g)" searxng
 ```
 
 If a pull already failed that way, run the same command, then `git stash -u` and pull again. The stash holds the partly updated files and any local edits.
+
+SearXNG runs as UID 977 and does not start if it cannot read `searxng/` and its files. After pulling, make them readable:
+
+```bash
+chmod -R a+rX searxng
+```
+
+This also lets other local users on the host read those files. Keep SearXNG's secret out of `settings.yml`; set `SEARXNG_SECRET` in a private `.env` file beside the Compose file instead.
 
 A deployment behind a reverse proxy must set `BASE_URL` to the public address, port included, unless the proxy passes the original `Host`. Otherwise browser writes, such as sending a message or saving a setting, are refused with a `403`.
 

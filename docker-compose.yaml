@@ -1,6 +1,17 @@
 services:
   searxng:
     image: docker.io/searxng/searxng:2026.12.25-9d6818d9a@sha256:a49d5072fcdf5a5b3e907815e65103e44a155be986a8d92d617a5f6f38b39cf2
+    user: searxng # the image defaults to root
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges
+    read_only: true
+    tmpfs:
+      - /tmp # engine caches
+      - /var/cache/searxng:uid=977,gid=977
+    pids_limit: 512
+    mem_limit: 1g
     # Uses SEARXNG_SECRET when set, otherwise a random secret per start.
     entrypoint:
       - /bin/sh
@@ -12,7 +23,6 @@ services:
         exec /usr/local/searxng/entrypoint.sh
     environment:
       - SEARXNG_SECRET
-      - FORCE_OWNERSHIP=false # leave ./searxng owned by the host user
     volumes:
       - ./searxng:/etc/searxng:ro
     ports:
@@ -27,7 +37,7 @@ services:
       - ALL
     security_opt:
       - no-new-privileges
-      # Docker's default profile plus the namespaces and chroot Chromium's sandbox needs.
+      # Docker's default profile plus what Chromium's sandbox needs, minus most socket types.
       - seccomp=./docker/seccomp-chromium.json
     read_only: true
     tmpfs:
@@ -54,7 +64,7 @@ services:
     volumes:
       - app-data:/home/yaawc/data # single user-data volume
       - model-cache:/home/yaawc/model-cache # downloaded embedding and voice models
-      - ./config.toml:/home/yaawc/config.toml # config bind mount (unchanged)
+      - ./config.toml:/home/yaawc/config.toml:ro
       # Legacy: drains old uploads into app-data on first start. Remove next release.
       - uploads:/home/yaawc/uploads-legacy
       # Uncomment below to enable sandboxed code execution.

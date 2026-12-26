@@ -44,6 +44,7 @@ export type SectionKey =
   | 'memory'
   | 'mcp-servers'
   | 'retention'
+  | 'security'
   | 'skills'
   | 'persona-prompts'
   | 'research-methodologies'
@@ -82,6 +83,7 @@ export const SETTINGS_SECTIONS: {
     group: 'General',
   },
   { key: 'retention', label: 'Retention', group: 'General' },
+  { key: 'security', label: 'Security', group: 'General' },
   { key: 'skills', label: 'Skills', group: 'General' },
   { key: 'voice', label: 'Voice', group: 'General' },
   { key: 'default-search', label: 'Default Search', group: 'AI Models' },

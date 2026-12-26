@@ -10,6 +10,7 @@ import ThemeController from '@/components/theme/Controller';
 import { THEME_BOOT_SCRIPT } from '@/lib/theme/apply';
 import SettingsModalProvider from '@/components/settings/SettingsModalProvider';
 import EncryptionGate from '@/components/EncryptionGate';
+import SessionModal from '@/components/auth/SessionModal';
 import Providers from './providers';
 
 const montserrat = Montserrat({
@@ -51,6 +52,7 @@ export default function RootLayout({
               <SettingsModalProvider>
                 <Sidebar>{children}</Sidebar>
               </SettingsModalProvider>
+              <SessionModal />
             </EncryptionGate>
             <Toaster
               toastOptions={{

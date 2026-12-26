@@ -7,6 +7,7 @@ import { useSettingsModal } from '@/components/settings/SettingsModalProvider';
 import ComposerActionButton from '@/components/MessageInputActions/ComposerActionButton';
 import ComposerOptionRow from '@/components/MessageInputActions/ComposerOptionRow';
 import ComposerPopover from '@/components/MessageInputActions/ComposerPopover';
+import { clientFetch } from '@/lib/api/client';
 
 interface SystemPromptSelectorProps {
   selectedPromptIds: string[];
@@ -66,7 +67,7 @@ const PromptPanel = ({
     const fetchPrompts = async () => {
       try {
         setIsLoading(true);
-        const response = await fetch('/api/system-prompts');
+        const response = await clientFetch('/api/system-prompts');
         if (response.ok) {
           const prompts = await response.json();
           if (active) setAvailablePrompts(prompts);

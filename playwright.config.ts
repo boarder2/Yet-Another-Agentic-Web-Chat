@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import path from 'path';
+import { INSECURE_HOST, PASSPHRASE } from './e2e/utils/auth';
 
 const TEST_DATA_DIR = path.resolve('./e2e/.test-data');
 // Minimal, committed config so the suite never reads the developer's real
@@ -14,6 +15,12 @@ const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? `http://localhost:${PORT}`;
 const UNCONFIGURED_PORT = String(Number(PORT) + 1);
 const UNCONFIGURED_BASE_URL = `http://localhost:${UNCONFIGURED_PORT}`;
 const UNCONFIGURED_DATA_DIR = path.resolve('./e2e/.test-data-unconfigured');
+
+// Third server for the `auth` project: a password is instance-wide, so setting
+// one on the main server would lock every other spec out.
+const AUTH_PORT = String(Number(PORT) + 2);
+const AUTH_BASE_URL = `http://localhost:${AUTH_PORT}`;
+const AUTH_DATA_DIR = path.resolve('./e2e/.test-data-auth');
 
 export default defineConfig({
   testDir: './e2e',
@@ -48,7 +55,7 @@ export default defineConfig({
         // Required for credential encryption (src/lib/encryption.ts). Supplied
         // via env rather than the shared config.toml so tests never depend on —
         // or need to seed — a real passphrase.
-        ENCRYPTION_PASSPHRASE: 'e2e-test-passphrase-not-a-secret',
+        ENCRYPTION_PASSPHRASE: PASSPHRASE,
         // Bind all interfaces so the readiness check on localhost connects even
         // when the container's HOSTNAME resolves to a non-loopback address.
         HOSTNAME: '0.0.0.0',
@@ -80,6 +87,23 @@ export default defineConfig({
         ENCRYPTION_PASSPHRASE: '',
       },
       url: UNCONFIGURED_BASE_URL,
+      reuseExistingServer: false,
+      timeout: 120_000,
+      stdout: 'ignore',
+      stderr: 'pipe',
+    },
+    {
+      command: `rm -rf ${AUTH_DATA_DIR} && mkdir -p ${AUTH_DATA_DIR} && npx drizzle-kit push && node e2e/seed-settings.mjs && node .next/standalone/server.js`,
+      env: {
+        DATA_DIR: AUTH_DATA_DIR,
+        YAAWC_TEST_MODE: 'true',
+        BASE_URL: 'http://localhost:3000',
+        ENCRYPTION_PASSPHRASE: PASSPHRASE,
+        HOSTNAME: '0.0.0.0',
+        PORT: AUTH_PORT,
+        CONFIG_PATH: TEST_CONFIG,
+      },
+      url: AUTH_BASE_URL,
       reuseExistingServer: false,
       timeout: 120_000,
       stdout: 'ignore',
@@ -125,6 +149,24 @@ export default defineConfig({
       name: 'encryption-gate',
       testDir: 'e2e/encryption-gate',
       use: { ...devices['Desktop Chrome'], baseURL: UNCONFIGURED_BASE_URL },
+    },
+    {
+      // Every spec sets the one password of the third webServer, so they take
+      // turns. Nothing else uses that server: no other project has to wait.
+      name: 'auth',
+      testDir: 'e2e/auth',
+      fullyParallel: false,
+      workers: 1,
+      use: {
+        ...devices['Desktop Chrome'],
+        baseURL: AUTH_BASE_URL,
+        launchOptions: {
+          // A plain-HTTP host that, unlike localhost, browsers do not trust
+          // with Secure cookies. It exists only in this browser.
+          args: [`--host-resolver-rules=MAP ${INSECURE_HOST} 127.0.0.1`],
+          env: { ...process.env, no_proxy: INSECURE_HOST },
+        },
+      },
     },
   ],
 });

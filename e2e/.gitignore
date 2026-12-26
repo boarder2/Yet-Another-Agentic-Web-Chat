@@ -3,3 +3,4 @@ playwright-report/
 .auth/
 .test-data/
 .test-data-unconfigured/
+.test-data-auth/

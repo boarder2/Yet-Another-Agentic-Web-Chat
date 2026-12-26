@@ -1,67 +1,11 @@
-import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
+import {
+  openEmbed,
+  received,
+  send,
+  waitForMessage,
+} from '../utils/embedParent';
 import { seedWorkspace } from '../utils/seed';
-
-// Stands in for the extension's sidebar shell: frames the embed on the app's
-// own origin (allowed only in test mode) and drives the bridge from the page.
-const PARENT = '/__e2e/embed-parent';
-
-const parentHtml = (
-  src: string,
-) => `<!doctype html><html><body style="margin:0">
-<iframe id="embed" src="${src}" style="width:440px;height:860px;border:0"></iframe>
-<script>
-  const received = [];
-  let port = null;
-  window.__bridge = { received, send: (m) => port.postMessage(m) };
-  const frame = document.getElementById('embed');
-  // The embed may not listen yet when the frame loads: retry the handshake.
-  const timer = setInterval(() => {
-    if (port) return clearInterval(timer);
-    const channel = new MessageChannel();
-    channel.port1.onmessage = (e) => {
-      port = port || channel.port1;
-      if (port === channel.port1) received.push(e.data);
-    };
-    frame.contentWindow.postMessage({ v: 1, type: 'hello', private: false }, '*', [channel.port2]);
-  }, 200);
-</script></body></html>`;
-
-type Msg = { type: string; [key: string]: unknown };
-
-async function openEmbed(page: Page, src = '/embed/chat') {
-  await page.route(`**${PARENT}`, (route) =>
-    route.fulfill({ contentType: 'text/html', body: parentHtml(src) }),
-  );
-  await page.goto(PARENT);
-  await waitForMessage(page, 'ready');
-  return page.frameLocator('#embed');
-}
-
-const received = (page: Page) =>
-  page.evaluate(
-    () =>
-      (window as unknown as { __bridge: { received: Msg[] } }).__bridge
-        .received,
-  );
-
-async function waitForMessage(page: Page, type: string): Promise<Msg> {
-  await expect
-    .poll(async () => (await received(page)).some((m) => m.type === type), {
-      timeout: 15_000,
-    })
-    .toBe(true);
-  return (await received(page)).find((m) => m.type === type)!;
-}
-
-const send = (page: Page, message: Record<string, unknown>) =>
-  page.evaluate(
-    (m) =>
-      (
-        window as unknown as { __bridge: { send(m: unknown): void } }
-      ).__bridge.send(m),
-    { v: 1, ...message },
-  );
 
 const TAB = { url: 'https://example.com/guide', title: 'Install guide' };
 
@@ -184,12 +128,13 @@ test.describe('browser extension embed', () => {
     expect(chatBodies[1].pageCaptureId).toEqual(expect.any(String));
     // The shell never sees the run end between the two turns, so a hidden
     // tab's frame survives until the held start has sent.
+    // An idle report may come first, from the chat mounting after `ready`.
     await expect
       .poll(async () =>
         (await received(page))
           .filter((m) => m.type === 'runState')
           .map((m) => m.live)
-          .filter((live, i, all) => live !== all[i - 1]),
+          .filter((live, i, all) => live !== (all[i - 1] ?? false)),
       )
       .toEqual([true, false]);
   });

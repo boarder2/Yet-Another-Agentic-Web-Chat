@@ -20,6 +20,7 @@ const filesKey = (scope: FileScope) =>
   ] as const;
 
 export const qk = {
+  session: ['session'] as const,
   config: ['config'] as const,
   settings: ['settings'] as const,
   models: ['models'] as const,

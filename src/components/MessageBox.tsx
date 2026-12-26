@@ -263,6 +263,7 @@ const MessageBox = ({
                           alt={img.fileName}
                           width={200}
                           height={160}
+                          unoptimized
                           className="max-h-40 max-w-[200px] h-auto object-cover rounded-surface border border-surface-2"
                         />
                       </button>

@@ -462,7 +462,7 @@ export const useDashboard = (): UseDashboardReturn => {
           const location = /\blocation\b/.test(codeSansComments)
             ? await requestLocationPermission()
             : undefined;
-          response = await fetch('/api/dashboard/process-code-widget', {
+          response = await clientFetch('/api/dashboard/process-code-widget', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

@@ -65,7 +65,9 @@ The suite does **not** read the developer's root `config.toml`. `playwright.conf
 
 Compatible-provider API coverage starts a disposable loopback HTTP server for `/v1/models`. The provider URL is resolved by the YAAWC server process/container, so `127.0.0.1` in that fixture means the same test environment as the app server, not the browser.
 
-Browser-extension embed specs frame `/embed/chat` from a test parent page on the app's own origin: in test mode the embed accepts a `hello` from any parent origin instead of only `moz-extension:`.
+Browser-extension embed specs frame `/embed/chat` from a test parent page on the app's own origin: in test mode the embed accepts a `hello` from any parent origin instead of only `moz-extension:`. `e2e/utils/embedParent.ts` is that page and its end of the bridge.
+
+Password specs live in `e2e/auth/` and run against their own webServer, because a password is instance-wide and would lock every other spec out. The project has one worker; each spec starts from `setPassword` or `removePassword` (`e2e/utils/auth.ts`), which work whatever the previous spec left behind and clear the attempt limits. `e2e/utils/seed.ts` helpers that write to the DB directly target the main server, so only its API-based ones work there. Sidebar specs frame the embed from `127.0.0.1` around `localhost`: two sites to a browser, so only the partitioned cookie gets through. `INSECURE_HOST` is a plain-HTTP host where the browser drops `Secure` cookies.
 
 Capability-grounding coverage uses the four `test-docs-*` variants above. They exercise the real non-toggleable `search_yaawc_docs` system tool; do not replace these calls with a mocked route, network service, embedding lookup, or a user-selectable tool.
 
@@ -100,6 +102,7 @@ e2e/
   api/            Pure HTTP specs (see e2e/api/CLAUDE.md)
   serial/         Specs that mutate shared, DB-synced settings — single-worker project, run mutually exclusive of every other spec
   encryption-gate/ Specs against the second, ENCRYPTION_PASSPHRASE-less webServer — the only place the "not configured" blocking gate can be exercised
+  auth/           Specs against the third, password-protected webServer — single-worker project
   evidence/       Before/after screenshot scenarios for review, own config, not part of the suite (see e2e/evidence/README.md)
   fixtures/       Extend @playwright/test — always import from here, never @playwright/test directly
   pages/          Page Object Models (add when a flow is reused across 3+ specs)
@@ -107,6 +110,7 @@ e2e/
   .auth/          Reserved for storage-state files (gitignored)
   .test-data/     Isolated test database (gitignored)
   .test-data-unconfigured/ Isolated test database for the encryption-gate project (gitignored)
+  .test-data-auth/ Isolated test database for the auth project (gitignored)
 ```
 
 See `e2e/COVERAGE.md` for the route/page → spec matrix and out-of-scope table.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   appUrl,
-  isYAAWCConfig,
+  isYAAWCSession,
   nextHealthState,
   parseSelectedPort,
   probeYAAWC,
@@ -16,16 +16,17 @@ const response = (payload: unknown, ok = true, status = 200) => ({
 });
 
 describe('YAAWC health identification', () => {
-  it('requires the config JSON marker', async () => {
-    const fetcher: Fetcher = async () => response({ chatModelProviders: [] });
+  it('identifies YAAWC by the session endpoint JSON', async () => {
+    const fetcher: Fetcher = async () =>
+      response({ encryptionConfigured: true });
     await expect(
       probeYAAWC('http://localhost:5005', { fetcher }),
     ).resolves.toMatchObject({
       healthy: true,
       identified: true,
     });
-    expect(isYAAWCConfig({})).toBe(false);
-    expect(isYAAWCConfig({ chatModelProviders: null })).toBe(true);
+    expect(isYAAWCSession({})).toBe(false);
+    expect(isYAAWCSession({ encryptionConfigured: false })).toBe(true);
   });
 
   it('does not identify a non-YAAWC HTTP service', async () => {

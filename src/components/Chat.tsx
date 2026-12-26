@@ -31,6 +31,7 @@ import { useRemoveSteer, useSteerRun } from '@/lib/hooks/api/useActiveRuns';
 import type { PendingSteer } from '@/lib/streaming/reducer';
 import { useEmbedBridge } from '@/lib/browserExtension/EmbedBridgeProvider';
 import { cn } from '@/lib/utils';
+import { clientFetch } from '@/lib/api/client';
 
 const PROSE_BLOCKS = 'p,h1,h2,h3,h4,h5,h6,ul,ol,table,blockquote,pre';
 
@@ -445,7 +446,7 @@ const Chat = ({
   const handleCancel = async () => {
     if (!currentMessageId) return;
     try {
-      await fetch('/api/chat/cancel', {
+      await clientFetch('/api/chat/cancel', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messageId: currentMessageId }),

@@ -23,7 +23,9 @@ import {
 } from '@/lib/hooks/api/useSettings';
 
 let installed = false;
-let hydrated = false;
+// The hydration in progress, if any, so callers can share it.
+let hydration: Promise<void> | null = null;
+let latestHydration = 0;
 // While true, cache writes (from applying server values) must NOT persist back.
 let hydrating = false;
 // Whether hydration has reconciled with the server (or given up offline).
@@ -84,7 +86,9 @@ function markHydrated() {
   }
 }
 
-const pending = new Set<string>();
+// Replaced, not cleared, when the cache is wiped: a save still in flight then
+// re-queues its keys into the old set, where they are forgotten.
+let pending = new Set<string>();
 // Keys whose normal (non-keepalive) PATCH is currently awaiting a response.
 // Tracked so the pagehide keepalive flush can re-send them if the browser
 // aborts the in-flight request on unload.
@@ -116,17 +120,27 @@ function readRaw(key: string): string | null {
 // for the keys it has; local-only keys are backed up) instead of letting the
 // server delete keys it happens not to have. Once set, the server is
 // authoritative and cross-device deletions propagate.
+//
+// Absent, it also means the DB was never loaded into this cache (a new browser,
+// or one wiped by a sign-out), so writes are not recorded: components fill an
+// empty cache with defaults, which must not replace or delete stored settings.
+// Once loaded, the backfill still uploads such a default if the DB lacks the key.
 const SETTINGS_MIGRATED_MARKER = 'settingsDbMigrated';
 
 function isMigrationComplete(): boolean {
   return readRaw(SETTINGS_MIGRATED_MARKER) === 'true';
 }
 
-function markMigrationComplete() {
+/** Whether the DB has been loaded into this cache since it was last empty. */
+function isCacheLoaded(): boolean {
+  return readRaw(SETTINGS_MIGRATED_MARKER) !== null;
+}
+
+function markCache(state: 'loaded' | 'true') {
   // Goes through the patched setItem, but record() ignores non-migrated keys,
   // so this never syncs to the DB (keeping the marker per-browser).
   try {
-    localStorage.setItem(SETTINGS_MIGRATED_MARKER, 'true');
+    localStorage.setItem(SETTINGS_MIGRATED_MARKER, state);
   } catch {
     // Best-effort; if storage is unavailable the next load simply re-merges.
   }
@@ -159,14 +173,17 @@ function flush(): Promise<void> {
   currentFlush = (async () => {
     try {
       while (pending.size > 0) {
-        const keys = [...pending];
-        pending.clear();
+        // Wiped since they were recorded: every value would be sent as null.
+        if (!isCacheLoaded()) return forgetUnsaved();
+        const queue = pending;
+        const keys = [...queue];
+        queue.clear();
         for (const key of keys) inFlight.add(key);
         try {
           await patchSettings(buildPatch(keys));
         } catch (error) {
           // Re-queue on failure and stop; a later write (or pagehide) retries.
-          for (const key of keys) pending.add(key);
+          for (const key of keys) queue.add(key);
           throw error;
         } finally {
           for (const key of keys) inFlight.delete(key);
@@ -193,8 +210,15 @@ export async function flushSettings(): Promise<void> {
   await flush();
 }
 
+function forgetUnsaved() {
+  pending = new Set();
+  inFlight.clear();
+  if (flushTimer) clearTimeout(flushTimer);
+  flushTimer = null;
+}
+
 function record(key: string) {
-  if (hydrating || !isMigratedSettingKey(key)) return;
+  if (hydrating || !isMigratedSettingKey(key) || !isCacheLoaded()) return;
   pending.add(key);
   scheduleFlush();
 }
@@ -246,17 +270,24 @@ export function installSettingsPersistence() {
   // Re-pull from the DB when the tab regains focus so changes made on another
   // device land here (the once-per-load hydration can't do this on its own).
   window.addEventListener('focus', () => void resyncSettingsFromDb());
+  // A null key means another tab signed out and cleared the cache. The fetch
+  // below is held until this tab is signed in again.
+  window.addEventListener('storage', (event) => {
+    if (event.key === null) void rehydrateSettings();
+  });
 }
 
 function flushOnExit() {
+  if (!isCacheLoaded()) return;
   // Union pending with keys whose normal (non-keepalive) PATCH may still be in
   // flight — the browser can abort that request on unload, so re-send with
   // keepalive. The upsert is idempotent, so a duplicate send is harmless.
-  const keys = [...new Set([...pending, ...inFlight])];
+  const queue = pending;
+  const keys = [...new Set([...queue, ...inFlight])];
   if (keys.length === 0) return;
-  pending.clear();
+  queue.clear();
   const requeue = () => {
-    for (const key of keys) pending.add(key);
+    for (const key of keys) queue.add(key);
   };
   try {
     void fetch('/api/settings', {
@@ -264,7 +295,9 @@ function flushOnExit() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(buildPatch(keys)),
       keepalive: true,
-    }).catch(requeue);
+    }).then((res) => {
+      if (!res.ok) requeue();
+    }, requeue);
   } catch {
     requeue();
   }
@@ -325,82 +358,102 @@ function applyServerValues(
  * server — the one-time client→server migration. After hydration the server is
  * authoritative and overwrites local values for the keys it returns.
  */
-export async function hydrateSettingsFromDb() {
-  if (hydrated || typeof window === 'undefined') return;
-  hydrated = true;
-
-  // The try/finally below only runs once the fetch settles. If it hangs (server
-  // reachable but unresponsive), the finally never fires and hydration-gated
-  // consumers (useDashboard) would suppress writes forever. This watchdog opens
-  // the gate regardless. markHydrated() is idempotent.
-  const watchdog = setTimeout(markHydrated, HYDRATION_WATCHDOG_MS);
-
-  try {
-    let server: Record<string, string>;
-    try {
-      server = await fetchSettings();
-    } catch {
-      // Offline / server error: keep using the local cache as-is. The migration
-      // marker stays unset so the next load retries the reconciliation.
-      return;
-    }
-
-    if (isMigrationComplete()) {
-      // Steady state: this browser has already reconciled with the DB, so the
-      // server is authoritative and deletions made elsewhere propagate.
-      if (
-        applyServerValues(server, { skipPending: true, removeAbsent: true })
-      ) {
-        emitSynced();
-      }
-      return;
-    }
-
-    // First reconciliation for THIS browser. The DB may already hold settings —
-    // seeded from config.toml on the server, or written by another device — but
-    // it does NOT necessarily reflect this browser's localStorage-only values
-    // (chat model, presets, personalization, TTS, dashboard, …). Merge instead
-    // of letting the server win outright: apply the server's values WITHOUT
-    // removeAbsent (so nothing local is deleted), then back up any migrated key
-    // the server is missing. Server values win for keys it has, matching the
-    // pre-migration runtime behavior where config.toml was authoritative.
-    const applied = applyServerValues(server, {
-      skipPending: true,
-      removeAbsent: false,
+export function hydrateSettingsFromDb(): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve();
+  if (hydration) return hydration;
+  // Settles after the watchdog at the latest: if the fetch hangs (server
+  // reachable but unresponsive), hydration-gated consumers would otherwise wait
+  // forever. The load still applies if it arrives later.
+  const run = new Promise<void>((resolve) => {
+    const watchdog = setTimeout(resolve, HYDRATION_WATCHDOG_MS);
+    void hydrate().finally(() => {
+      clearTimeout(watchdog);
+      resolve();
     });
-
-    // Only send non-null values — backfill must NEVER delete. A null for a
-    // locally-unset key could otherwise wipe a row another device wrote during
-    // the migration window.
-    const patch: SettingsPatch = {};
-    for (const key of MIGRATED_SETTING_KEYS) {
-      if (key in server) continue; // already applied from the server above
-      const value = readRaw(key);
-      if (value !== null) patch[key] = value; // local-only → preserve it
-    }
-
-    if (Object.keys(patch).length > 0) {
-      try {
-        await patchSettings(patch);
-      } catch {
-        // Couldn't upload this browser's local-only values. Leave the marker
-        // unset so the next load retries BEFORE the server is ever allowed to
-        // delete keys it doesn't have (resync is gated on the marker too).
-        if (applied) emitSynced();
-        return;
-      }
-    }
-
-    // Reconciliation succeeded: the DB now reflects this browser's settings, so
-    // future loads/resyncs may treat the server as authoritative.
-    markMigrationComplete();
-    if (applied || Object.keys(patch).length > 0) emitSynced();
-  } finally {
-    clearTimeout(watchdog);
-    // Signal completion on every exit path (including offline) so
-    // hydration-gated consumers unblock and never permanently withhold writes.
+  }).then(() => {
+    if (hydration === run) hydration = null;
+    // On every exit path (including offline), so hydration-gated consumers
+    // unblock and never permanently withhold writes.
     markHydrated();
+  });
+  hydration = run;
+  return run;
+}
+
+/** Fill the cache again after it was wiped. */
+export function rehydrateSettings(): Promise<void> {
+  forgetUnsaved();
+  hydration = null;
+  return hydrateSettingsFromDb();
+}
+
+async function hydrate() {
+  const run = ++latestHydration;
+  let server: Record<string, string>;
+  try {
+    server = await fetchSettings();
+  } catch {
+    // Offline / server error: keep using the local cache as-is. The migration
+    // marker is untouched, so the next load or re-sync retries.
+    return;
   }
+  // A slow load must not put old values over those of a later one.
+  if (run !== latestHydration) return;
+
+  if (isMigrationComplete()) {
+    // Steady state: this browser has already reconciled with the DB, so the
+    // server is authoritative and deletions made elsewhere propagate.
+    if (applyServerValues(server, { skipPending: true, removeAbsent: true })) {
+      emitSynced();
+    }
+    return;
+  }
+
+  // First reconciliation for THIS browser. The DB may already hold settings —
+  // seeded from config.toml on the server, or written by another device — but
+  // it does NOT necessarily reflect this browser's localStorage-only values
+  // (chat model, presets, personalization, TTS, dashboard, …). Merge instead
+  // of letting the server win outright: apply the server's values WITHOUT
+  // removeAbsent (so nothing local is deleted), then back up any migrated key
+  // the server is missing. Server values win for keys it has, matching the
+  // pre-migration runtime behavior where config.toml was authoritative.
+  const applied = applyServerValues(server, {
+    skipPending: true,
+    removeAbsent: false,
+  });
+
+  // Saves are allowed from here on, so views holding older values must re-read
+  // now rather than after the upload below.
+  markCache('loaded');
+  if (applied) emitSynced();
+
+  // Only send non-null values — backfill must NEVER delete. A null for a
+  // locally-unset key could otherwise wipe a row another device wrote during
+  // the migration window.
+  const patch: SettingsPatch = {};
+  for (const key of MIGRATED_SETTING_KEYS) {
+    if (key in server) continue; // already applied from the server above
+    const value = readRaw(key);
+    if (value !== null) patch[key] = value; // local-only → preserve it
+  }
+
+  if (Object.keys(patch).length > 0) {
+    try {
+      await patchSettings(patch);
+    } catch {
+      // Couldn't upload this browser's local-only values. The marker stays at
+      // 'loaded', so the next load or resync retries BEFORE the server is ever
+      // allowed to delete keys it doesn't have.
+      return;
+    }
+  }
+
+  // Wiped during the upload: this cache is empty again.
+  if (run !== latestHydration || !isCacheLoaded()) return;
+
+  // Reconciliation succeeded: the DB now reflects this browser's settings, so
+  // future loads/resyncs may treat the server as authoritative.
+  markCache('true');
 }
 
 // Re-sync state: a throttle so a burst of focus/visibility events does at most
@@ -416,20 +469,20 @@ const RESYNC_MIN_INTERVAL_MS = 2_000;
  * with an unflushed local write so it never clobbers a pending local change.
  */
 export async function resyncSettingsFromDb() {
-  // Gated on the migration marker as well: until this browser has reconciled its
-  // local-only settings up to the DB, a removeAbsent resync could delete keys the
-  // server doesn't have yet (e.g. a backfill that failed on first hydration).
-  if (
-    typeof window === 'undefined' ||
-    !settingsHydrated ||
-    !isMigrationComplete() ||
-    resyncInFlight
-  ) {
+  if (typeof window === 'undefined' || !settingsHydrated || resyncInFlight) {
     return;
   }
   const now = Date.now();
   if (now - lastResync < RESYNC_MIN_INTERVAL_MS) return;
+  // Until this browser has reconciled its local-only settings up to the DB, a
+  // removeAbsent resync could delete keys the server doesn't have yet. Retry the
+  // reconciliation instead.
+  if (!isMigrationComplete()) {
+    lastResync = now;
+    return hydrateSettingsFromDb();
+  }
   resyncInFlight = true;
+  const latest = latestHydration;
   try {
     let server: Record<string, string>;
     try {
@@ -437,6 +490,8 @@ export async function resyncSettingsFromDb() {
     } catch {
       return; // Offline / transient error: keep the local cache as-is.
     }
+    // Wiped, and perhaps loaded again, since the request went out.
+    if (!isMigrationComplete() || latest !== latestHydration) return;
     lastResync = Date.now();
     if (applyServerValues(server, { skipPending: true, removeAbsent: true })) {
       emitSynced();

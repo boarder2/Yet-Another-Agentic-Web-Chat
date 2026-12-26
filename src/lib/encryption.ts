@@ -3,6 +3,7 @@ import 'server-only';
 import {
   createCipheriv,
   createDecipheriv,
+  createHmac,
   randomBytes,
   scryptSync,
 } from 'crypto';
@@ -52,6 +53,11 @@ function getKeyBuffer(): Buffer {
   const key = scryptSync(passphrase, KDF_SALT, KEY_LENGTH);
   cachedKey = { passphrase, key };
   return key;
+}
+
+/** A key for a purpose other than encryption; it changes with the passphrase. */
+export function deriveKey(label: string): Buffer {
+  return createHmac('sha256', getKeyBuffer()).update(label).digest();
 }
 
 /** Encrypt a plaintext string, returning `ivHex:authTagHex:ciphertextHex`. */

@@ -125,10 +125,7 @@ const checkConfig = async (
   onOpenApiKeys: () => void,
 ) => {
   try {
-    let chatModel = localStorage.getItem('chatModel');
-    let chatModelProvider = localStorage.getItem('chatModelProvider');
-
-    const providers = await fetch(`/api/models`, {
+    const providers = await clientFetch(`/api/models`, {
       headers: { 'Content-Type': 'application/json' },
     }).then(async (res) => {
       if (!res.ok)
@@ -139,6 +136,10 @@ const checkConfig = async (
     });
 
     const chatModelProviders = providers.chatModelProviders ?? {};
+    // Read only now, with no await before the write below: settings that load
+    // during the request must not be replaced by the default.
+    let chatModel = localStorage.getItem('chatModel');
+    let chatModelProvider = localStorage.getItem('chatModelProvider');
     const hasPersistedSelection =
       chatModel !== null || chatModelProvider !== null;
 
@@ -225,7 +226,7 @@ const loadMessages = async (
   /** The monitor the chat belongs to, as its main chat or one of its checks. */
   monitor?: MonitorLink | null;
 }> => {
-  const res = await fetch(`/api/chats/${chatId}`, {
+  const res = await clientFetch(`/api/chats/${chatId}`, {
     method: 'GET',
     headers: {
       'Content-Type': 'application/json',
@@ -657,7 +658,7 @@ const ChatWindow = ({
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/config')
+    clientFetch('/api/config')
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled || !data) return;
@@ -895,7 +896,7 @@ const ChatWindow = ({
 
     let res: Response;
     try {
-      res = await fetch(
+      res = await clientFetch(
         `/api/chat/runs/${userMessageId}/stream?from=0&chatId=${chatId}`,
         { signal: abortController.signal },
       );
@@ -964,7 +965,7 @@ const ChatWindow = ({
       ),
     }));
     try {
-      const res = await fetch('/api/chat/runs/resume', {
+      const res = await clientFetch('/api/chat/runs/resume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1128,7 +1129,7 @@ const ChatWindow = ({
           // For awaiting_user runs: directly fetch pending approvals from DB so the
           // input prompts are restored even if the SSE stream is gone (server restart).
           if (activeRunStatus === 'awaiting_user' && chatId) {
-            fetch(`/api/approvals/pending?chatId=${chatId}`)
+            clientFetch(`/api/approvals/pending?chatId=${chatId}`)
               .then((r) => r.json())
               .then(
                 (data: {
@@ -2140,7 +2141,7 @@ const ChatWindow = ({
         'systemReasoningEffort',
       );
 
-      const res = await fetch('/api/chat/compact', {
+      const res = await clientFetch('/api/chat/compact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -2318,7 +2319,7 @@ const ChatWindow = ({
                         return updated;
                       });
                       try {
-                        const res = await fetch('/api/chat/runs/resume', {
+                        const res = await clientFetch('/api/chat/runs/resume', {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({
@@ -2347,7 +2348,7 @@ const ChatWindow = ({
                         return updated;
                       });
                       try {
-                        const res = await fetch('/api/chat/runs/resume', {
+                        const res = await clientFetch('/api/chat/runs/resume', {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({
@@ -2389,7 +2390,7 @@ const ChatWindow = ({
                         return updated;
                       });
                       try {
-                        const res = await fetch('/api/chat/runs/resume', {
+                        const res = await clientFetch('/api/chat/runs/resume', {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({
@@ -2473,7 +2474,7 @@ const ChatWindow = ({
                         );
                       }
                       try {
-                        const res = await fetch('/api/chat/runs/resume', {
+                        const res = await clientFetch('/api/chat/runs/resume', {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({

@@ -217,8 +217,8 @@ const Sidebar = ({ children }: { children: React.ReactNode }) => {
     },
   ];
 
-  // The browser extension's sidebar embed renders the chat alone.
-  if (segments[0] === 'embed') {
+  // The sign-in page and the browser extension's sidebar embed stand alone.
+  if (segments[0] === 'embed' || segments[0] === 'login') {
     return <main className="bg-bg min-h-screen px-2">{children}</main>;
   }
 

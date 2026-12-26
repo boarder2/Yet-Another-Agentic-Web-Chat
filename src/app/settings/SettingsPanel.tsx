@@ -50,6 +50,7 @@ import AppearanceSection from './sections/AppearanceSection';
 import VoiceSection from './sections/VoiceSection';
 import MemorySection from './sections/MemorySection';
 import RetentionSection from './sections/RetentionSection';
+import SecuritySection from './sections/SecuritySection';
 import PersonaPromptsSection from './sections/PersonaPromptsSection';
 import ResearchMethodologiesSection from './sections/ResearchMethodologiesSection';
 import DefaultSearchSection from './sections/DefaultSearchSection';
@@ -67,6 +68,7 @@ import { CodeExecutionWarning } from '@/components/CodeExecutionWarning';
 import ConfirmModal from '@/components/ui/ConfirmModal';
 import { IconButton } from '@/components/ui/IconButton';
 import { ListLoading } from '@/components/ui/List';
+import { clientFetch } from '@/lib/api/client';
 
 // Stable default reference for useLocalStorageJSON (required by useSyncExternalStore).
 const EMPTY_HIDDEN_MODELS: HiddenModel[] = [];
@@ -439,7 +441,7 @@ export default function SettingsPanel({
         // picker; the memory model is its own DB-backed setting.
         localStorage.setItem(key, value.toString());
 
-        fetch('/api/memories/reindex', { method: 'POST' })
+        clientFetch('/api/memories/reindex', { method: 'POST' })
           .then((res) => {
             if (res.ok) {
               toast.success(
@@ -855,6 +857,8 @@ export default function SettingsPanel({
                 )}
 
                 {activeSection === 'retention' && <RetentionSection />}
+
+                {activeSection === 'security' && <SecuritySection />}
 
                 {activeSection === 'skills' && <SkillsSection />}
 

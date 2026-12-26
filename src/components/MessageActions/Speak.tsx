@@ -4,6 +4,7 @@ import { useSpeech } from 'react-text-to-speech';
 import { toSpeechText } from '@/lib/utils/contentStripping';
 import Select from '@/components/ui/Select';
 import { IconButton } from '@/components/ui/IconButton';
+import { clientFetch } from '@/lib/api/client';
 
 type Status = 'idle' | 'loading' | 'playing' | 'paused';
 type Engine = 'kokoro' | 'browser';
@@ -197,7 +198,7 @@ const Speak = ({
       : { text, voice };
 
     try {
-      const res = await fetch('/api/tts', {
+      const res = await clientFetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

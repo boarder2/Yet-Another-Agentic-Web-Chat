@@ -5,7 +5,7 @@ Update a deployment from a reviewed release, not from an unexamined image or wor
 ## Before an update
 
 1. Review the release notes for the target release. Look for database migrations, required configuration changes, image requirements, and known rollback limits.
-2. Finish or cancel every chat run that is `running` or `awaiting_user` before replacing the deployment. These turns depend on their active LangGraph checkpoint and are not an update-safe handoff; use `/api/chat/runs/active` to confirm the active-run list is empty before proceeding.
+2. Finish or cancel every chat run that is `running` or `awaiting_user` before replacing the deployment. These turns depend on their active LangGraph checkpoint and are not an update-safe handoff; open `/api/chat/runs/active` in a browser, signed in if YAAWC has a password, to confirm the active-run list is empty before proceeding.
 3. Choose a stable semver image tag or commit/tag. The Compose file uses `boarder2/yaawc:latest`, which is a mutable channel; it is convenient for tracking the default published channel but is not reproducible. Prefer a pinned semver tag or image digest for production, and record the previous value for rollback.
 4. Stop writes while taking the backup. Preserve the SQLite database, uploads, workspace-file blobs, the SearXNG configuration directory, and the exact `config.toml` or environment source that contains the passphrase.
 5. Store the passphrase separately from the database backup. It is required to decrypt credentials after the update; changing it is not an update procedure.
@@ -87,8 +87,10 @@ Check the container state and startup log before treating the update as complete
 ```bash
 docker compose ps
 docker compose logs --no-color --tail=200 app
-curl -f http://localhost:5005/api/config
+curl -f http://localhost:5005/api/auth/session
 ```
+
+The last command works without signing in, whether or not a password is set.
 
 Then open the application and verify that existing chats, uploads, workspace files, credentials, model discovery, search, and any enabled Docker-backed tools behave as expected. A successful HTTP response alone does not prove that the correct data volume or configuration was mounted. Confirm that `DATA_DIR`, `CONFIG_PATH`, and the passphrase source are unchanged. The Settings dialog header shows the running build's commit SHA and build date, so an operator can confirm which build is live, which matters because `latest` is a moving channel; only the Docker workflow supplies the SHA, so any image built without `--build-arg NEXT_PUBLIC_BUILD_SHA=<sha>` reports `unknown` as the commit, since no build stage copies the git tree and the base image ships no `git` binary.
 
@@ -139,3 +141,5 @@ If a migration or start fails:
 6. Start the previous release and verify the restored data. Once it is healthy, decide whether to retry the target release from a fresh backup or keep the rollback.
 
 A rollback is not complete until the old release, database backup, configuration, and passphrase are a consistent set. Never restore the database without restoring the corresponding content-addressed workspace files and uploads.
+
+The password is part of the database: a restored backup brings back the password it was taken with, or none. A release without password support ignores a stored password and leaves YAAWC open, so restrict network access before rolling back to one.

@@ -35,6 +35,7 @@ Subsystem detail lives in the `.agents/skills/yaawc-*` skills — read the relev
 - **TTS** (`src/lib/tts/`): local Kokoro speech synthesis for messages — plain read or LLM-rewritten narration (cached per message); served via `/api/tts(/stream)`.
 - **Theming** (`src/lib/theme/`): a theme is seven seed colors written onto `:root`; every other token derives in `globals.css` via `color-mix`. Device-local, restored before first paint.
 - **Settings** (`src/lib/settings/`): non-secret settings sync localStorage ⇄ DB (DB is source of truth); credentials live in a dedicated table, encrypted at rest (`src/lib/credentials.ts`).
+- **Password gate** (`src/lib/auth/`, `src/proxy.ts`): one optional shared password, off by default. The proxy denies every path without a session except the allowlist in `gate.ts`, and refuses access on any error. The encryption passphrase authorizes setup and reset. `clientFetch` holds a refused request until the user signs in; raw `fetch` does not. Auth events and refused requests are logged as `[auth]` console lines (`audit.ts`): no secrets, no query strings, client values quoted.
 - **OpenAI-compatible providers** (`src/lib/providers/openaiCompatible/`): instance-wide named database rows discover `/v1/models`, use streaming Chat Completions, and optionally expose embeddings and declared reasoning-effort levels (`/v1/models` cannot advertise them); header values are encrypted and write-only. Requests resolve from the YAAWC server process/container, not the browser.
 
 ## Conventions

@@ -11,6 +11,7 @@ import {
   acceptWarning,
 } from './CodeExecutionWarning';
 import { Terminal } from 'lucide-react';
+import { clientFetch } from '@/lib/api/client';
 
 export type { PendingExecution } from '@/lib/streaming/chatState';
 
@@ -42,7 +43,7 @@ export function CodeExecutionApproval({
     setActionTaken(true);
     if (onActionTaken) onActionTaken(executionId, approved);
     try {
-      await fetch('/api/chat/runs/resume', {
+      await clientFetch('/api/chat/runs/resume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

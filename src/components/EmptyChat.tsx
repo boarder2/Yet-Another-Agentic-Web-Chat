@@ -12,6 +12,7 @@ import { useEmbedBridge } from '@/lib/browserExtension/EmbedBridgeProvider';
 import HomeWidgetToolbar from './dashboard/HomeWidgetToolbar';
 import WidgetModals from './dashboard/WidgetModals';
 
+import PasswordNotice from '@/components/auth/PasswordNotice';
 import WorkspacePicker from './Workspaces/WorkspacePicker';
 import { useSettingsModal } from '@/components/settings/SettingsModalProvider';
 import { Button } from '@/components/ui/Button';
@@ -228,6 +229,12 @@ const EmptyChat = ({
           className="lg:hidden"
         />
       </div>
+
+      {isHome && (
+        <div className="absolute inset-x-0 top-16 z-10 flex justify-center px-2">
+          <PasswordNotice />
+        </div>
+      )}
 
       <div className="flex flex-col items-center min-h-screen">
         {peekActive ? (

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiFetch, ApiError } from '@/lib/api/client';
+import { apiFetch, ApiError, clientFetch } from '@/lib/api/client';
 import { qk } from '@/lib/api/keys';
 import type { HistoryType } from '@/lib/history/service';
 
@@ -141,7 +141,7 @@ export function useArtifactSource(
   return useQuery({
     queryKey: qk.artifactSource(artifactId ?? '', version),
     queryFn: async () => {
-      const res = await fetch(artifactRawUrl(artifactId!, version));
+      const res = await clientFetch(artifactRawUrl(artifactId!, version));
       if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`);
       return res.text();
     },

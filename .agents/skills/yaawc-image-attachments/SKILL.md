@@ -17,9 +17,11 @@ Attach is gated by the `imageCapable` localStorage flag (key `SELECTION_KEYS.ima
 2. Send includes `messageImageIds` + `messageImages` (full objects). `chat/route.ts` saves the user message with `metadata.images = messageImages` and passes `messageImageIds` to `searchAndAnswer()`.
 3. `buildMultimodalHumanMessage(content, imageIds)` (`src/lib/utils/images.ts`) loads each image via `loadImageAsBase64()` and builds a `HumanMessage` whose `content` array holds the text part plus a base64 `image_url` part per image.
 4. History replay: `buildHistoryFromDb()` (`src/lib/utils/buildHistory.ts`) calls the same builder for rows with `metadata.images` — the DB row is the single source of truth, no tuple format.
-5. `GET /api/uploads/images/[imageId]` serves with immutable cache headers; hex-only id validation (`/^[a-f0-9]{32}$/`) prevents path traversal.
+5. `GET /api/uploads/images/[imageId]` serves with private, immutable cache headers; hex-only id validation (`/^[a-f0-9]{32}$/`) prevents path traversal.
 
 ## Display
+
+`next/image` needs `unoptimized` for uploads: the optimizer fetches them without the session cookie, so the password gate refuses it.
 
 Rendered Markdown images and attachment thumbnails are plain buttons that call `useImageLightbox()` (`src/components/ui/ImageLightboxProvider.tsx`); it opens the deck of slides in `src/components/ui/ImageLightbox.tsx`. Attachment thumbnails keep their crop — the viewer shows the uncropped image. The same viewer serves tool-call images, image and video results, the generated-image preview, and the workspace file viewer.
 

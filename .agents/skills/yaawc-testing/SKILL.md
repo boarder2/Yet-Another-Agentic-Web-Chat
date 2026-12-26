@@ -15,13 +15,14 @@ Use the lowest level that proves the behavior. Do not duplicate unit coverage in
 - **Smoke** (`e2e/smoke/`): fast health/navigation checks.
 - **Serial** (`e2e/serial/`): tests that mutate instance-wide DB-synced settings or other shared global state.
 - **Encryption gate** (`--project=encryption-gate`): only the passphrase-unconfigured blocking state; there is no dedicated package alias.
+- **Auth** (`--project=auth`): the password gate and sign-in, on their own password-protected server; one worker.
 
 Assert intended, knowable behavior—not whatever the implementation currently emits. Investigate ambiguous failures instead of weakening assertions.
 
 ## Commands
 
 - `npm run test:unit` — Vitest.
-- `DATA_DIR=/tmp/yaawc-e2e-build npm run test:e2e -- --project=api` (or `chromium`, `smoke`, `encryption-gate`) — focused Playwright project.
+- `DATA_DIR=/tmp/yaawc-e2e-build npm run test:e2e -- --project=api` (or `chromium`, `smoke`, `encryption-gate`, `auth`) — focused Playwright project.
 - `DATA_DIR=/tmp/yaawc-e2e-build npm run test:e2e:serial` — serial only; its script uses `--no-deps`.
 - `DATA_DIR=/tmp/yaawc-e2e-build npm run test:e2e` — all Playwright projects after a standalone build.
 - `npm run test` — the CI gate: unit then full e2e.
@@ -36,7 +37,7 @@ Capability-doc test variants must exercise the real non-toggleable `search_yaawc
 
 ## Data isolation
 
-Playwright recreates `e2e/.test-data`, pushes the schema, seeds settings/data, and starts the app with one explicit `DATA_DIR`, test config, and passphrase. The encryption-gate project uses a separate data directory and port with no passphrase.
+Playwright recreates `e2e/.test-data`, pushes the schema, seeds settings/data, and starts the app with one explicit `DATA_DIR`, test config, and passphrase. The encryption-gate project uses a separate data directory and port with no passphrase. The auth project has its own data directory and port too.
 
 Isolation is per run, not per spec: specs share one test DB. Prefer fresh chat/workspace-scoped resources. Clean up or restore global settings, MCP servers, workflows/schedules, and other unscoped state. Put tests that necessarily mutate instance-wide state in the serial project.
 

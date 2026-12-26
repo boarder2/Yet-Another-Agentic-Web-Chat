@@ -1,3 +1,4 @@
+import { clientFetch } from '@/lib/api/client';
 import { Message } from '@/components/ChatWindow';
 import { DEFAULT_CONTEXT_WINDOW } from '@/lib/models/presets';
 
@@ -26,7 +27,7 @@ export const getSuggestions = async (chatHisory: Message[]) => {
 
   const hasPersistedChatModel =
     chatModelProvider !== null || chatModel !== null;
-  const res = await fetch(`/api/suggestions`, {
+  const res = await clientFetch(`/api/suggestions`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

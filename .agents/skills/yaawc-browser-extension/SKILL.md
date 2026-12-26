@@ -21,6 +21,10 @@ Import-free and versioned (`BRIDGE_VERSION`), because the extension imports it a
 
 `EmbedBridgeProvider` (embed side) accepts only the first `hello` from `window.parent` with a `moz-extension:` origin — any origin when `YAAWC_TEST_MODE=true`, which is how e2e specs frame it from a test parent page. It uploads captures before handing `start`/`pageRead` to `ChatWindow`, which reads the bridge through `useEmbedBridge()` (null outside the embed, so the normal app is inert). `/embed/*` responses carry `frame-ancestors 'self' moz-extension:` (`next.config.mjs`).
 
+## Sign-in
+
+With a password set, `/embed/chat` still loads signed out: its HTML carries no data and its API calls are gated. `EmbedBridgeProvider` answers `ready` first, because the shell gives up without it and offers no second port. `SessionModal` then asks for the password in place; never reload. Until sign-in, capture uploads are held by `clientFetch` and requests queue for `ChatWindow`, which `EmbedChat` mounts once signed in and keeps mounted. The embed's cookie is `SameSite=None; Secure; Partitioned`, so it needs HTTPS and a tab's `Lax` cookie does not sign the embed in. Do not assume two cookie jars: in Firefox, signing out of a tab or the sidebar has ended both. `/api/browser-extension/releases` is public because Firefox's updater sends no cookie.
+
 ## Captures and tab context
 
 - `POST /api/page-captures` takes a `CapturePayload` (≤ 10 MiB; html, selection, or a PNG/JPEG screenshot data URL), extracts Markdown with `extractPageMarkdown` (shared with `url_fetch`), caps it at 30,000 chars (a screenshot is stored as-is), and keeps it in a process-local store for 10 minutes (`captures.ts`). Returns an id only.

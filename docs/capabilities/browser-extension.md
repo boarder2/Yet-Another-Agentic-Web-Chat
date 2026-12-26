@@ -40,6 +40,14 @@ Open the extension's options (the gear in the sidebar, or **Settings** for YAAWC
 
 Open the sidebar with **Ctrl+Shift+Y** or Firefox's sidebar menu. Its toolbar has **Attach this page**, **New chat** (starts a new chat for the current tab), and **Open in YAAWC** (opens the tab's chat in a full YAAWC tab).
 
+## Sign in
+
+When YAAWC has a [password](./administration-and-settings.md), the sidebar asks for it in place. A page or prompt you send from the context menu before signing in is held and delivered afterward.
+
+- The sidebar can stay signed in only when the YAAWC address uses HTTPS. Over plain HTTP, Firefox drops the sidebar's session cookie.
+- Signing in to a regular tab does not sign in the sidebar, so sign in to it separately. Signing out of either can sign out both, because Firefox may store the two sign-ins as one cookie.
+- **Test connection** and extension updates work without signing in.
+
 ## Chat about a page
 
 - **Tab context**: with each message, the sidebar tells YAAWC the current tab's URL and title so "this page" has a meaning. It sends nothing about pages on the denylist or pages it cannot read.
@@ -89,16 +97,18 @@ Allow the extension in private windows from its Firefox add-on settings to use i
 
 ## Failure states
 
-| Situation                                                         | What you see                                                                                  |
-| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `npm run ext:release` with an `http:` `YAAWC_URL`                 | It stops: installed copies could never update                                                 |
-| `npm run ext:release` with a version already released             | It stops and asks you to raise `version`                                                      |
-| YAAWC unreachable, or it refused to load in Firefox               | The sidebar says it can't reach YAAWC, with **Check options**                                 |
-| No YAAWC address set                                              | The sidebar asks you to set one in the options; a new-tab summary opens the options instead   |
-| Page cannot be captured                                           | A message in the sidebar; the action does nothing                                             |
-| Page too large                                                    | "This page is too large to attach (10 MiB limit)."                                            |
-| Attachment expired before sending                                 | "The attached page expired. Attach it again."                                                 |
-| Site access not granted when the agent asks to read or screenshot | The consent bar offers **Grant access** before you can allow                                  |
-| Tab closed while a read is waiting                                | The agent is told the tab was closed                                                          |
-| Tab moved to another site before the read was taken               | Nothing is read; the agent is told the page changed                                           |
-| Sidebar closed while a read is waiting                            | The run stays waiting; reopening the sidebar shows the consent bar again, or stop it in YAAWC |
+| Situation                                                         | What you see                                                                                                                |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `npm run ext:release` with an `http:` `YAAWC_URL`                 | It stops: installed copies could never update                                                                               |
+| `npm run ext:release` with a version already released             | It stops and asks you to raise `version`                                                                                    |
+| YAAWC unreachable, or it refused to load in Firefox               | The sidebar says it can't reach YAAWC, with **Check options**                                                               |
+| No YAAWC address set                                              | The sidebar asks you to set one in the options; a new-tab summary opens the options instead                                 |
+| Password set and the sidebar is not signed in                     | The sidebar asks for the password                                                                                           |
+| Password set and the YAAWC address uses `http:`                   | After the right password: "The password is right, but the browser dropped the sign-in. The sidebar needs YAAWC over HTTPS." |
+| Page cannot be captured                                           | A message in the sidebar; the action does nothing                                                                           |
+| Page too large                                                    | "This page is too large to attach (10 MiB limit)."                                                                          |
+| Attachment expired before sending                                 | "The attached page expired. Attach it again."                                                                               |
+| Site access not granted when the agent asks to read or screenshot | The consent bar offers **Grant access** before you can allow                                                                |
+| Tab closed while a read is waiting                                | The agent is told the tab was closed                                                                                        |
+| Tab moved to another site before the read was taken               | Nothing is read; the agent is told the page changed                                                                         |
+| Sidebar closed while a read is waiting                            | The run stays waiting; reopening the sidebar shows the consent bar again, or stop it in YAAWC                               |

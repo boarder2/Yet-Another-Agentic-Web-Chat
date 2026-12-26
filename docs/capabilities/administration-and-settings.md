@@ -12,8 +12,33 @@ Settings are opened from the desktop sidebar or the mobile chat settings control
 - **Personalization:** save location and About Me context and control whether each is sent for a message.
 - **Research Methodologies:** create one-at-a-time research playbooks for Web Search and Local Research. Built-in Comparative Analysis, Deep Dive/Literature Review, and Fact-Check/Verification templates can be copied.
 - **Retention:** configure regular-chat, scheduled-run, monitor check transcript, and private-session deletion controls. See [Privacy and data](./privacy-and-data.md) and [Monitors](./monitors.md).
+- **Security:** set, change, or turn off the password, and sign out. See [Password protection](#password-protection).
 - **Skills:** create global or workspace-scoped instruction sets, enable or disable them, and mark them slash-only so the model cannot invoke them automatically.
 - **Voice:** choose local Neural Kokoro speech or the device's System voice, a voice, playback speed, Read or Narrate mode, and an optional narration model. Auto-read is controlled from the composer.
+
+## Password protection
+
+YAAWC has one optional password, shared by everyone who uses the instance; there are no user accounts or API tokens. It is off by default, and the home page shows a notice until you set one or dismiss the notice, which dismisses it on every device.
+
+- **Set:** enter the encryption passphrase, from `config.toml` or `ENCRYPTION_PASSPHRASE`, and a password of 8 to 1,024 characters.
+- **Change** or **turn off:** enter the current password. Changing it signs out every other browser.
+- **Reset:** choose **Forgot password?** when signing in and enter the encryption passphrase. This signs out every other browser.
+
+With a password set, pages redirect to the sign-in page and API requests without a session get a `401`, including requests from scripts. Schedules and monitors keep running. A few things stay public; see [Privacy and data](./privacy-and-data.md).
+
+A sign-in lasts 90 days. If it ends while you are using YAAWC, a sign-in dialog opens over the page; your draft is kept, and refused requests are sent again after you sign in.
+
+**Sign out** ends the session in this browser and clears its YAAWC storage except the theme; the instance's settings are kept. The [browser extension](./browser-extension.md) sidebar asks for its own sign-in, but signing out of it or of a regular tab can sign out both. An HTTP and an HTTPS address of the same server have separate sessions; signing out over HTTPS ends both, signing out over HTTP only its own.
+
+After five wrong attempts, YAAWC accepts one attempt every 30 seconds until one succeeds or 15 minutes pass without one. The limit covers the whole server, not each visitor, so someone who keeps guessing can hold up new sign-ins, but existing sessions keep working. Passphrase attempts are counted separately, so a reset still works.
+
+The server writes one line to its console (`docker logs` for the container) each time someone signs in or out, sets, resets, changes, or turns off the password, enters a wrong password or passphrase, or is refused for lack of a session. When the attempt limit starts, it writes one line, not one per refused attempt. For example:
+
+```text
+[auth] 2026-12-26T19:21:40.107Z sign-in failed reason=wrong-password ip="203.0.113.9"
+```
+
+The address comes from the `X-Forwarded-For` header, or from the connection when there is none. A client can send any value in that header, so trust the address only behind a reverse proxy that overwrites it.
 
 ## Model settings
 

@@ -404,7 +404,7 @@ describe('authoritative capability corpus', () => {
       'do not use `docker compose down -v`',
       'docker compose pull app',
       'docker compose up -d',
-      'curl -f http://localhost:5005/api/config',
+      'curl -f http://localhost:5005/api/auth/session',
       'export DATA_DIR="$PWD/data"',
       'npm ci',
       'npm run build',

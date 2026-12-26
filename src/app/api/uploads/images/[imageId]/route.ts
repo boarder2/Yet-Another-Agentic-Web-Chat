@@ -58,7 +58,7 @@ export async function GET(
   return new NextResponse(fileBuffer, {
     headers: {
       'Content-Type': mimeType,
-      'Cache-Control': 'public, max-age=31536000, immutable',
+      'Cache-Control': 'private, max-age=31536000, immutable',
       'Content-Length': fileBuffer.length.toString(),
     },
   });

@@ -8,6 +8,18 @@ The local YAAWC database and data directory hold conversation messages and run s
 
 Non-secret settings are synchronized through the database-backed settings store. Provider and search API keys, along with OpenAI-compatible provider header values and MCP authentication values, are kept encrypted at rest using AES-256-GCM. Compatible-provider names, canonical URLs, capability flags, and header names are metadata; header values are encrypted individually and never returned by the API. The encryption key is derived from the operator-supplied passphrase in `config.toml` or `ENCRYPTION_PASSPHRASE`; the passphrase itself is not stored in the database or returned to the client.
 
+## Password and sessions
+
+The optional [password](./administration-and-settings.md) is stored in the database only as a salted scrypt hash, which the API never returns. A session is a signed cookie that page scripts cannot read. It lasts 90 days, and the server keeps no list of sessions:
+
+- Signing out removes the cookie from that browser but does not revoke a copy of it. A copied cookie works until it expires or the password or encryption passphrase changes.
+- Changing or resetting the password ends every existing session, copied cookies included.
+- Over plain HTTP, anyone on the network path can read the password and the cookie. Use HTTPS outside a trusted network.
+
+The server console, and so the container's logs, records [sign-in activity](./administration-and-settings.md): client addresses, and the method and path of requests refused for lack of a session. Those lines never contain passwords, passphrases, cookies, or a URL's query, which can hold search text.
+
+These stay reachable without signing in, and none contains chats, files, or settings: the sign-in page, the empty page the extension's sidebar loads, static app files and icons, the OpenSearch descriptor, the extension's update files, and the sign-in endpoint, which reports whether a password and a passphrase are configured.
+
 ## What can be sent to external services
 
 Depending on the selected feature and provider, YAAWC can send:

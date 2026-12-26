@@ -43,6 +43,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { useEmbedBridge } from '@/lib/browserExtension/EmbedBridgeProvider';
 import PageCaptureChip from './BrowserExtension/PageCaptureChip';
 import type { PendingSteer } from '@/lib/streaming/reducer';
+import { clientFetch } from '@/lib/api/client';
 
 /** Put returned text ahead of whatever the user has typed since. */
 const withDraft = (draft: string, current: string): string =>
@@ -178,7 +179,7 @@ const MessageInput = ({
     const formData = new FormData();
     imageFiles.forEach((f) => formData.append('images', f));
     try {
-      const res = await fetch('/api/uploads/images', {
+      const res = await clientFetch('/api/uploads/images', {
         method: 'POST',
         body: formData,
       });
@@ -455,6 +456,7 @@ const MessageInput = ({
                   alt={img.fileName}
                   width={80}
                   height={80}
+                  unoptimized
                   className="h-20 w-20 object-cover rounded-surface border border-surface-2"
                 />
                 <button

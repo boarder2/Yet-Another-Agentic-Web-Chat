@@ -30,6 +30,7 @@ import {
   hasAcceptedWarning,
   acceptWarning,
 } from '@/components/CodeExecutionWarning';
+import { clientFetch } from '@/lib/api/client';
 
 const CodeEditor = dynamic(() => import('@/components/dashboard/CodeEditor'), {
   ssr: false,
@@ -134,7 +135,7 @@ const CodeWidgetConfigModal = ({
     async (cfg: CodeWidgetConfig): Promise<CodeWidgetProcessResponse> => {
       setIsPreviewLoading(true);
       try {
-        const res = await fetch('/api/dashboard/process-code-widget', {
+        const res = await clientFetch('/api/dashboard/process-code-widget', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

@@ -80,6 +80,7 @@ npm start      # serve the production build
 - **Port:** `config.toml` `PORT` is ignored; `next dev` picks 5005 (`-p 5005`) or next free — read it from the log, never assume.
 - **No two dev servers from one dir:** the second bumps to 5006, prints "Ready", then exits _"Another next dev server is already running."_ So 5006 means one server pushed off 5005 by a non-Next process, not two YAAWCs.
 - **A 200 ≠ YAAWC:** another app on the port also answers curl — grep `/api/config` for `chatModelProviders` before trusting it.
+- **Password set:** `/api/config` answers 401, so the harness does not recognize the server. Use a `DATA_DIR` without a password.
 - **One benign console error per page:** `RangeError: invalid language tag: "undefined"` from `ReactQueryDevtools` (dev only) — ignore; a _second_ error is real.
 - **React inputs:** `eval el.value=…` won't fire onChange — use `fill`/`type`; you can still `eval` to _read_ the value.
 - **First `goto` is slow** (turbopack compiles routes on demand); the harness reuses the session so later navs are fast.

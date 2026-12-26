@@ -9,6 +9,7 @@ import {
   installSettingsPersistence,
   resyncSettingsFromDb,
 } from '@/lib/settings/persist';
+import { ApiError } from '@/lib/api/client';
 import TitleBadge from '@/components/TitleBadge';
 import ImageLightboxProvider from '@/components/ui/ImageLightboxProvider';
 
@@ -43,7 +44,9 @@ export default function Providers({ children }: { children: React.ReactNode }) {
           queries: {
             staleTime: 30_000,
             refetchOnWindowFocus: false,
-            retry: 3,
+            retry: (failures, error) =>
+              failures < 3 &&
+              !(error instanceof ApiError && error.status === 401),
           },
         },
       }),

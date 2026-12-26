@@ -8,6 +8,7 @@ import { workspaceColorClasses } from '@/lib/workspaces/appearance';
 import WorkspaceIcon from './WorkspaceIcon';
 import { Check, ChevronDown, FolderOpen, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { clientFetch } from '@/lib/api/client';
 
 interface WorkspaceOption {
   id: string;
@@ -29,7 +30,7 @@ const WorkspacePicker = ({ value, onChange }: Props) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    fetch('/api/workspaces')
+    clientFetch('/api/workspaces')
       .then((r) => r.json())
       .then((d) => setWorkspaces(d.workspaces ?? []))
       .catch(() => {});

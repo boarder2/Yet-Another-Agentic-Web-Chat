@@ -62,6 +62,8 @@ export const MIGRATED_SETTING_KEYS = [
   'citationPassagesEnabled',
   'selectedSystemPromptIds',
   'selectedMethodologyId',
+  // The home page's "no password" notice was dismissed (instance-wide).
+  'passwordNoticeDismissed',
   // Chat & scheduled-run retention policies (instance-wide). Seeded once from
   // the legacy config.toml `[GENERAL.RETENTION]` block.
   'retentionChatsMode',

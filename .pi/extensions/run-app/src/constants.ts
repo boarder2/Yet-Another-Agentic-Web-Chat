@@ -1,6 +1,6 @@
 export const STATE_VERSION = 1 as const;
 export const DEFAULT_LOG_PATH = '/tmp/yaawc-dev.log';
-export const HEALTH_PATH = '/api/config';
+export const HEALTH_PATH = '/api/auth/session';
 export const OWNERSHIP_TOKEN_ENV = 'YAAWC_RUN_APP_TOKEN';
 export const TAIL_PANE_TITLE = 'YAAWC logs';
 export const PORT_START = 5005;

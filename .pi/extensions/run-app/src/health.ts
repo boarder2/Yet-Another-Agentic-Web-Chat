@@ -45,11 +45,11 @@ export function healthUrl(url: string): string {
   return `${url.replace(/\/$/, '')}${HEALTH_PATH}`;
 }
 
-export function isYAAWCConfig(value: unknown): boolean {
+export function isYAAWCSession(value: unknown): boolean {
   return (
     typeof value === 'object' &&
     value !== null &&
-    Object.prototype.hasOwnProperty.call(value, 'chatModelProviders')
+    Object.prototype.hasOwnProperty.call(value, 'encryptionConfigured')
   );
 }
 
@@ -84,7 +84,7 @@ export async function probeYAAWC(
       };
     }
 
-    const identified = isYAAWCConfig(payload);
+    const identified = isYAAWCSession(payload);
     return {
       url,
       healthy: response.ok && identified,
@@ -94,7 +94,7 @@ export async function probeYAAWC(
         ? response.ok
           ? undefined
           : `health endpoint returned HTTP ${response.status}`
-        : 'health JSON did not contain chatModelProviders',
+        : 'health JSON did not contain encryptionConfigured',
     };
   } catch (error) {
     if (options.signal?.aborted) throw error;

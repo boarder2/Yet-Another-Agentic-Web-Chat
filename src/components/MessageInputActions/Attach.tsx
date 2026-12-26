@@ -6,6 +6,7 @@ import PopoverPanel from '@/components/ui/PopoverPanel';
 import { File, LoaderCircle, Paperclip, Plus, Trash } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { File as FileType, ImageAttachment } from '../ChatWindow';
+import { clientFetch } from '@/lib/api/client';
 
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
 
@@ -54,7 +55,7 @@ const Attach = ({
       const imgData = new FormData();
       imageFiles.forEach((f) => imgData.append('images', f));
       try {
-        const res = await fetch('/api/uploads/images', {
+        const res = await clientFetch('/api/uploads/images', {
           method: 'POST',
           body: imgData,
         });
@@ -89,7 +90,7 @@ const Attach = ({
       data.append('context_window_size', contextWindowSize);
 
       try {
-        const res = await fetch('/api/uploads', {
+        const res = await clientFetch('/api/uploads', {
           method: 'POST',
           body: data,
         });

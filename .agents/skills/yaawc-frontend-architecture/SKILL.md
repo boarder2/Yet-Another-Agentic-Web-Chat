@@ -12,7 +12,7 @@ Composer-local `ComposerActionButton` owns compact-square/content-width utility-
 ## Component Hierarchy
 
 ```
-app/layout.tsx
+app/layout.tsx (EncryptionGate wraps everything below; SessionModal sits beside Sidebar)
 └── Sidebar — icon-rail navigation shell wrapping all pages (the mobile bottom bar omits `railOnly` items, e.g. Monitors)
     └── Page content
         ├── NewChatWindow (home / new chat — wraps ChatWindow with reset-key logic)
@@ -42,6 +42,7 @@ No global state library. Chat state lives in `ChatWindow.tsx`, the main orchestr
 
 - Hooks in `src/lib/hooks/api/` (`useChats`, `useWorkspaces`, `useConfig`, …); never `fetch` directly in components
 - `apiFetch`/`ApiError` from `src/lib/api/client.ts`; query keys from `qk` in `src/lib/api/keys.ts`; mutations invalidate their keys
+- Session state is `useSession` (`qk.session`). When the password gate refuses a request, `clientFetch` holds it and raises an event; `SessionModal` asks for the password over the page, and the request is sent again after sign-in. Keep the page mounted throughout, or the user's draft is lost. `/login`, the modal, and the embed share `SignInForm` (`src/components/auth/`)
 
 Non-secret settings are DB-backed with a localStorage cache — the sync layer, `MIGRATED_SETTING_KEYS`, and the stale-consumer rules (reactive `useLocalStorage*` hooks vs `subscribeLocalStorage`/`subscribeSettingsSynced`, hydration-gating write-backs) are owned by `yaawc-settings-persistence`. Key frontend rule: anything writing synced keys outside the hooks must use `writeLocalStorage`/`writeLocalStorageBatch` so subscribers are notified.
 

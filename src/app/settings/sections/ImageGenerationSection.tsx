@@ -15,6 +15,7 @@ import {
   useLocalStorageBoolean,
   useLocalStorageString,
 } from '@/lib/hooks/useLocalStorage';
+import { clientFetch } from '@/lib/api/client';
 
 const ASPECT_RATIOS = [
   { value: '1:1', label: '1:1 (Square)' },
@@ -61,7 +62,7 @@ export default function ImageGenerationSection() {
   async function handleRefresh() {
     setRefreshing(true);
     try {
-      await fetch('/api/models?refresh=true');
+      await clientFetch('/api/models?refresh=true');
       await qc.invalidateQueries({ queryKey: qk.models });
     } finally {
       setRefreshing(false);

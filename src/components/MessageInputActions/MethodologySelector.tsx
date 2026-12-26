@@ -7,6 +7,7 @@ import { useSettingsModal } from '@/components/settings/SettingsModalProvider';
 import ComposerActionButton from '@/components/MessageInputActions/ComposerActionButton';
 import ComposerOptionRow from '@/components/MessageInputActions/ComposerOptionRow';
 import ComposerPopover from '@/components/MessageInputActions/ComposerPopover';
+import { clientFetch } from '@/lib/api/client';
 
 interface MethodologySelectorProps {
   selectedMethodologyId: string | null;
@@ -26,7 +27,9 @@ const MethodologySelector = ({
   const fetchMethodologies = useCallback(async () => {
     try {
       setIsLoading(true);
-      const response = await fetch('/api/system-prompts?type=methodology');
+      const response = await clientFetch(
+        '/api/system-prompts?type=methodology',
+      );
       if (response.ok) {
         const methodologies = await response.json();
         setAvailableMethodologies(methodologies);

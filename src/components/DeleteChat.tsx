@@ -5,6 +5,7 @@ import { Chat } from '@/components/Chats/ChatRow';
 import { IconButton } from '@/components/ui/IconButton';
 import ConfirmModal from '@/components/ui/ConfirmModal';
 import { MONITOR_DELETION_NOTE } from '@/lib/monitors/display';
+import { clientFetch } from '@/lib/api/client';
 
 const DeleteChat = ({
   chatId,
@@ -33,7 +34,7 @@ const DeleteChat = ({
   const handleDelete = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/chats/${chatId}`, {
+      const res = await clientFetch(`/api/chats/${chatId}`, {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',

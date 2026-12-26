@@ -48,7 +48,9 @@ const SAFE_KATEX_OPTIONS: Omit<KatexOptions, 'displayMode'> = {
   throwOnError: true,
   trust: false,
   macros: {},
-  strict: 'error',
+  // A glyph KaTeX has no metrics for still renders, only with inexact spacing.
+  strict: (errorCode: string) =>
+    errorCode === 'symbolNotInFont' ? 'warn' : 'error',
 };
 
 const isWhitespace = (value: string | undefined): boolean =>

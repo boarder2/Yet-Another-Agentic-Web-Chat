@@ -5,7 +5,8 @@ impact, and do not commit local configuration or data.
 
 ## Set up
 
-Use Node 24 and npm. From a checkout:
+Use Node 24.15 or later in the 24 line, and npm. Installing compiles a native
+module, which needs Python 3, make, and a C++ compiler. From a checkout:
 
 ```bash
 cp sample.config.toml config.toml  # only when config.toml does not exist

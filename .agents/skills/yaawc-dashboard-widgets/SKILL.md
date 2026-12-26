@@ -14,7 +14,7 @@ Both extend `WidgetConfigBase` (sources, refresh cadence, per-surface placement)
 
 ## Two surfaces, shared hook
 
-Rendered on `/dashboard` (`src/app/dashboard/page.tsx`) and the home/new-chat page (`EmptyChat` via `HomeWidgetBoard`). Both share `useWidgetBoard` (`src/lib/hooks/`); board UI in `src/components/dashboard/`. Widget content is rendered by `WidgetContent.tsx` (chart provider + sanitize); `useDashboard.ts` manages load/import/cache (replace-not-merge `updateWidget`; `widgetType` branch + migration in load+import; `invalidateWidgetCache`).
+Rendered on `/dashboard` (`src/app/dashboard/page.tsx`) and the home/new-chat page (`EmptyChat` via `HomeWidgetBoard`). Both share `useWidgetBoard` (`src/lib/hooks/`) and `WidgetGrid`; board UI in `src/components/dashboard/`. Widget content is rendered by `WidgetContent.tsx` (chart provider + sanitize); `useDashboard.ts` manages load/import/cache (replace-not-merge `updateWidget`; `widgetType` branch + migration in load+import; `invalidateWidgetCache`).
 
 ## Processing routes (`src/app/api/dashboard/*`)
 

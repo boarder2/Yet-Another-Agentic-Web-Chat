@@ -51,7 +51,7 @@ COPY --from=builder /home/yaawc/node_modules/playwright ./node_modules/playwrigh
 COPY --from=builder /home/yaawc/node_modules/playwright-core ./node_modules/playwright-core
 COPY --from=builder /home/yaawc/data ./data
 COPY drizzle ./drizzle
-COPY --from=builder /home/yaawc/migrator/build ./build
+COPY --from=builder /home/yaawc/migrator/prebuilds ./prebuilds
 COPY --from=builder /home/yaawc/migrator/index.js ./migrate.js
 
 COPY --from=extension / ./browser-extension/

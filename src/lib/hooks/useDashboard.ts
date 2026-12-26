@@ -79,7 +79,7 @@ interface UseDashboardReturn {
   // Layout management. `layout` is the currently-active breakpoint's layout
   // (react-grid-layout's first onLayoutChange arg) — using it, rather than a
   // fixed breakpoint, lets edits made at any width persist.
-  updateLayouts: (surface: DashboardSurface, layout: Layout[]) => void;
+  updateLayouts: (surface: DashboardSurface, layout: Layout) => void;
   getLayouts: (surface: DashboardSurface) => DashboardLayouts;
 
   // Storage management
@@ -702,10 +702,10 @@ export const useDashboard = (): UseDashboardReturn => {
   );
 
   const updateLayouts = useCallback(
-    (surface: DashboardSurface, layout: Layout[]) => {
+    (surface: DashboardSurface, layout: Layout) => {
       const field = surface === 'home' ? 'homeLayout' : 'layout';
       const updatedWidgets = state.widgets.map((widget) => {
-        const newLayout = layout.find((l: Layout) => l.i === widget.id);
+        const newLayout = layout.find((l) => l.i === widget.id);
         if (newLayout) {
           const prevLayout = surfaceLayout(widget, surface);
           return {

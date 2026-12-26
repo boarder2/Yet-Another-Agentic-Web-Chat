@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { prepareFormulaMarkdown, type FormulaTokenValue } from './formulas';
 
 type FormulaToken = Extract<FormulaTokenValue, { type: 'formula' }>;
@@ -325,6 +325,12 @@ describe('prepareFormulaMarkdown', () => {
     expect(token.html).toContain('application/x-tex');
     expect(token.html).not.toContain('#cc0000');
     expect(token.html).not.toMatch(/<(?:a|img|script|iframe)\b/i);
+  });
+
+  it('renders glyphs KaTeX has no font metrics for', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(formulaTokens('Safe $\\operatorname{\\alpha}(x)$')).toHaveLength(1);
+    warn.mockRestore();
   });
 
   it('renders safe KaTeX commands whose visual output includes static SVG', () => {

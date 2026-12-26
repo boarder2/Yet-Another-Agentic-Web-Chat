@@ -1,6 +1,6 @@
 // Dashboard configuration and state types
 import { Widget, WidgetLayout } from './widget';
-import { Layout } from 'react-grid-layout';
+import { LayoutItem } from 'react-grid-layout';
 
 export interface DashboardConfig {
   widgets: Widget[];
@@ -30,12 +30,12 @@ export interface GridLayoutItem extends WidgetLayout {
 
 // Layout configuration for responsive grid (compatible with react-grid-layout)
 export interface DashboardLayouts {
-  lg: Layout[];
-  md: Layout[];
-  sm: Layout[];
-  xs: Layout[];
-  xxs: Layout[];
-  [key: string]: Layout[]; // Index signature for react-grid-layout compatibility
+  lg: LayoutItem[];
+  md: LayoutItem[];
+  sm: LayoutItem[];
+  xs: LayoutItem[];
+  xxs: LayoutItem[];
+  [key: string]: LayoutItem[]; // Index signature for react-grid-layout compatibility
 }
 
 // Local storage keys

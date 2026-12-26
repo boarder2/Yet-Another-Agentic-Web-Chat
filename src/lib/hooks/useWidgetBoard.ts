@@ -206,7 +206,7 @@ export const useWidgetBoard = (surface: DashboardSurface) => {
   // don't overwrite the stored layout. `layout` is the active breakpoint's
   // layout; deriving the other breakpoints from it happens in getLayouts.
   const persistLayout = useCallback(
-    (layout: Layout[]) => {
+    (layout: Layout) => {
       updateLayouts(surface, layout);
     },
     [updateLayouts, surface],

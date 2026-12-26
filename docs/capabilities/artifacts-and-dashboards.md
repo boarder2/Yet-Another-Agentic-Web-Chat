@@ -22,7 +22,7 @@ When Image Generation is enabled, the agent can create a PNG, JPEG, GIF, or WebP
 
 ## Add a dashboard widget
 
-Open `/dashboard` or use the widget controls on the home page. Widgets can be shown on the Dashboard, the home page, both, or neither; each surface has its own responsive layout. In edit mode you can add, move, resize, refresh, edit, hide, convert, export, import, or delete widgets. View mode shows their content without management controls.
+Open `/dashboard` or use the widget controls on the home page. Widgets can be shown on the Dashboard, the home page, both, or neither; each surface has its own responsive layout. In edit mode you can add, move, resize, refresh, edit, hide, convert, export, import, or delete widgets; the arrow keys also resize a widget while its resize handle has focus. View mode shows their content without management controls.
 
 ### AI widgets
 

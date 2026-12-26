@@ -5,6 +5,11 @@
 @import 'tailwindcss';
 @plugin '@tailwindcss/typography';
 
+/* The library reveals resize handles on hover only, which touch never triggers. */
+.react-grid-item > .react-resizable-handle {
+  opacity: 1;
+}
+
 @layer components {
   .yaawc-formula {
     color: inherit;

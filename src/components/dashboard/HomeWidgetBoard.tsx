@@ -1,12 +1,9 @@
 'use client';
 
 import { useMemo } from 'react';
-import { Responsive, WidthProvider } from 'react-grid-layout';
 import WidgetDisplay from '@/components/dashboard/WidgetDisplay';
-import { DASHBOARD_CONSTRAINTS } from '@/lib/constants/dashboard';
+import WidgetGrid from '@/components/dashboard/WidgetGrid';
 import type { WidgetBoard } from '@/lib/hooks/useWidgetBoard';
-
-const ResponsiveGridLayout = WidthProvider(Responsive);
 
 /**
  * The home-page widget grid (same responsive grid as the dashboard).
@@ -52,24 +49,13 @@ const HomeWidgetBoard = ({ board }: { board: WidgetBoard }) => {
   ]);
 
   return (
-    <ResponsiveGridLayout
-      className="layout"
+    <WidgetGrid
       layouts={getLayouts()}
-      breakpoints={DASHBOARD_CONSTRAINTS.GRID_BREAKPOINTS}
-      cols={DASHBOARD_CONSTRAINTS.GRID_COLUMNS}
-      rowHeight={DASHBOARD_CONSTRAINTS.GRID_ROW_HEIGHT}
-      margin={DASHBOARD_CONSTRAINTS.GRID_MARGIN}
-      containerPadding={DASHBOARD_CONSTRAINTS.GRID_CONTAINER_PADDING}
-      onDragStop={persistLayout}
-      onResizeStop={persistLayout}
-      isDraggable={isEditMode}
-      isResizable={isEditMode}
-      compactType="vertical"
-      preventCollision={false}
-      draggableHandle=".widget-drag-handle"
+      isEditMode={isEditMode}
+      onLayoutEdited={persistLayout}
     >
       {gridChildren}
-    </ResponsiveGridLayout>
+    </WidgetGrid>
   );
 };
 

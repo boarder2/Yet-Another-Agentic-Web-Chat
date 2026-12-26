@@ -12,17 +12,14 @@ import {
   Eye,
 } from 'lucide-react';
 import { useMemo } from 'react';
-import { Responsive, WidthProvider } from 'react-grid-layout';
 import WidgetDisplay from '@/components/dashboard/WidgetDisplay';
+import WidgetGrid from '@/components/dashboard/WidgetGrid';
 import WidgetModals from '@/components/dashboard/WidgetModals';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { ListEmptyState, ListLoading } from '@/components/ui/List';
 import { useWidgetBoard } from '@/lib/hooks/useWidgetBoard';
-import { DASHBOARD_CONSTRAINTS } from '@/lib/constants/dashboard';
-
-const ResponsiveGridLayout = WidthProvider(Responsive);
 
 const EmptyDashboard = ({ onAddWidget }: { onAddWidget: () => void }) => (
   <ListEmptyState
@@ -153,24 +150,13 @@ const DashboardPage = () => {
         ) : surfaceWidgets.length === 0 ? (
           <EmptyDashboard onAddWidget={handleAddWidget} />
         ) : (
-          <ResponsiveGridLayout
-            className="layout"
+          <WidgetGrid
             layouts={getLayouts()}
-            breakpoints={DASHBOARD_CONSTRAINTS.GRID_BREAKPOINTS}
-            cols={DASHBOARD_CONSTRAINTS.GRID_COLUMNS}
-            rowHeight={DASHBOARD_CONSTRAINTS.GRID_ROW_HEIGHT}
-            margin={DASHBOARD_CONSTRAINTS.GRID_MARGIN}
-            containerPadding={DASHBOARD_CONSTRAINTS.GRID_CONTAINER_PADDING}
-            onDragStop={persistLayout}
-            onResizeStop={persistLayout}
-            isDraggable={isEditMode}
-            isResizable={isEditMode}
-            compactType="vertical"
-            preventCollision={false}
-            draggableHandle=".widget-drag-handle"
+            isEditMode={isEditMode}
+            onLayoutEdited={persistLayout}
           >
             {gridChildren}
-          </ResponsiveGridLayout>
+          </WidgetGrid>
         )}
       </div>
 

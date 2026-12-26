@@ -43,7 +43,9 @@ interface Props {
   fallback?: IconComponent;
 }
 
-const iconRegistry = Icons as unknown as Record<string, IconComponent>;
+// Lucide exports these beside the icons; neither draws one.
+const { Icon: _Icon, LucideProvider: _LucideProvider, ...icons } = Icons;
+const iconRegistry = icons as unknown as Record<string, IconComponent>;
 
 // Lowercase → PascalCase lookup and kebab-case list — built in a single pass
 const iconNameMap: Record<string, string> = {};

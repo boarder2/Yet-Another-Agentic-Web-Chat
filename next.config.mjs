@@ -52,6 +52,10 @@ const nextConfig = {
       './node_modules/playwright-core/**/*',
       './node_modules/playwright/**/*',
       './docs/capabilities/**/*.md',
+      // pdf-parse → pdfjs-dist loads both by runtime path; PDF text extraction
+      // crashes without them.
+      './node_modules/pdfjs-dist/node_modules/@napi-rs/canvas*/**/*',
+      './node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs',
     ],
   },
   // Inlined into the server and client bundles at build time, so the running

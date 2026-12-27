@@ -2,7 +2,9 @@
 # Runs once inside a new devbox sandbox.
 set -euo pipefail
 
-export ONNXRUNTIME_NODE_INSTALL_CUDA=skip
+# Persisted so later installs in the sandbox skip the CUDA download too.
+echo 'export ONNXRUNTIME_NODE_INSTALL_CUDA=skip' >> /etc/sandbox-persistent.sh
+. /etc/sandbox-persistent.sh
 npm ci --fetch-timeout=600000 --no-fund --no-audit
 npx playwright install chromium
 

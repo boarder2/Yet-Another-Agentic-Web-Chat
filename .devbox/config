@@ -14,5 +14,13 @@ allow openrouter.ai:443
 # Embedding and speech models
 allow huggingface.co:443
 allow **.hf.co:443
+# apt for building docker images
+allow deb.debian.org:443
+allow deb.debian.org:80
+
+# playwright
+allow cdn.playwright.dev:443
+allow playwright.download.prss.microsoft.com:443
+
 # Token counts; without it the e2e suite fails
 allow tiktoken.pages.dev:443

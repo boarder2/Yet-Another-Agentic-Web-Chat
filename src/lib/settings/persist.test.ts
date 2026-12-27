@@ -13,6 +13,7 @@ async function createPersistenceHarness({ loaded = true } = {}) {
   vi.resetModules();
   class MemoryStorage {
     private readonly values = new Map<string, string>();
+    capacity = Infinity;
 
     get length() {
       return this.values.size;
@@ -35,6 +36,9 @@ async function createPersistenceHarness({ loaded = true } = {}) {
     }
 
     setItem(key: string, value: string) {
+      let size = value.length;
+      for (const [k, v] of this.values) if (k !== key) size += v.length;
+      if (size > this.capacity) throw new Error('QuotaExceededError');
       this.values.set(key, value);
     }
   }
@@ -368,5 +372,60 @@ describe('settings persistence flush failures', () => {
     finishBackfill();
     await hydration;
     expect(seen).toEqual(['saved']);
+  });
+
+  describe('when storage is full', () => {
+    const widgets = JSON.stringify([{ id: 'a' }]);
+    const cache = 'x'.repeat(1_000);
+
+    async function load(capacity: number, server: Record<string, string>) {
+      const harness = await createPersistenceHarness();
+      harness.storage.capacity = capacity;
+      mocks.patchSettings.mockResolvedValue(undefined);
+      const { fetchSettings } = await import('@/lib/hooks/api/useSettings');
+      vi.mocked(fetchSettings).mockReset().mockResolvedValue(server);
+      await harness.persist.hydrateSettingsFromDb();
+      return harness;
+    }
+
+    it.each([
+      [
+        'before',
+        { yaawc_dashboard_cache: cache, yaawc_dashboard_widgets: widgets },
+      ],
+      [
+        'after',
+        { yaawc_dashboard_widgets: widgets, yaawc_dashboard_cache: cache },
+      ],
+    ])(
+      'keeps the widgets when their cache is loaded %s them',
+      async (_order, server) => {
+        const { persist, storage } = await load(1_010, server);
+        expect(storage.getItem('yaawc_dashboard_widgets')).toBe(widgets);
+        expect(storage.getItem('yaawc_dashboard_cache')).toBeNull();
+
+        storage.setItem('yaawc_dashboard_widgets', '[]');
+        await persist.flushSettings();
+        expect(mocks.patchSettings).toHaveBeenCalledExactlyOnceWith({
+          yaawc_dashboard_widgets: '[]',
+        });
+      },
+    );
+
+    it('never saves over a value it could not store, until it can', async () => {
+      const { persist, storage } = await load(10, {
+        yaawc_dashboard_widgets: widgets,
+      });
+      storage.setItem('yaawc_dashboard_widgets', '[]');
+      await persist.flushSettings();
+      expect(mocks.patchSettings).not.toHaveBeenCalled();
+
+      storage.capacity = Infinity;
+      await persist.hydrateSettingsFromDb();
+      expect(storage.getItem('yaawc_dashboard_widgets')).toBe(widgets);
+      storage.setItem('yaawc_dashboard_widgets', '[]');
+      await persist.flushSettings();
+      expect(mocks.patchSettings).toHaveBeenCalledOnce();
+    });
   });
 });

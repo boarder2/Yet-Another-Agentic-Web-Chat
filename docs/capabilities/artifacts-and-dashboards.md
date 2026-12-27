@@ -227,7 +227,7 @@ The code editor shows a safety warning before first use. The assistant tab can p
 
 ## Persistence and privacy
 
-Widget definitions, layouts, settings, and cache entries are saved in YAAWC's settings store and synchronized with the deployment's other settings. The cache can contain fetched source-derived output. LLM widgets send prompts and source content to the selected model provider. Code widgets send fetched source content into the local Docker sandbox, not to the sandbox network.
+Widget definitions, layouts, settings, and cache entries are saved in YAAWC's settings store and synchronized with the deployment's other settings. The cache can contain fetched source-derived output. If the browser's storage is full, YAAWC drops that browser's cached output and refreshes widgets as needed. If a saved setting still does not fit, that browser cannot change it until space is freed; the saved copy is kept. LLM widgets send prompts and source content to the selected model provider. Code widgets send fetched source content into the local Docker sandbox, not to the sandbox network.
 
 Source fetching is server-side and can reach operator-authorized internal or external URLs. Do not import a widget configuration or accept generated code without reviewing its sources and behavior. Dashboard output is sanitized before rendering; code widget output fails closed when its result envelope, charts, or size limits are invalid.
 

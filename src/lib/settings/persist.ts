@@ -21,6 +21,7 @@ import {
   patchSettings,
   type SettingsPatch,
 } from '@/lib/hooks/api/useSettings';
+import { DASHBOARD_STORAGE_KEYS } from '@/lib/types/dashboard';
 
 let installed = false;
 // The hydration in progress, if any, so callers can share it.
@@ -93,6 +94,9 @@ let pending = new Set<string>();
 // Tracked so the pagehide keepalive flush can re-send them if the browser
 // aborts the in-flight request on unload.
 const inFlight = new Set<string>();
+// Keys whose DB value could not be stored here (storage full). Views see them as
+// missing or old, so their writes must not replace what the DB holds.
+const unstored = new Set<string>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 // The single in-flight flush, if any. Guards against overlapping PATCHes (an
 // older, slower request must never land after a newer one and resurrect a stale
@@ -219,6 +223,7 @@ function forgetUnsaved() {
 
 function record(key: string) {
   if (hydrating || !isMigratedSettingKey(key) || !isCacheLoaded()) return;
+  if (unstored.has(key)) return;
   pending.add(key);
   scheduleFlush();
 }
@@ -248,8 +253,20 @@ export function installSettingsPersistence() {
     const origRemoveItem = proto.removeItem;
 
     proto.setItem = function (key: string, value: string) {
-      origSetItem.call(this, key, value);
-      if (this === window.localStorage) record(key);
+      if (this !== window.localStorage) {
+        origSetItem.call(this, key, value);
+        return;
+      }
+      try {
+        origSetItem.call(this, key, value);
+      } catch {
+        // Storage is full: give up the rendered widgets, which can be rebuilt.
+        origRemoveItem.call(this, DASHBOARD_STORAGE_KEYS.CACHE);
+        pending.delete(DASHBOARD_STORAGE_KEYS.CACHE);
+        if (key === DASHBOARD_STORAGE_KEYS.CACHE) return;
+        origSetItem.call(this, key, value);
+      }
+      record(key);
     };
     proto.removeItem = function (key: string) {
       origRemoveItem.call(this, key);
@@ -342,12 +359,16 @@ function applyServerValues(
     }
   }
 
+  unstored.clear();
   if (entries.length === 0) return false;
   hydrating = true;
   try {
     writeLocalStorageBatch(entries);
   } finally {
     hydrating = false;
+  }
+  for (const [key, value] of entries) {
+    if (readRaw(key) !== value) unstored.add(key);
   }
   return true;
 }

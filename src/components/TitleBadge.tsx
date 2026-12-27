@@ -29,7 +29,9 @@ export default function TitleBadge() {
   const { data: activeRuns } = useActiveRuns();
 
   const total =
-    (activeRuns?.unreadCount ?? 0) + (activeRuns?.awaitingAttentionCount ?? 0);
+    (activeRuns?.unreadCount ?? 0) +
+    (activeRuns?.monitorUnreadCount ?? 0) +
+    (activeRuns?.awaitingAttentionCount ?? 0);
 
   useEffect(() => {
     // The value we last wrote ourselves, so the observer can tell our own

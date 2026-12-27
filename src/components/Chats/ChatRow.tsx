@@ -269,7 +269,7 @@ const ChatRow = ({
           )}
           {chat.monitorId && (
             <Link
-              href="/monitors"
+              href="/automations/monitors"
               className={cn(
                 originChip,
                 'border-accent-border bg-accent-soft text-accent',

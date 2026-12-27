@@ -29,7 +29,7 @@ export default function CheckTranscriptBanner({
       {monitor && (
         <div className="flex items-center gap-1.5">
           <Link
-            href={`/monitors/${monitor.id}/checks`}
+            href={`/automations/monitors/${monitor.id}/checks`}
             className={buttonClasses('ghost', 'sm')}
           >
             Check log

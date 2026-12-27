@@ -20,7 +20,6 @@ const DESTINATIONS = [
     heading: 'Workspaces',
   },
   { label: 'Automations', url: '/automations', heading: 'Workflows' },
-  { label: 'Monitors', url: '/monitors', heading: 'Monitors' },
   { label: 'History', url: '/history', POM: HistoryPage, heading: 'History' },
 ] as const;
 
@@ -72,6 +71,15 @@ test.describe('navigation: sidebar links', () => {
       });
     });
   }
+
+  test('sidebar has no Monitors link', async ({ page }) => {
+    // Monitors moved under /automations and is reached from its tab bar.
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    await expect(
+      page.locator('.hidden.lg\\:fixed a[href="/monitors"]'),
+    ).toHaveCount(0);
+  });
 });
 
 test.describe('navigation: Settings', () => {

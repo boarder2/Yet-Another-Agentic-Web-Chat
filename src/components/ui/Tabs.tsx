@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
+import { Badge } from '@/components/ui/Badge';
 import { filterChipClasses } from '@/components/ui/FilterChip';
 
 export interface TabItem {
@@ -8,6 +9,8 @@ export interface TabItem {
   label: string;
   icon?: LucideIcon;
   href?: string;
+  /** Compact count pill after the label, shown when greater than zero. */
+  badge?: number;
   /** Replace (rather than push) the history entry, so toggling tabs doesn't stack up. */
   replace?: boolean;
   onClick?: () => void;
@@ -39,6 +42,11 @@ export function Tabs({
           <>
             {item.icon && <item.icon size={15} />}
             {item.label}
+            {item.badge != null && item.badge > 0 && (
+              <Badge tone="accent" size="compact">
+                {item.badge}
+              </Badge>
+            )}
           </>
         );
 

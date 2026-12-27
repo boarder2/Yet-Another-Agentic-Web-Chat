@@ -196,7 +196,7 @@ export default function MonitorChatBar({
             Files
           </Button>
           <Link
-            href={`/monitors/${monitor.id}/checks`}
+            href={`/automations/monitors/${monitor.id}/checks`}
             className={buttonClasses('ghost', 'sm')}
           >
             <ListChecks size={14} />

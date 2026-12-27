@@ -5,7 +5,7 @@ description: 'Topic monitors: data model, headless check lifecycle, change rules
 
 # Monitors
 
-A monitor is a natural-language prompt plus a cron cadence, with a long-lived **main chat**, chat-owned **storage**, and hidden **check chats**. Checks run headlessly on the cadence and post to the main chat only when the agent sets an `update` outcome. Domain code is in `src/lib/monitors/`; tools in `src/lib/tools/agents/monitorTools.ts`; UI in `src/components/Monitors/` and `src/app/monitors/`. Terms (check, check chat, update, notice, proposal, monitor storage) are defined in `CONTEXT.md`.
+A monitor is a natural-language prompt plus a cron cadence, with a long-lived **main chat**, chat-owned **storage**, and hidden **check chats**. Checks run headlessly on the cadence and post to the main chat only when the agent sets an `update` outcome. Domain code is in `src/lib/monitors/`; tools in `src/lib/tools/agents/monitorTools.ts`; UI in `src/components/Monitors/` and `src/app/automations/monitors/`. Terms (check, check chat, update, notice, proposal, monitor storage) are defined in `CONTEXT.md`.
 
 ## Data model
 
@@ -47,7 +47,7 @@ Every write goes through `service.ts` (synchronous better-sqlite3 transactions; 
 
 ## Visibility and UI
 
-Check chats are filtered by `notCheckChat` (`src/lib/db/chatSearch.ts`) from `/api/chats`, search, workspace lists, runs/active, and unread counts; `getMessageById` hides their messages; `startChatTurn` refuses a turn in one (403) and sets `mode: 'interactive'` for a main chat. Main chats are `titleLocked` and listed normally with a Monitor chip. `/api/chat/runs/active` returns `monitorUnreadCount` for the rail-only sidebar entry. `MonitorChatBar` sits above a main chat; `ChatWindow` reloads it when `monitorActivityKey` moves while idle. `/monitors/[id]/checks` is the check log; a check chat shows `CheckTranscriptBanner` instead of the composer.
+Check chats are filtered by `notCheckChat` (`src/lib/db/chatSearch.ts`) from `/api/chats`, search, workspace lists, runs/active, and unread counts; `getMessageById` hides their messages; `startChatTurn` refuses a turn in one (403) and sets `mode: 'interactive'` for a main chat. Main chats are `titleLocked` and listed normally with a Monitor chip. `/api/chat/runs/active` returns `monitorUnreadCount`, shown on the Automations sidebar entry and the Monitors tab badge. `MonitorChatBar` sits above a main chat; `ChatWindow` reloads it when `monitorActivityKey` moves while idle. `/automations/monitors/[id]/checks` is the check log; a check chat shows `CheckTranscriptBanner` instead of the composer.
 
 ## Retention and deletion
 

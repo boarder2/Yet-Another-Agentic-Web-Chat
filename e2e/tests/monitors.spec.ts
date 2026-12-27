@@ -33,11 +33,24 @@ async function checkedMonitor(
 }
 
 test.describe('monitors', () => {
-  test('a monitor created in the UI posts its first check and badges Monitors', async ({
+  test('the automations tab bar reaches the Monitors page', async ({
+    page,
+  }) => {
+    await page.goto('/automations');
+    const tablist = page.getByRole('tablist');
+    const monitorsTab = tablist.getByRole('tab', { name: 'Monitors' });
+    await monitorsTab.click();
+    await expect(page).toHaveURL('/automations/monitors');
+    await expect(
+      page.getByRole('heading', { name: 'Monitors', exact: true }),
+    ).toBeVisible();
+  });
+
+  test('a monitor created in the UI posts its first check and badges Automations', async ({
     page,
   }) => {
     const title = uniq('Launch watch');
-    await page.goto('/monitors');
+    await page.goto('/automations/monitors');
     await page.getByRole('button', { name: 'New monitor' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Title').fill(title);
@@ -60,15 +73,22 @@ test.describe('monitors', () => {
       timeout: 20_000,
     });
     await expect(row.getByLabel('Unread')).toBeVisible();
-    // The nav badge polls; a reload reads the fresh count.
+    // The nav badge polls; a reload reads the fresh count. The badge lives
+    // on the Automations sidebar entry.
     await page.reload();
-    await expect(page.locator('a[href="/monitors"]').first()).toHaveText(/\d+/);
+    await expect(page.locator('a[href="/automations"]').first()).toHaveText(
+      /\d+/,
+    );
+    // The Monitors tab in the automations tab bar carries the same count.
+    await expect(page.getByRole('tab', { name: /^Monitors/ })).toContainText(
+      /\d+/,
+    );
 
     await row.getByText(title).click();
     await expect(page.getByText(UPDATE_TEXT)).toBeVisible();
     await expect(page.locator('[data-monitor-bar]')).toContainText('Active');
 
-    await page.goto('/monitors');
+    await page.goto('/automations/monitors');
     await row.getByRole('button', { name: 'Delete monitor' }).click();
     await expect(page.getByRole('dialog')).toContainText(
       'every check transcript, and its storage',
@@ -172,7 +192,7 @@ test.describe('monitors', () => {
     const monitor = await checkedMonitor(request, 'test-monitor-update');
     await page.goto(`/c/${monitor.chatId}`);
     await page.getByRole('link', { name: 'Check log' }).click();
-    await expect(page).toHaveURL(`/monitors/${monitor.id}/checks`);
+    await expect(page).toHaveURL(`/automations/monitors/${monitor.id}/checks`);
 
     const row = page.locator('[data-check-id]');
     await expect(row).toHaveCount(1);

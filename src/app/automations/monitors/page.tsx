@@ -108,7 +108,7 @@ export default function MonitorsPage() {
                   actions={
                     <>
                       <IconButton
-                        href={`/monitors/${m.id}/checks`}
+                        href={`/automations/monitors/${m.id}/checks`}
                         icon={ListChecks}
                         label="Check log"
                       />

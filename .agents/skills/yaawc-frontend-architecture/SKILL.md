@@ -13,7 +13,7 @@ Composer-local `ComposerActionButton` owns compact-square/content-width utility-
 
 ```
 app/layout.tsx (EncryptionGate wraps everything below; SessionModal sits beside Sidebar)
-└── Sidebar — icon-rail navigation shell wrapping all pages (the mobile bottom bar omits `railOnly` items, e.g. Monitors)
+└── Sidebar — icon-rail navigation shell wrapping all pages
     └── Page content
         ├── NewChatWindow (home / new chat — wraps ChatWindow with reset-key logic)
         └── ChatWindow (src/components/ChatWindow.tsx — the orchestrator)
@@ -32,7 +32,7 @@ app/layout.tsx (EncryptionGate wraps everything below; SessionModal sits beside 
                     — a monitor's check chat is read-only: `readOnlyNotice` replaces it
 ```
 
-A monitor's main chat reloads its messages when `useMonitor`'s activity key (revision, last check, last update) moves while no run is in flight, since checks post to it headlessly. Monitor UI lives in `src/components/Monitors/` and `src/app/monitors/` (`yaawc-monitors`).
+A monitor's main chat reloads its messages when `useMonitor`'s activity key (revision, last check, last update) moves while no run is in flight, since checks post to it headlessly. Monitor UI lives in `src/components/Monitors/` and `src/app/automations/monitors/` (`yaawc-monitors`).
 
 There is **no Navbar**; `Layout.tsx` is a thin content-width wrapper. Its `<main>` reserves the docked artifact panel's width from the `--artifact-inset` `:root` var, so viewport-fixed chat chrome (ChatActions cluster, composer bar) must shift off the same var. `WorkspaceShell` measures what's left and folds its sidebar to the collapsed rail while a panel is docked (presentation only — stored preference untouched).
 

@@ -45,11 +45,14 @@ export const GET = async () => {
     // Unread = a finished run the user hasn't seen, scheduled or interactive.
     // Mirror ChatRow's badge condition: lastRunViewed 0, a terminal status, and
     // no run currently in flight (a run resets lastRunViewed to 0 on start, so
-    // the active guard keeps it from counting until it finishes). Monitor
-    // main chats count, and are also counted alone for the Monitors badge.
+    // the active guard keeps it from counting until it finishes). Monitor main
+    // chats are excluded: their unreads surface on the Automations badge and
+    // tab, and History does not bump them, so a History badge would be a dead end.
     const [{ unreadCount, monitorUnreadCount }] = await db
       .select({
-        unreadCount: count(),
+        unreadCount: count(
+          sql`case when ${chats.monitorRole} is not 'main' then 1 end`,
+        ),
         monitorUnreadCount: count(
           sql`case when ${chats.monitorRole} = 'main' then 1 end`,
         ),

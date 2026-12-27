@@ -2,15 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { Tabs } from '@/components/ui/Tabs';
-
-const tabs = [
-  { key: 'workflows', label: 'Workflows', href: '/automations' },
-  {
-    key: 'scheduled',
-    label: 'Scheduled Tasks',
-    href: '/automations/scheduled',
-  },
-];
+import { useActiveRuns } from '@/lib/hooks/api/useActiveRuns';
 
 export default function AutomationsLayout({
   children,
@@ -18,6 +10,22 @@ export default function AutomationsLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname() ?? '';
+  const { data: activeRunsData } = useActiveRuns();
+
+  const tabs = [
+    { key: 'workflows', label: 'Workflows', href: '/automations' },
+    {
+      key: 'scheduled',
+      label: 'Scheduled Tasks',
+      href: '/automations/scheduled',
+    },
+    {
+      key: 'monitors',
+      label: 'Monitors',
+      href: '/automations/monitors',
+      badge: activeRunsData?.monitorUnreadCount ?? 0,
+    },
+  ];
 
   const activeKey = tabs.find((t) => {
     if (t.key === 'workflows')
@@ -25,6 +33,8 @@ export default function AutomationsLayout({
         pathname === '/automations' ||
         pathname.startsWith('/automations/workflows')
       );
+    if (t.key === 'monitors')
+      return pathname.startsWith('/automations/monitors');
     return (
       pathname.startsWith('/automations/scheduled') ||
       pathname.startsWith('/automations/schedules')

@@ -1,6 +1,6 @@
 # Monitors
 
-A monitor is a standing prompt plus a cron cadence. On each scheduled check the agent researches the topic in the background and posts to the monitor's own chat only when it finds something new and significant. Monitors are managed under `/monitors` and from chat.
+A monitor is a standing prompt plus a cron cadence. On each scheduled check the agent researches the topic in the background and posts to the monitor's own chat only when it finds something new and significant. Monitors are managed under `/automations/monitors` and from chat.
 
 ## How a monitor works
 
@@ -71,7 +71,7 @@ A cadence counts as slower only when it fires strictly fewer times over the next
 
 The check log lists every check, newest first, with its time, outcome (Running, Silent, Update, Skipped, or Error), trigger (Scheduled, One-off, Check now, or First check), tokens used, storage files changed, and the reason for its outcome, skip, or error. Selecting a check opens its transcript read-only; a transcript cannot be continued.
 
-Every update, notice, and proposal marks the main chat unread. The Monitors page lists unread monitors first, with an unread dot, status, cadence, last check, and workspace. On desktop the Monitors entry in the sidebar rail shows a count of unread monitors. On mobile, the bottom bar has no Monitors entry: main chats appear in History with a **Monitor** tag that opens the Monitors page, and they count toward History's unread badge.
+Every update, notice, and proposal marks the main chat unread. The Monitors page lists unread monitors first, with an unread dot, status, cadence, last check, and workspace. The Automations entry in the sidebar and the Monitors tab in the tab bar both show a count of unread monitors. Main chats appear in History with a **Monitor** tag that opens the Monitors page; their unreads count toward the Automations badge and tab, not History's.
 
 Main chats appear in History and their workspace's chat list. Check transcripts do not appear in History, history search, agent chat-history lookups, or workspace chat lists; they are reached only through the check log.
 

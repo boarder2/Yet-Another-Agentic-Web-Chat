@@ -43,6 +43,7 @@ export type SectionKey =
   | 'voice'
   | 'memory'
   | 'mcp-servers'
+  | 'notifications'
   | 'retention'
   | 'security'
   | 'skills'
@@ -75,6 +76,7 @@ export const SETTINGS_SECTIONS: {
   },
   { key: 'mcp-servers', label: 'MCP Servers', group: 'General' },
   { key: 'memory', label: 'Memory', group: 'General' },
+  { key: 'notifications', label: 'Notifications', group: 'General' },
   { key: 'persona-prompts', label: 'Persona Prompts', group: 'General' },
   { key: 'personalization', label: 'Personalization', group: 'General' },
   {

@@ -16,7 +16,7 @@ Each monitor has:
 A **check** is one background execution of the monitor. It reads storage and the recent part of the main chat, researches with Web Search tools, updates storage, and decides an outcome:
 
 - **Silent** (the default): nothing is posted to the main chat. A check that never sets an outcome is silent, and the check log says so.
-- **Update**: the check's answer, with its sources and charts, is posted to the main chat as an **update** with a **View check transcript** link. The tool calls stay in the check transcript.
+- **Update**: the check's answer, with its sources and charts, is posted to the main chat as an **update** with a **View check transcript** link. The tool calls stay in the check transcript. With notifications enabled, an update also lands in the notification center, and opens the main chat when clicked; silent, skipped, and failed checks notify nothing. See [Notifications](./notifications.md).
 
 The first check after creation establishes a baseline in storage and posts a concise current-state update.
 
@@ -97,7 +97,7 @@ See [Models and providers](./models-and-providers.md).
 - Checks and your own messages in the main chat replay only its most recent part: the latest compaction summary, if any, plus the newest messages that fit in about a quarter of the Chat model's context window. Older messages stay in the chat but are no longer sent to the model; storage and the monitor's prompt are how it keeps longer-term state, and the agent saves lasting preferences you state there, or proposes adding them to the prompt.
 - Storage files follow the workspace-file limits (10 MB per upload; bounded agent edits).
 - Check transcripts and check-log entries are deleted after the configured number of days.
-- Delivery is in-app only: there are no email, push, or webhook notifications.
+- Delivery is in-app, plus browser desktop notifications when notifications are enabled (see [Notifications](./notifications.md)); there is no email, mobile push, or webhook delivery.
 - A monitor whose checks keep failing stays active; repeated errors trigger no automatic pause or retry.
 
 ## Privacy and storage

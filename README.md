@@ -19,6 +19,7 @@ The user-facing capability corpus is the source of truth for current behavior, p
 | Chat, System, embedding, image, and search providers                      | [Models and providers](docs/capabilities/models-and-providers.md)               |
 | Storage, private sessions, retention, and external data sharing           | [Privacy and data](docs/capabilities/privacy-and-data.md)                       |
 | Settings, MCP, themes, voice, model visibility, and administration        | [Administration and settings](docs/capabilities/administration-and-settings.md) |
+| Notification center, desktop notifications, and what they notify about    | [Notifications](docs/capabilities/notifications.md)                             |
 | Deployment configuration, environment inputs, data paths, Docker, and TTS | [Configuration](docs/capabilities/configuration.md)                             |
 | Backups, release updates, verification, and rollback                      | [Updating YAAWC](docs/capabilities/updating.md)                                 |
 

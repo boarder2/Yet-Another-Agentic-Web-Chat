@@ -60,6 +60,10 @@ export const MIGRATED_SETTING_KEYS = [
   'autoSuggestions',
   'autoTitleEnabled',
   'citationPassagesEnabled',
+  // Master switch for notifications (src/lib/notifications/): while off the
+  // server records nothing and nothing shows; enabling starts collecting from
+  // that point, with no backfill.
+  'notificationsEnabled',
   'selectedSystemPromptIds',
   'selectedMethodologyId',
   // The home page's "no password" notice was dismissed (instance-wide).

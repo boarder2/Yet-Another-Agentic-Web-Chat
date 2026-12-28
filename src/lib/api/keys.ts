@@ -77,6 +77,7 @@ export const qk = {
   messageDeletionPreview: (chatId: string, messageId: string) =>
     [...MESSAGES_NS, 'deletion-preview', chatId, messageId] as const,
   activeRuns: ['active-runs'] as const,
+  notifications: ['notifications'] as const,
   artifactsRoot: ARTIFACTS_NS,
   artifacts: (chatId: string) => [...ARTIFACTS_NS, { chatId }] as const,
   workspaceArtifacts: (workspaceId: string) =>

@@ -31,7 +31,7 @@ Manual workflow runs use the workflow's selected focus mode, model references (i
 
 Create one or more schedules for a workflow. A schedule stores a label, the saved input values, a cron expression, an optional IANA timezone, enabled state, and an optional retention override. A new schedule's timezone defaults to your browser's. The timezone sets when the cron fires and the date the run's prompt and `{{@today}}`/`{{@now}}` tokens see; left empty, both use the server's timezone. **Run now** behaves like a scheduled firing and uses the schedule's timezone. An unknown timezone name is rejected on save. The scheduler runs enabled schedules in-process while the application is running.
 
-The Scheduled Tasks page shows the cron description, enabled/disabled state, active run, last status, last error, and a link to the latest run chat. You can run a schedule immediately, edit it, toggle it, or delete it. Deleting a workflow or schedule does not delete past run chats.
+The Scheduled Tasks page shows the cron description, enabled/disabled state, active run, last status, last error, and a link to the latest run chat. You can run a schedule immediately, edit it, toggle it, or delete it. Deleting a workflow or schedule does not delete past run chats. With notifications enabled, a scheduled run that finishes or fails also lands in the notification center, and opens its run chat when clicked; see [Notifications](./notifications.md).
 
 If a workflow edit makes a saved schedule fill set invalid, the schedule is disabled with a reason. Update its inputs or edit the workflow before enabling it again.
 

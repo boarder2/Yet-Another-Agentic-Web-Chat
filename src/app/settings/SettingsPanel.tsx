@@ -64,6 +64,7 @@ import ImageGenerationSection from './sections/ImageGenerationSection';
 import ApiKeysSection from './sections/ApiKeysSection';
 import SkillsSection from './sections/SkillsSection';
 import McpServersSection from './sections/McpServersSection';
+import NotificationsSection from './sections/NotificationsSection';
 import { CodeExecutionWarning } from '@/components/CodeExecutionWarning';
 import ConfirmModal from '@/components/ui/ConfirmModal';
 import { IconButton } from '@/components/ui/IconButton';
@@ -123,6 +124,8 @@ export default function SettingsPanel({
   const [autoTitleEnabled, setAutoTitleEnabled] = useState(true);
   const [citationPassagesEnabled, setCitationPassagesEnabled] =
     useLocalStorageBoolean('citationPassagesEnabled', true);
+  const [notificationsEnabled, setNotificationsEnabled] =
+    useLocalStorageBoolean('notificationsEnabled', false);
   const [codeExecutionAutoRun, setCodeExecutionAutoRun] =
     useLocalStorageBoolean(CODE_EXECUTION_AUTO_RUN_SETTING_KEY, false);
   const [codeExecutionTransition, setCodeExecutionTransition] = useState<{
@@ -614,6 +617,19 @@ export default function SettingsPanel({
     }
   };
 
+  const handleNotificationsToggle = (checked: boolean) => {
+    setNotificationsEnabled(checked);
+    // Ask the browser once, on enable, and only while the decision is open.
+    if (
+      checked &&
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      Notification.permission === 'default'
+    ) {
+      void Notification.requestPermission();
+    }
+  };
+
   const handleCodeExecutionAutoRunToggle = (checked: boolean) => {
     if (checked) {
       setAutoRunSaveError(null);
@@ -825,6 +841,13 @@ export default function SettingsPanel({
                     onToggleCodeExecutionAutoRun={
                       handleCodeExecutionAutoRunToggle
                     }
+                  />
+                )}
+
+                {activeSection === 'notifications' && (
+                  <NotificationsSection
+                    notificationsEnabled={notificationsEnabled}
+                    onToggle={handleNotificationsToggle}
                   />
                 )}
 

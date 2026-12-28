@@ -11,6 +11,7 @@ import type { WorkspaceModelOverride } from '@/lib/workspaces/types';
 import type { ModelRef } from '@/lib/providers/resolveModels';
 import type { ReasoningEffort } from '@/lib/providers/reasoningEffort';
 import type { MonitorChanges } from '@/lib/monitors/changes';
+import type { NotificationKind } from '@/lib/notifications/types';
 
 export const messages = sqliteTable(
   'messages',
@@ -568,6 +569,32 @@ export const runEvents = sqliteTable(
     byMessage: index('run_events_message_idx').on(t.messageId),
     bySeq: index('run_events_seq_idx').on(t.messageId, t.seq),
     byChat: index('run_events_chat_idx').on(t.chatId),
+  }),
+);
+
+export const notifications = sqliteTable(
+  'notifications',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind').$type<NotificationKind>().notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    // Deleting the chat (manual, retention, monitor delete, private expiry)
+    // removes its notifications through this cascade.
+    chatId: text('chat_id').references(() => chats.id, {
+      onDelete: 'cascade',
+    }),
+    // Informational only; a monitor's lifecycle is already covered by the
+    // chatId cascade (deleting a monitor deletes its main chat).
+    monitorId: text('monitor_id'),
+    // For `approval_needed`: the approval request the notification offers.
+    refId: text('ref_id'),
+    // Epoch milliseconds, like `approval_requests` and `run_events`.
+    createdAt: integer('created_at').notNull(),
+    read: integer('read', { mode: 'boolean' }).notNull().default(false),
+  },
+  (t) => ({
+    byChat: index('notifications_chat_idx').on(t.chatId),
   }),
 );
 

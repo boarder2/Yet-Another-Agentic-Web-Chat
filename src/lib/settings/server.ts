@@ -127,6 +127,21 @@ export function getCodeExecutionAutoRun(): boolean {
   }
 }
 
+/**
+ * The notifications master switch (`src/lib/notifications/`): while off the
+ * server records nothing into the inbox. Opt-in and fails closed on
+ * invalid/unreadable state, like code execution.
+ */
+export function getNotificationsEnabled(): boolean {
+  try {
+    return (
+      getSettings(['notificationsEnabled'])['notificationsEnabled'] === 'true'
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Days to keep monitor check transcripts: a whole number of at least 1, default 7. */
 export function getMonitorCheckRetentionDays(): number {
   const raw = getSettings(['retentionMonitorChecksDays'])[

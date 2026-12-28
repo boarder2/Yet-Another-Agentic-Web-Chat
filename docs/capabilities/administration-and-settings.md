@@ -8,6 +8,7 @@ Settings are opened from the desktop sidebar or the mobile chat settings control
 - **Automation:** enable automatic related suggestions, automatic first-turn chat titles, and source quotes on citations.
 - **MCP Servers:** add and manage remote Model Context Protocol servers.
 - **Memory:** enable retrieval and automatic detection, choose the memory-processing model, and manage stored memories. See [Personalization and memory](./personalization-and-memory.md).
+- **Notifications:** turn notifications on or off. While on, finished runs, scheduled runs, monitor updates, and pending approvals are collected in the notification center and shown as desktop notifications; while off, YAAWC records nothing. See [Notifications](./notifications.md).
 - **Persona Prompts:** create, edit, and delete reusable instructions for tone, formatting, and citation style. Built-in Web, Local, Chat, and Scholarly templates can be copied as a starting point.
 - **Personalization:** save location and About Me context and control whether each is sent for a message.
 - **Research Methodologies:** create one-at-a-time research playbooks for Web Search and Local Research. Built-in Comparative Analysis, Deep Dive/Literature Review, and Fact-Check/Verification templates can be copied.
@@ -89,6 +90,8 @@ The audio route accepts bounded message content. If neural synthesis or playback
 ## Approvals, runs, and recovery
 
 Interactive runs can pause for user questions, code, workspace edits, skill edits, scheduled-task or monitor changes, or MCP calls. History and the sidebar show running, awaiting-input, unread, errored, cancelled, and interrupted states. Reopening a chat restores pending approvals when the run is still resumable. A server restart can leave a run marked interrupted; submit a new turn after reviewing the message.
+
+With notifications enabled, a pending approval also appears in the notification center until you answer it, stop the run, or the server restarts; see [Notifications](./notifications.md).
 
 A workspace file or skill may change while an approval is open. YAAWC rejects the stale proposal and asks the agent or user to read the current content again. This protects newer edits but can require a second attempt.
 

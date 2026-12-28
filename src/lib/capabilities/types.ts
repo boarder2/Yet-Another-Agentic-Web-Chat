@@ -13,6 +13,7 @@ export const CAPABILITY_DOC_FILENAMES = [
   'files-and-workspaces.md',
   'models-and-providers.md',
   'monitors.md',
+  'notifications.md',
   'personalization-and-memory.md',
   'privacy-and-data.md',
   'updating.md',

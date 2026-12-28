@@ -22,6 +22,10 @@ import { qk } from '@/lib/api/keys';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSettingsModal } from '@/components/settings/SettingsModalProvider';
 import { IconButton } from '@/components/ui/IconButton';
+import SplitPill from '@/components/ui/SplitPill';
+import NotificationBell from '@/components/notifications/NotificationBell';
+import NotificationBellMobile from '@/components/notifications/NotificationBellMobile';
+import NotificationsBridge from '@/components/notifications/NotificationsBridge';
 
 const VerticalIconContainer = ({ children }: { children: ReactNode }) => {
   return (
@@ -39,46 +43,6 @@ const NewChatButton = () => (
     label="New chat"
   />
 );
-
-// A single rounded pill that can carry up to two counts: an "attention"
-// (warning) segment and an "unread" (accent) segment, joined seamlessly so
-// they read as one badge instead of two floating circles. Either segment is
-// omitted when its count is 0.
-const SplitPill = ({
-  attention,
-  unread,
-  size = 18,
-}: {
-  attention: number;
-  unread: number;
-  size?: number;
-}) => {
-  if (attention <= 0 && unread <= 0) return null;
-  const fmt = (n: number) => (n > 99 ? '99+' : n);
-  return (
-    <span
-      className="flex overflow-hidden rounded-pill text-2xs font-bold leading-none"
-      style={{ height: size }}
-    >
-      {attention > 0 && (
-        <span
-          className="flex items-center justify-center bg-warning text-warning-fg px-1"
-          style={{ minWidth: size }}
-        >
-          {fmt(attention)}
-        </span>
-      )}
-      {unread > 0 && (
-        <span
-          className="flex items-center justify-center bg-accent text-accent-fg px-1"
-          style={{ minWidth: size }}
-        >
-          {fmt(unread)}
-        </span>
-      )}
-    </span>
-  );
-};
 
 const WidthToggle = () => {
   const segments = useSelectedLayoutSegments();
@@ -163,6 +127,9 @@ const Sidebar = ({ children }: { children: React.ReactNode }) => {
   // show together — don't suppress in-progress just because something is unread.
   const historyInProgress = runningCount > 0;
 
+  // label doubles as the mobile links' accessible name (full words for
+  // screen readers and voice control); shortLabel is the bar's visible text —
+  // the desktop rail is icon-only and renders neither.
   const navLinks = [
     {
       // Highlights while you're in a chat thread (or on the new-chat screen);
@@ -174,6 +141,7 @@ const Sidebar = ({ children }: { children: React.ReactNode }) => {
         (segments.length === 0 || segments.includes('c')) &&
         !segments.includes('workspaces'),
       label: 'Chat',
+      shortLabel: 'Chat',
       badgeCount: 0,
     },
     {
@@ -181,6 +149,7 @@ const Sidebar = ({ children }: { children: React.ReactNode }) => {
       href: '/dashboard',
       active: segments.includes('dashboard'),
       label: 'Dashboard',
+      shortLabel: 'Dash',
       badgeCount: 0,
     },
     {
@@ -188,6 +157,7 @@ const Sidebar = ({ children }: { children: React.ReactNode }) => {
       href: '/workspaces',
       active: segments.includes('workspaces'),
       label: 'Workspaces',
+      shortLabel: 'Spaces',
       badgeCount: 0,
     },
     {
@@ -195,6 +165,7 @@ const Sidebar = ({ children }: { children: React.ReactNode }) => {
       href: '/automations',
       active: segments.includes('automations'),
       label: 'Automations',
+      shortLabel: 'Auto',
       badgeCount: activeRunsData?.monitorUnreadCount ?? 0,
     },
     {
@@ -202,6 +173,7 @@ const Sidebar = ({ children }: { children: React.ReactNode }) => {
       href: '/history',
       active: segments.includes('history'),
       label: 'History',
+      shortLabel: 'History',
       badgeCount: historyUnread,
     },
   ];
@@ -250,7 +222,7 @@ const Sidebar = ({ children }: { children: React.ReactNode }) => {
                     </span>
                   ) : link.badgeCount > 0 ? (
                     <span className="absolute top-0.5 right-2">
-                      <SplitPill attention={0} unread={link.badgeCount} />
+                      <SplitPill unread={link.badgeCount} />
                     </span>
                   ) : null}
                 </Link>
@@ -260,6 +232,8 @@ const Sidebar = ({ children }: { children: React.ReactNode }) => {
           <div className="flex-1 flex items-end justify-center w-full">
             <div className="flex flex-col items-center gap-y-3 w-full -mb-2">
               <WidthToggle />
+              <NotificationsBridge />
+              <NotificationBell />
               <IconButton
                 href="/docs/capabilities"
                 icon={BookOpen}
@@ -280,17 +254,22 @@ const Sidebar = ({ children }: { children: React.ReactNode }) => {
         </div>
       </div>
 
-      <div className="fixed bottom-0 w-full z-50 flex flex-row items-center gap-x-6 bg-bg px-4 py-4 shadow-resting lg:hidden">
-        {/* Every destination directly, no overflow menu. The leading Chat item
-            doubles as the new-chat tap target (no separate New button here). */}
+      {/* Six equal-width columns (flex-1) with shortened labels, spread
+          evenly across the bar; everything fits at ~375px with the unread
+          badge. Every destination directly, no overflow menu; the leading
+          Chat item doubles as the new-chat tap target (no separate New
+          button here). The notification center rides along as the last
+          item — a status center, not a destination. */}
+      <div className="fixed bottom-0 w-full z-50 flex flex-row items-center gap-x-1.5 bg-bg px-4 py-4 shadow-resting lg:hidden">
         {navLinks.map((link, i) => (
           <Link
             href={link.href}
             key={i}
             className={cn(
-              'relative flex flex-col items-center space-y-1 text-center w-full border border-transparent focus-border-neutral',
+              'relative flex flex-1 flex-col items-center space-y-1 text-center border border-transparent focus-border-neutral',
               link.active ? 'text-fg' : 'text-fg-muted',
             )}
+            aria-label={link.label}
           >
             {link.active && (
               <div className="absolute top-0 -mt-4 h-1 w-full rounded-b-surface bg-accent" />
@@ -307,7 +286,7 @@ const Sidebar = ({ children }: { children: React.ReactNode }) => {
                 </span>
               ) : link.badgeCount > 0 ? (
                 <span className="absolute -top-1.5 -right-2.5">
-                  <SplitPill attention={0} unread={link.badgeCount} size={16} />
+                  <SplitPill unread={link.badgeCount} size={16} />
                 </span>
               ) : null}
             </div>
@@ -316,9 +295,10 @@ const Sidebar = ({ children }: { children: React.ReactNode }) => {
                 <span className="absolute inset-y-0 left-0 bg-accent animate-indeterminate" />
               </span>
             )}
-            <p className="text-xs">{link.label}</p>
+            <p className="text-xs">{link.shortLabel}</p>
           </Link>
         ))}
+        <NotificationBellMobile />
       </div>
 
       <Layout>{children}</Layout>

@@ -32,6 +32,10 @@ import {
 import { registerOneOffCheck } from './scheduler';
 import { takeCheckOutcome } from './outcome';
 import { postToMainChat } from './mainChat';
+import {
+  mapMonitorUpdate,
+  recordNotification,
+} from '@/lib/notifications/store';
 import { monitorChatHistory } from './history';
 
 type Check = typeof monitorChecks.$inferSelect;
@@ -291,6 +295,15 @@ async function executeCheck(
           { id: checkId, monitorId: monitor.id, checkChatId: chatId },
         ),
         headlessAnswerMetadata(answer, run),
+      );
+      // Only an `update` outcome notifies; silent, skipped, and errored
+      // checks stay out of the inbox. Best-effort: never throws into the check.
+      recordNotification(
+        mapMonitorUpdate({
+          monitorId: monitor.id,
+          monitorTitle: monitor.title,
+          chatId: monitor.chatId,
+        }),
       );
     }
     finishCheck(monitor.id, checkId, {

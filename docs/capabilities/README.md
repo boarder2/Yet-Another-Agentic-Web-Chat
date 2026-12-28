@@ -17,6 +17,7 @@ YAAWC is a self-hosted agentic web chat. It can research the web, work with loca
 | Chat, system, embedding, image, and search providers                      | [Models and providers](./models-and-providers.md)               |
 | Data storage, private sessions, retention, and external sharing           | [Privacy and data](./privacy-and-data.md)                       |
 | Settings, MCP servers, themes, voice, visibility, and administration      | [Administration and settings](./administration-and-settings.md) |
+| Notification center, desktop notifications, and what they notify about    | [Notifications](./notifications.md)                             |
 | Deployment configuration, environment inputs, data paths, Docker, and TTS | [Configuration](./configuration.md)                             |
 | Backups, release updates, verification, and rollback                      | [Updating YAAWC](./updating.md)                                 |
 

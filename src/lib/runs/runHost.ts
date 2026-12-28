@@ -59,6 +59,11 @@ import {
 import { deleteCheckpoint } from './checkpointer';
 import { closeSteers, takeSteers } from './steering';
 import { cleanupCancelToken, registerCancelToken } from '@/lib/cancel-tokens';
+import {
+  mapApprovalNeeded,
+  notifyRunFinished,
+  recordNotification,
+} from '@/lib/notifications/store';
 import db from '@/lib/db';
 import {
   chats,
@@ -362,6 +367,16 @@ async function handleInterrupts(
     // Already seen (e.g. re-detected after a partial parallel resume): the
     // *_pending event was emitted on first observation, so don't duplicate it.
     if ((insert as unknown as { changes?: number })?.changes === 0) continue;
+
+    // Surface the pending approval in the notification inbox. Best-effort:
+    // recordNotification never throws into the interrupt path.
+    recordNotification(
+      mapApprovalNeeded({
+        approvalId: i.id,
+        toolKind: kind,
+        chatId: run.chatId,
+      }),
+    );
 
     const markupToolCallId = resolveMarkupToolCallId(kind, markupKey);
 
@@ -1319,6 +1334,9 @@ export async function attachRunHost(params: {
       );
     terminateRun(run, status);
     cleanupCancelToken(userMessageId);
+    // Finished and failed runs land in the notification inbox; a cancelled run
+    // does not (the user stopped it themselves and is watching the chat).
+    if (status !== 'cancelled') notifyRunFinished(chatId, status);
   };
 
   // Steers the agent never received start the next turn once this answer is

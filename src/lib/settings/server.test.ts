@@ -36,6 +36,7 @@ import {
   getAllSettings,
   getCodeExecutionAutoRun,
   getHiddenModels,
+  getNotificationsEnabled,
   getOpenrouterQuantizations,
 } from './server';
 
@@ -65,6 +66,40 @@ describe('getCodeExecutionAutoRun', () => {
   it('fails closed when settings cannot be read', () => {
     state.readError = new Error('database unavailable');
     expect(getCodeExecutionAutoRun()).toBe(false);
+    state.readError = null;
+  });
+});
+
+describe('getNotificationsEnabled', () => {
+  it.each([
+    { label: 'absent', rows: [] },
+    {
+      label: 'malformed',
+      rows: [{ key: 'notificationsEnabled', value: 'TRUE' }],
+    },
+    {
+      label: 'invalid',
+      rows: [{ key: 'notificationsEnabled', value: '1' }],
+    },
+    {
+      label: 'explicitly off',
+      rows: [{ key: 'notificationsEnabled', value: 'false' }],
+    },
+  ])('fails closed when the setting is $label', ({ rows }) => {
+    state.readError = null;
+    state.rows = rows;
+    expect(getNotificationsEnabled()).toBe(false);
+  });
+
+  it('returns true only for the persisted true value', () => {
+    state.readError = null;
+    state.rows = [{ key: 'notificationsEnabled', value: 'true' }];
+    expect(getNotificationsEnabled()).toBe(true);
+  });
+
+  it('fails closed when settings cannot be read', () => {
+    state.readError = new Error('database unavailable');
+    expect(getNotificationsEnabled()).toBe(false);
     state.readError = null;
   });
 });

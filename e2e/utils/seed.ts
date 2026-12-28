@@ -951,6 +951,122 @@ function withTestDb<T>(fn: (db: Database.Database) => T): T {
   }
 }
 
+/** One inbox record for `seedNotifications`, in the store's real shape. */
+export interface SeedNotification {
+  id?: string;
+  kind: 'run_finished' | 'approval_needed' | 'monitor_update';
+  title: string;
+  body: string;
+  chatId?: string;
+  monitorId?: string;
+  refId?: string;
+  /** Epoch milliseconds; defaults to now. */
+  createdAt?: number;
+  read?: boolean;
+}
+
+/**
+ * Seed the server-side notification inbox directly — there is no create API.
+ * Inserts `notifications` table rows; the store lists them newest-first
+ * (`created_at` descending), so defaults stagger each record 1 ms below the
+ * previous one to preserve the given order under ties. Returns the record ids
+ * in inbox order. Specs must clean up afterwards
+ * (`DELETE /api/notifications`): the inbox is shared-DB state.
+ */
+export function seedNotifications(notifications: SeedNotification[]): string[] {
+  const now = Date.now();
+  const records = notifications.map((notification, i) => ({
+    id: notification.id ?? `notif-${uid()}-${i}`,
+    kind: notification.kind,
+    title: notification.title,
+    body: notification.body,
+    chatId: notification.chatId ?? null,
+    monitorId: notification.monitorId ?? null,
+    refId: notification.refId ?? null,
+    createdAt: notification.createdAt ?? now - i,
+    read: notification.read ?? false,
+  }));
+  withTestDb((db) => {
+    const insert = db.prepare(
+      `INSERT INTO notifications (id, kind, title, body, chat_id, monitor_id, ref_id, created_at, read)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    for (const record of records) {
+      insert.run(
+        record.id,
+        record.kind,
+        record.title,
+        record.body,
+        record.chatId,
+        record.monitorId,
+        record.refId,
+        record.createdAt,
+        record.read ? 1 : 0,
+      );
+    }
+  });
+  return records.map((record) => record.id);
+}
+
+/**
+ * Seed one *unresolved* `approval_requests` row directly. Approvals are
+ * normally created by a paused run, but the notification A2 filter only needs
+ * the row to exist and stay unresolved — specs that test approval-notification
+ * visibility without running an agent seed it here and remove it afterwards
+ * with `deleteApprovalRequests` (there is no API for approval rows).
+ *
+ * `chatId` must reference an existing chat: the seed connection enforces FKs
+ * (better-sqlite3 enables them by default), so a fabricated chat id fails the
+ * insert.
+ */
+export function seedApprovalRequest(overrides: {
+  id?: string;
+  chatId: string;
+  toolKind?:
+    | 'ask_user'
+    | 'code_execution'
+    | 'workspace_edit'
+    | 'workspace_create'
+    | 'skill_edit'
+    | 'schedule_change'
+    | 'monitor_change'
+    | 'mcp_tool'
+    | 'page_read';
+}): string {
+  const id = overrides?.id ?? uid();
+  withTestDb((db) =>
+    db
+      .prepare(
+        `INSERT INTO approval_requests
+           (id, chat_id, message_id, thread_id, tool_call_id, tool_kind, payload, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        id,
+        overrides.chatId,
+        uid(),
+        uid(),
+        uid(),
+        overrides?.toolKind ?? 'ask_user',
+        '{}',
+        Date.now(),
+      ),
+  );
+  return id;
+}
+
+/** Delete approval rows seeded by `seedApprovalRequest`. */
+export function deleteApprovalRequests(ids: string[]): void {
+  if (ids.length === 0) return;
+  withTestDb((db) =>
+    db
+      .prepare(
+        `DELETE FROM approval_requests WHERE id IN (${ids.map(() => '?').join(', ')})`,
+      )
+      .run(...ids),
+  );
+}
+
 /**
  * Seed a monitor with its main chat and first revision, written directly like
  * `createMonitor` does, with any chat model (`postMonitor` validates). No cron

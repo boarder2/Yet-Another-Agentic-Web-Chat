@@ -30,6 +30,10 @@ import {
   runHeadlessTurn,
   titleTimestamp,
 } from '@/lib/runs/headlessRun';
+import {
+  mapScheduledRunFinished,
+  recordNotification,
+} from '@/lib/notifications/store';
 
 type ScheduleRow = typeof schedules.$inferSelect;
 type WorkflowRow = typeof workflows.$inferSelect;
@@ -178,6 +182,14 @@ async function executeScheduleRun(
       .where(eq(schedules.id, schedule.id))
       .execute();
 
+    recordNotification(
+      mapScheduledRunFinished({
+        scheduleLabel: schedule.label,
+        status: 'success',
+        chatId,
+      }),
+    );
+
     return { chatId, status: 'success' };
   } catch (err) {
     const errorMsg =
@@ -218,6 +230,17 @@ async function executeScheduleRun(
     } catch {
       // Best-effort
     }
+
+    recordNotification(
+      mapScheduledRunFinished({
+        scheduleLabel: schedule.label,
+        status: 'error',
+        // The chat row only exists once `openHeadlessChat` succeeded (which is
+        // what `assistantRowReady` tracks). A pre-chat failure has no chat to
+        // link; a null chatId falls back to /automations, where the error shows.
+        chatId: assistantRowReady ? chatId : null,
+      }),
+    );
 
     return { chatId, status: 'error', error: errorMsg };
   }

@@ -42,7 +42,9 @@ const CodeEditor = dynamic(() => import('@/components/dashboard/CodeEditor'), {
 interface CodeWidgetConfigModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Closes the modal once saved; it stays open otherwise. */
   onSave: (config: CodeWidgetConfig) => void;
+  isSaving: boolean;
   editingWidget?: CodeWidgetConfig | null;
   /** Seed code for the convert-from-LLM flow. */
   seedCode?: string;
@@ -61,6 +63,7 @@ const CodeWidgetConfigModal = ({
   isOpen,
   onClose,
   onSave,
+  isSaving,
   editingWidget,
   seedCode,
 }: CodeWidgetConfigModalProps) => {
@@ -285,7 +288,13 @@ const CodeWidgetConfigModal = ({
           <Button size="lg" onClick={handleClose}>
             Cancel
           </Button>
-          <Button variant="primary" size="lg" icon={Save} onClick={handleSave}>
+          <Button
+            variant="primary"
+            size="lg"
+            icon={Save}
+            loading={isSaving}
+            onClick={handleSave}
+          >
             {editingWidget ? 'Save to apply' : 'Create Widget'}
           </Button>
         </>

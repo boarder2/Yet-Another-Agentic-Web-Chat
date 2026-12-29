@@ -14,9 +14,7 @@ import { parseReasoningEffort } from '@/lib/providers/reasoningEffort';
 // Uses better-sqlite3 and Buffer — Node runtime only (not edge).
 export const runtime = 'nodejs';
 
-// Cap a single setting value to reject abuse. Generous enough for the rendered
-// dashboard widget cache (LLM content across many widgets); hot-path reads use
-// getSettings([...]) so a large cache value never loads on the chat path.
+// Cap a single setting value to reject abuse.
 const MAX_SETTING_VALUE_BYTES = 5_000_000;
 
 // Returns the full instance settings map as { key: value } of serialized

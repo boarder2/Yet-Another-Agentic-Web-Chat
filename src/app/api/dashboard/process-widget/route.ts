@@ -1,105 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { HumanMessage } from '@langchain/core/messages';
-import { getAvailableChatModelProviders } from '@/lib/providers';
-import { createAgent } from 'langchain';
-import { allTools } from '@/lib/tools';
 import { WidgetProcessRequest } from '@/lib/types/api';
-import { fetchSourceContent } from '@/lib/dashboard/sources';
-import { themePromptBlock } from '@/lib/widgets/widgetTheme';
-import { getRequestClock, localIsoString, type RunClock } from '@/lib/clock';
-
-// Helper function to replace variables in prompt
-function replacePromptVariables(
-  prompt: string,
-  sourceContents: string[],
-  location?: string,
-): string {
-  let processedPrompt = prompt;
-
-  // Replace source content variables
-  sourceContents.forEach((content, index) => {
-    const variable = `{{source_content_${index + 1}}}`;
-    processedPrompt = processedPrompt.replace(
-      new RegExp(variable, 'g'),
-      content,
-    );
-  });
-
-  // Replace location if provided
-  if (location) {
-    processedPrompt = processedPrompt.replace(/\{\{location\}\}/g, location);
-  }
-
-  return processedPrompt;
-}
-
-function replaceDateTimeVariables(prompt: string, clock: RunClock): string {
-  return prompt
-    .replace(/\{\{current_utc_datetime\}\}/g, clock.now)
-    .replace(/\{\{current_local_datetime\}\}/g, localIsoString(clock));
-}
-
-// Helper function to get LLM instance based on provider and model
-async function getLLMInstance(
-  provider: string,
-  model: string,
-): Promise<BaseChatModel | null> {
-  try {
-    const chatModelProviders = await getAvailableChatModelProviders();
-
-    if (chatModelProviders[provider] && chatModelProviders[provider][model]) {
-      const llm = chatModelProviders[provider][model].model as BaseChatModel;
-
-      return llm;
-    }
-
-    return null;
-  } catch (error) {
-    console.error('Error getting LLM instance:', error);
-    return null;
-  }
-}
-
-// Helper function to process the prompt with LLM using agentic workflow
-async function processWithLLM(
-  prompt: string,
-  provider: string,
-  model: string,
-  tool_names?: string[],
-): Promise<string> {
-  const llm = await getLLMInstance(provider, model);
-
-  if (!llm) {
-    throw new Error(`Invalid or unavailable model: ${provider}/${model}`);
-  }
-
-  // Filter tools based on tool_names parameter
-  const tools =
-    tool_names && tool_names.length > 0
-      ? allTools.filter((tool) => tool_names.includes(tool.name))
-      : [];
-
-  // Create the agent with tools
-  const agent = createAgent({
-    model: llm,
-    tools,
-  });
-
-  // Invoke the agent with the prompt
-  const response = await agent.invoke(
-    {
-      messages: [new HumanMessage({ content: prompt })],
-    },
-    {
-      recursionLimit: 15, // Limit recursion depth to prevent infinite loops
-    },
-  );
-
-  // Extract the final response content
-  const lastMessage = response.messages[response.messages.length - 1];
-  return lastMessage.content as string;
-}
+import {
+  runLlmWidget,
+  WidgetSourcesError,
+} from '@/lib/dashboard/llmWidgetRunner';
+import { getRequestClock } from '@/lib/clock';
 
 export async function POST(request: NextRequest) {
   try {
@@ -113,102 +18,21 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const sources = body.sources;
-    let sourceContents: string[] = [];
-    let fetchErrors: string[] = [];
-    let processedPrompt = body.prompt;
-    let sourcesFetched = 0;
-    const totalSources = sources ? sources.length : 0;
-
-    if (sources && sources.length > 0) {
-      // Fetch content from all sources
-      console.log(`Processing widget with ${sources.length} source(s)`);
-      const sourceResults = await Promise.all(
-        sources.map((source) => fetchSourceContent(source)),
-      );
-      // Check for fetch errors
-      fetchErrors = sourceResults
-        .map((result, index) =>
-          result.error ? `Source ${index + 1}: ${result.error}` : null,
-        )
-        .filter((msg): msg is string => Boolean(msg));
-      if (fetchErrors.length > 0) {
-        console.warn('Some sources failed to fetch:', fetchErrors);
-      }
-      // Extract successful content
-      sourceContents = sourceResults.map((result) => result.content);
-      sourcesFetched = sourceContents.filter((content) => content).length;
-      // If all sources failed, return error
-      if (
-        sourceContents.length > 0 &&
-        sourceContents.every((content) => !content)
-      ) {
-        return NextResponse.json(
-          { error: 'Failed to fetch content from all sources' },
-          { status: 500 },
-        );
-      }
-      // Replace variables in prompt
-      processedPrompt = replacePromptVariables(body.prompt, sourceContents);
-    }
-    processedPrompt = replaceDateTimeVariables(
-      processedPrompt,
-      getRequestClock(request),
+    return NextResponse.json(
+      await runLlmWidget({
+        sources: body.sources ?? [],
+        prompt: body.prompt,
+        provider: body.provider,
+        model: body.model,
+        tool_names: body.tool_names,
+        theme: body.theme,
+        clock: getRequestClock(request),
+      }),
     );
-
-    // Append the user's current theme colors so the widget can style any HTML
-    // it emits to match the dashboard theme.
-    if (body.theme) {
-      processedPrompt = `${processedPrompt}\n\n${themePromptBlock(body.theme)}`;
-    }
-
-    console.log('Processing prompt:', processedPrompt);
-
-    // Process with LLM
-    try {
-      const llmResponse = await processWithLLM(
-        processedPrompt,
-        body.provider,
-        body.model,
-        body.tool_names,
-      );
-
-      console.log('LLM response:', llmResponse);
-      return NextResponse.json({
-        content: llmResponse,
-        success: true,
-        sourcesFetched,
-        totalSources,
-        warnings: fetchErrors.length > 0 ? fetchErrors : undefined,
-      });
-    } catch (llmError) {
-      console.error('LLM processing failed:', llmError);
-
-      // Return diagnostic information if LLM fails
-      const diagnosticResponse = `# Widget Processing - LLM Error
-
-**Error:** ${llmError instanceof Error ? llmError.message : 'Unknown LLM error'}
-
-## Processed Prompt (for debugging)
-${processedPrompt}
-
-## Sources Successfully Fetched
-${sourcesFetched} of ${totalSources} sources
-
-${fetchErrors.length > 0 ? `## Source Errors\n${fetchErrors.join('\n')}` : ''}`;
-
-      return NextResponse.json({
-        content: diagnosticResponse,
-        success: false,
-        error:
-          llmError instanceof Error
-            ? llmError.message
-            : 'LLM processing failed',
-        sourcesFetched,
-        totalSources,
-      });
-    }
   } catch (error) {
+    if (error instanceof WidgetSourcesError) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
     console.error('Error processing widget:', error);
     return NextResponse.json(
       { error: 'Internal server error' },

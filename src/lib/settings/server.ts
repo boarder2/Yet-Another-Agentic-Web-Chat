@@ -38,8 +38,8 @@ export function getAllSettings(): Record<string, string> {
 
 /**
  * Read only the named settings. Prefer this on hot paths (e.g. every chat
- * request) so large values like the dashboard widget cache are never loaded
- * just to read a handful of memory/personalization flags.
+ * request) so the whole settings table is never loaded just to read a handful
+ * of memory/personalization flags.
  */
 export function getSettings(keys: string[]): Record<string, string> {
   if (keys.length === 0) return {};

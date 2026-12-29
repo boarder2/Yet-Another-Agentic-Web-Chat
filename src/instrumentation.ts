@@ -24,6 +24,16 @@ export async function register() {
       console.error('[workspaces] Failed to migrate file blobs:', err);
     }
 
+    // Move widgets out of the synced settings into their own table. Fault-isolated:
+    // it is one transaction, so a failure leaves the settings rows for next boot.
+    try {
+      const { migrateDashboardWidgets } =
+        await import('./lib/dashboard/migrateDashboardWidgets');
+      migrateDashboardWidgets();
+    } catch (err) {
+      console.error('[dashboard] Failed to migrate widgets:', err);
+    }
+
     // Backfill sanitizedContent for pre-migration message rows. Fire-and-forget:
     // batched and restart-safe (src/lib/db/backfillSanitizedContent.ts), so it
     // must never block boot — a failure just leaves nulls for the next boot to

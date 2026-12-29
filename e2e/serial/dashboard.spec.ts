@@ -1,73 +1,81 @@
+import type { Locator, Page, Request } from '@playwright/test';
 import { test, expect } from '../fixtures';
-import type { APIRequestContext, Page } from '@playwright/test';
 import { DashboardPage } from '../pages/DashboardPage';
+import { expectComposerPopover } from '../utils/composerPopover';
+import { listWidgets, refreshWidget, seedWidgets } from '../utils/seed';
 
-const WIDGET_ALPHA = {
+const DIRECT_ANSWER = 'This is a deterministic test answer.';
+const LONG_ANSWER = 'Paragraph 1 of a deterministic long test answer.';
+const LOADING = '[data-list-state="loading"][data-list-layout="compact"]';
+
+const ALPHA = {
   id: 'widget-test-alpha',
-  widgetType: 'llm',
   title: 'Test Widget Alpha',
-  sources: [],
-  refreshFrequency: 60,
-  refreshUnit: 'minutes',
-  prompt: 'test',
-  provider: 'test',
-  model: 'test-direct',
-  lastUpdated: null,
-  isLoading: false,
-  content: '<p>Alpha content</p>',
-  error: null,
-  layout: { x: 0, y: 0, w: 2, h: 2 },
-  showOnDashboard: true,
+  layout: { x: 0, y: 0, w: 4, h: 4 },
 };
-
-const WIDGET_BETA = {
-  ...WIDGET_ALPHA,
+const BETA = {
   id: 'widget-test-beta',
   title: 'Test Widget Beta',
-  content: '<p>Beta content</p>',
-  layout: { x: 2, y: 0, w: 2, h: 2 },
+  model: 'test-long',
+  layout: { x: 6, y: 0, w: 4, h: 4 },
 };
 
-async function openWidgetCreator(
-  page: Page,
-  request: APIRequestContext,
-): Promise<void> {
-  const response = await request.patch('/api/settings', {
-    data: { yaawc_dashboard_widgets: '[]', yaawc_dashboard_cache: '{}' },
-  });
-  expect(response.status()).toBe(204);
-
-  const dashboard = new DashboardPage(page);
-  await dashboard.goto();
+async function openWidgetCreator(page: Page): Promise<void> {
+  await new DashboardPage(page).goto();
   await page.getByRole('button', { name: 'Create Your First Widget' }).click();
 }
 
-test.describe('dashboard', () => {
-  // Both tests mutate the global, DB-backed dashboard settings keys (a real
-  // cross-device-sync feature — see src/lib/settings/keys.ts). This spec's
-  // `serial` project (one worker) keeps a concurrently-running spec from
-  // hydrating a dirty value; reset after each test so nothing leaks between
-  // tests.
-  test.afterEach(async ({ page, request }) => {
-    // Clear the page's cache first: an open board re-persists its widget state
-    // on a debounce, and each flush sends whatever localStorage holds at that
-    // moment — so a straggler write can't resurrect the widgets. Then re-patch
-    // until the DB reads back empty.
-    await page.evaluate(() => {
-      localStorage.setItem('yaawc_dashboard_widgets', '[]');
-      localStorage.setItem('yaawc_dashboard_cache', '{}');
-    });
-    await expect
-      .poll(async () => {
-        await request.patch('/api/settings', {
-          data: { yaawc_dashboard_widgets: '[]', yaawc_dashboard_cache: '{}' },
-        });
-        const response = await request.get('/api/settings');
-        const settings = (await response.json()) as Record<string, string>;
-        return settings.yaawc_dashboard_widgets;
-      })
-      .toBe('[]');
+async function enterEditMode(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Switch to Edit Mode' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Switch to View Mode' }),
+  ).toBeVisible();
+}
+
+const card = (page: Page, title: string): Locator =>
+  page.locator('.react-grid-item').filter({
+    has: page.getByRole('heading', { name: title, exact: true }),
   });
+
+/** Creates an AI widget from the open "Create New Widget" dialog. */
+async function fillNewWidget(page: Page, title: string): Promise<void> {
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Widget Title', { exact: true }).fill(title);
+  await dialog.getByLabel('LLM Prompt', { exact: true }).fill('test');
+  await dialog.locator('button:has(svg.lucide-cpu)').click();
+  await (
+    await expectComposerPopover(page, 'Select Chat Model')
+  )
+    .getByText('Test (direct)', { exact: true })
+    .click();
+  await dialog.getByRole('button', { name: 'Create Widget' }).click();
+  await expect(dialog).toBeHidden();
+}
+
+/** Drags `handle` sideways by whole columns of a four-column-wide widget. */
+async function dragColumns(
+  page: Page,
+  widget: Locator,
+  handle: Locator,
+  columns: number,
+): Promise<void> {
+  const box = (await widget.boundingBox())!;
+  const step = (box.width + 16) / 4;
+  await handle.hover();
+  const start = (await handle.boundingBox())!;
+  const x = start.x + start.width / 2;
+  const y = start.y + start.height / 2;
+  const saved = page.waitForResponse('**/api/dashboard/widgets/layouts');
+  await page.mouse.down();
+  await page.mouse.move(x + columns * step, y, { steps: 10 });
+  await page.mouse.up();
+  expect((await saved).status()).toBe(204);
+}
+
+test.describe('dashboard', () => {
+  // Widgets are instance-wide, so every test starts and leaves with none.
+  test.beforeEach(({ request }) => seedWidgets(request, []));
+  test.afterEach(({ request }) => seedWidgets(request, []));
 
   test('renders the heading and the empty-state board when no widgets exist', async ({
     page,
@@ -210,9 +218,8 @@ test.describe('dashboard', () => {
 
   test('LLM widget composite fields name every source and refresh control', async ({
     page,
-    request,
   }) => {
-    await openWidgetCreator(page, request);
+    await openWidgetCreator(page);
 
     const dialog = page.getByRole('dialog');
     await expect(
@@ -265,63 +272,32 @@ test.describe('dashboard', () => {
     page,
     request,
   }) => {
-    const farFuture = new Date(Date.now() + 3_600_000).toISOString();
-    const now = new Date().toISOString();
-    const widgetsJson = JSON.stringify([WIDGET_ALPHA]);
-    const cacheJson = JSON.stringify({
-      [WIDGET_ALPHA.id]: {
-        content: '<p>Alpha content</p>',
-        lastFetched: now,
-        expiresAt: farFuture,
-      },
-    });
-    await request.patch('/api/settings', {
-      data: {
-        yaawc_dashboard_widgets: widgetsJson,
-        yaawc_dashboard_cache: cacheJson,
-      },
-    });
-    await page.addInitScript(
-      ([widgets, cache]) => {
-        localStorage.setItem('yaawc_dashboard_widgets', widgets);
-        localStorage.setItem('yaawc_dashboard_cache', cache);
-      },
-      [widgetsJson, cacheJson],
-    );
+    await seedWidgets(request, [ALPHA]);
+    await refreshWidget(request, ALPHA.id);
 
     let release!: () => void;
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    await page.route('**/api/dashboard/process-widget', async (route) => {
-      if (route.request().method() !== 'POST') {
-        await route.fallback();
-        return;
-      }
+    await page.route('**/api/dashboard/widgets/*/refresh', async (route) => {
       await held;
+      const response = await route.fetch();
+      const { widget } = await response.json();
       await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          success: true,
-          content: '<p>Refreshed alpha content</p>',
-          charts: [],
-        }),
+        response,
+        json: { widget: { ...widget, content: 'Refreshed alpha content' } },
       });
     });
 
     try {
-      const dashboard = new DashboardPage(page);
-      await dashboard.goto();
-      await expect(page.getByText('Alpha content')).toBeVisible();
+      await new DashboardPage(page).goto();
+      await expect(page.getByText(DIRECT_ANSWER)).toBeVisible();
 
       await page
         .getByRole('button', { name: 'Refresh All Widgets', exact: true })
         .click();
 
-      const loading = page.locator(
-        '[data-list-state="loading"][data-list-layout="compact"]',
-      );
+      const loading = page.locator(LOADING);
       await expect(loading).toBeVisible();
       await expect(loading).toContainText('Loading content...');
       await expect(loading.locator('svg')).toHaveAttribute('width', '20');
@@ -335,107 +311,275 @@ test.describe('dashboard', () => {
     }
   });
 
-  test('a widget persisted mid-refresh loads with content and a usable refresh button', async ({
+  test('a widget exported mid-refresh loads with content and a usable refresh button', async ({
     page,
     request,
   }) => {
-    const farFuture = new Date(Date.now() + 3_600_000).toISOString();
-    const widgetsJson = JSON.stringify([{ ...WIDGET_ALPHA, isLoading: true }]);
-    const cacheJson = JSON.stringify({
-      [WIDGET_ALPHA.id]: {
-        content: '<p>Alpha content</p>',
-        lastFetched: new Date().toISOString(),
-        expiresAt: farFuture,
-      },
-    });
-    await request.patch('/api/settings', {
-      data: {
-        yaawc_dashboard_widgets: widgetsJson,
-        yaawc_dashboard_cache: cacheJson,
-      },
-    });
-    await page.addInitScript(
-      ([widgets, cache]) => {
-        localStorage.setItem('yaawc_dashboard_widgets', widgets);
-        localStorage.setItem('yaawc_dashboard_cache', cache);
-      },
-      [widgetsJson, cacheJson],
-    );
+    await seedWidgets(request, [{ ...ALPHA, isLoading: true }]);
+    await refreshWidget(request, ALPHA.id);
 
     await new DashboardPage(page).goto();
-    await expect(page.getByText('Alpha content')).toBeVisible();
+    await expect(page.getByText(DIRECT_ANSWER)).toBeVisible();
     await expect(page.locator('[data-list-state="loading"]')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Switch to Edit Mode' }).click();
+    await enterEditMode(page);
     await expect(
       page.getByRole('button', { name: 'Refresh Widget', exact: true }),
     ).toBeEnabled();
   });
 
-  test('renders seeded widgets with content and hides empty state', async ({
+  test('renders seeded widgets with stored content and hides empty state', async ({
     page,
     request,
   }) => {
-    // Seed a fresh cache entry per widget so the on-mount auto-refresh serves
-    // cached content instead of calling the (agent-backed) process-widget route
-    // — keeping the assertions deterministic and independent of server load.
-    const farFuture = new Date(Date.now() + 3_600_000).toISOString();
-    const now = new Date().toISOString();
-    const cacheJson = JSON.stringify({
-      [WIDGET_ALPHA.id]: {
-        content: '<p>Alpha content</p>',
-        lastFetched: now,
-        expiresAt: farFuture,
-      },
-      [WIDGET_BETA.id]: {
-        content: '<p>Beta content</p>',
-        lastFetched: now,
-        expiresAt: farFuture,
-      },
+    await seedWidgets(request, [ALPHA, BETA]);
+    await refreshWidget(request, ALPHA.id);
+    await refreshWidget(request, BETA.id);
+    const refreshes: Request[] = [];
+    page.on('request', (r) => {
+      if (r.url().endsWith('/refresh')) refreshes.push(r);
     });
-    const widgetsJson = JSON.stringify([WIDGET_ALPHA, WIDGET_BETA]);
-
-    // Seed both DB-backed keys (so settings hydration reconciles to these
-    // values, not an empty default) and prime localStorage before any page
-    // script runs (so useDashboard reads them on first mount).
-    await request.patch('/api/settings', {
-      data: {
-        yaawc_dashboard_widgets: widgetsJson,
-        yaawc_dashboard_cache: cacheJson,
-      },
-    });
-    await page.addInitScript(
-      ([widgets, cache]) => {
-        localStorage.setItem('yaawc_dashboard_widgets', widgets);
-        localStorage.setItem('yaawc_dashboard_cache', cache);
-      },
-      [widgetsJson, cacheJson],
-    );
 
     const dashboard = new DashboardPage(page);
     await dashboard.goto();
 
-    await expect(dashboard.heading).toBeVisible();
-
-    // Both seeded widgets render their (distinct, cached) content, and the
-    // empty-state card is gone.
-    await expect(page.getByText('Alpha content')).toBeVisible();
-    await expect(page.getByText('Beta content')).toBeVisible();
+    await expect(page.getByText(DIRECT_ANSWER)).toBeVisible();
+    await expect(page.getByText(LONG_ANSWER)).toBeVisible();
     await expect(dashboard.emptyTitle).not.toBeVisible();
 
-    // Per-widget title headers render only in edit mode (view mode shows
-    // content alone). Switch modes and assert both seeded widgets render their
-    // own header. The grid library lays cards out with a deferred width
-    // measurement that leaves them zero-size in headless, so assert the headers
-    // are attached (rendered) rather than fighting that visibility timing.
-    await page.getByRole('button', { name: 'Switch to Edit Mode' }).click();
-    await expect(
-      page.getByRole('button', { name: 'Switch to View Mode' }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('heading', { name: 'Test Widget Alpha' }),
-    ).toBeAttached();
-    await expect(
-      page.getByRole('heading', { name: 'Test Widget Beta' }),
-    ).toBeAttached();
+    // View mode shows content alone; titles appear in edit mode.
+    await enterEditMode(page);
+    await expect(card(page, ALPHA.title)).toBeVisible();
+    await expect(card(page, BETA.title)).toBeVisible();
+    expect(refreshes).toHaveLength(0);
   });
+
+  test('a new widget loads its content after creation', async ({
+    page,
+    request,
+  }) => {
+    await openWidgetCreator(page);
+    await fillNewWidget(page, 'Brand new');
+
+    await expect(page.getByText(DIRECT_ANSWER)).toBeVisible();
+    expect(await listWidgets(request)).toMatchObject([
+      { title: 'Brand new', content: DIRECT_ANSWER, error: null },
+    ]);
+
+    await page.reload();
+    await expect(page.getByText(DIRECT_ANSWER)).toBeVisible();
+  });
+
+  test('a board left open keeps a widget another browser adds', async ({
+    page,
+    request,
+    browser,
+  }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await seedWidgets(request, [ALPHA]);
+    await new DashboardPage(page).goto();
+    await enterEditMode(page);
+    await expect(card(page, ALPHA.title)).toContainText(DIRECT_ANSWER);
+
+    // A context of its own: another device, sharing no localStorage.
+    const other = await browser.newContext();
+    try {
+      const otherPage = await other.newPage();
+      await new DashboardPage(otherPage).goto();
+      await enterEditMode(otherPage);
+      await otherPage.getByRole('button', { name: 'Add New Widget' }).click();
+      await fillNewWidget(otherPage, 'From elsewhere');
+      await expect(card(otherPage, 'From elsewhere')).toContainText(
+        DIRECT_ANSWER,
+      );
+    } finally {
+      await other.close();
+    }
+
+    const refreshed = page.waitForResponse('**/widgets/*/refresh');
+    await page.getByRole('button', { name: 'Refresh All Widgets' }).click();
+    await refreshed;
+    const alpha = card(page, ALPHA.title);
+    await expect(alpha).toContainText(DIRECT_ANSWER);
+    await dragColumns(page, alpha, alpha.getByTitle('Drag to move widget'), 2);
+
+    await page.reload();
+    await enterEditMode(page);
+    await expect(alpha).toBeVisible();
+    await expect(card(page, 'From elsewhere')).toBeVisible();
+    expect(await listWidgets(request)).toMatchObject([
+      { title: ALPHA.title, layout: { ...ALPHA.layout, x: 2 } },
+      { title: 'From elsewhere', layout: { x: 6, y: 0 } },
+    ]);
+  });
+
+  test('a stale edit is refused and keeps the dialog and draft open', async ({
+    page,
+    request,
+  }) => {
+    const [seeded] = await seedWidgets(request, [ALPHA]);
+    await refreshWidget(request, ALPHA.id);
+    await new DashboardPage(page).goto();
+    await enterEditMode(page);
+    await page.getByRole('button', { name: 'Edit Widget' }).click();
+    const dialog = page.getByRole('dialog');
+    const title = dialog.getByLabel('Widget Title', { exact: true });
+    await expect(title).toHaveValue(ALPHA.title);
+    await title.fill('My draft');
+
+    const edit = await request.patch(`/api/dashboard/widgets/${ALPHA.id}`, {
+      data: {
+        revision: seeded.revision,
+        config: {
+          widgetType: 'llm',
+          title: 'Changed elsewhere',
+          prompt: 'test',
+          provider: 'test',
+          model: 'test-direct',
+          refreshFrequency: 60,
+          refreshUnit: 'minutes',
+        },
+      },
+    });
+    expect(edit.status()).toBe(200);
+
+    const refused = page.waitForResponse(
+      (r) => r.request().method() === 'PATCH',
+    );
+    await dialog.getByRole('button', { name: 'Update Widget' }).click();
+    expect((await refused).status()).toBe(409);
+    await expect(
+      page.getByText(
+        'This widget was changed elsewhere. Copy your draft, then close and reopen the editor',
+      ),
+    ).toBeVisible();
+    await expect(dialog).toBeVisible();
+    await expect(title).toHaveValue('My draft');
+    expect(await listWidgets(request)).toMatchObject([
+      { title: 'Changed elsewhere' },
+    ]);
+  });
+
+  test('only a real theme change in another tab expires widget output', async ({
+    page,
+    request,
+    context,
+  }) => {
+    await seedWidgets(request, [ALPHA]);
+    await refreshWidget(request, ALPHA.id);
+    await new DashboardPage(page).goto();
+    await expect(page.getByText(DIRECT_ANSWER)).toBeVisible();
+    const expiries: Request[] = [];
+    page.on('request', (r) => {
+      if (r.url().endsWith('/widgets/expire')) expiries.push(r);
+    });
+    await page.evaluate(() => {
+      window.addEventListener('storage', ({ key }) => {
+        if (key) document.documentElement.dataset.lastStorageKey = key;
+      });
+    });
+    const root = page.locator('html');
+
+    // No board here, so any expiry comes from the first tab.
+    const other = await context.newPage();
+    await other.goto('/settings');
+    await other.evaluate(() => localStorage.setItem('e2eUnrelated', '1'));
+    await expect(root).toHaveAttribute('data-last-storage-key', 'e2eUnrelated');
+    // Requests are reported in order, so an expiry would show up before this.
+    await page.evaluate(() => fetch('/api/dashboard/widgets'));
+    expect(expiries).toHaveLength(0);
+
+    const expired = page.waitForResponse('**/api/dashboard/widgets/expire');
+    await other.evaluate(() => localStorage.setItem('appTheme', 'light'));
+    expect((await expired).status()).toBe(204);
+    await expect(root).toHaveAttribute('data-theme', 'light');
+    expect(expiries).toHaveLength(1);
+    expect(await listWidgets(request)).toMatchObject([{ expiresAt: null }]);
+    await other.close();
+  });
+
+  test('moving and resizing a widget persists after a reload', async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await seedWidgets(request, [ALPHA]);
+    await refreshWidget(request, ALPHA.id);
+    await new DashboardPage(page).goto();
+    await enterEditMode(page);
+    const alpha = card(page, ALPHA.title);
+
+    await dragColumns(page, alpha, alpha.getByTitle('Drag to move widget'), 3);
+    await dragColumns(
+      page,
+      alpha,
+      alpha.locator('.react-resizable-handle-se'),
+      2,
+    );
+    const layout = { ...ALPHA.layout, x: 3, w: 6 };
+    expect(await listWidgets(request)).toMatchObject([{ layout }]);
+
+    await page.reload();
+    await enterEditMode(page);
+    const grid = (await page.locator('.react-grid-layout').boundingBox())!;
+    const column = (grid.width + 16) / 12;
+    await expect
+      .poll(async () => {
+        const box = (await alpha.boundingBox())!;
+        return {
+          x: Math.round((box.x - grid.x) / column),
+          w: Math.round((box.width + 16) / column),
+        };
+      })
+      .toEqual({ x: layout.x, w: layout.w });
+  });
+
+  test('using the board leaves no widgets in browser storage or settings', async ({
+    page,
+    request,
+  }) => {
+    await openWidgetCreator(page);
+    await fillNewWidget(page, 'Server owned');
+    await expect(page.getByText(DIRECT_ANSWER)).toBeVisible();
+    const refreshed = page.waitForResponse('**/widgets/*/refresh');
+    await page.getByRole('button', { name: 'Refresh All Widgets' }).click();
+    await refreshed;
+    await page.reload();
+    await expect(page.getByText(DIRECT_ANSWER)).toBeVisible();
+
+    const keys = ['yaawc_dashboard_widgets', 'yaawc_dashboard_cache'];
+    const stored = await page.evaluate(() => Object.keys(localStorage));
+    const synced = await (await request.get('/api/settings')).json();
+    for (const key of keys) {
+      expect(stored).not.toContain(key);
+      expect(synced).not.toHaveProperty(key);
+    }
+  });
+
+  for (const { surface, path, absent } of [
+    { surface: 'dashboard', path: '/dashboard', absent: 'Create Your First' },
+    { surface: 'home page', path: '/', absent: 'Add widget' },
+  ]) {
+    test(`a failed load on the ${surface} shows an error with a retry, not an empty board`, async ({
+      page,
+      request,
+    }) => {
+      await seedWidgets(request, [{ ...ALPHA, showOnHome: true }]);
+      await refreshWidget(request, ALPHA.id);
+      const list = '**/api/dashboard/widgets';
+      await page.route(list, (route) =>
+        route.fulfill({ status: 500, json: { error: 'Database is locked' } }),
+      );
+
+      await page.goto(path);
+      // The query retries for some seconds before giving up.
+      await expect(page.getByText("Couldn't load your widgets")).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(page.getByRole('button', { name: absent })).toHaveCount(0);
+
+      await page.unroute(list);
+      await page.getByRole('button', { name: 'Try again' }).click();
+      await expect(page.getByText(DIRECT_ANSWER)).toBeVisible();
+    });
+  }
 });

@@ -8,6 +8,7 @@ import {
   seedChat,
   seedSchedule,
   seedSystemPrompt,
+  seedWidgets,
   seedWorkflow,
   seedWorkspace,
 } from '../utils/seed';
@@ -50,10 +51,7 @@ async function waitForSetting(
  * the empty-state card with the grid and hides the entry point.
  */
 async function openWidgetCreator(page: Page, request: APIRequestContext) {
-  await patchSettings(request, {
-    yaawc_dashboard_widgets: '[]',
-    yaawc_dashboard_cache: '{}',
-  });
+  await seedWidgets(request, []);
   await page.goto('/dashboard');
   await expect(
     page.getByRole('heading', { name: 'Dashboard', exact: true }),
@@ -1517,170 +1515,135 @@ test.describe('IconButton primitive', () => {
     page,
     request,
   }) => {
-    const before = await readSettings(request);
-    const original = {
-      widgets: before.yaawc_dashboard_widgets ?? null,
-      cache: before.yaawc_dashboard_cache ?? null,
-    };
-    await page.goto('/');
-    const originalLocal = await page.evaluate(() => ({
-      widgets: localStorage.getItem('yaawc_dashboard_widgets'),
-      cache: localStorage.getItem('yaawc_dashboard_cache'),
-    }));
+    await seedWidgets(request, []);
+    await page.goto('/dashboard');
+    await expect(
+      page.getByRole('heading', { name: 'Dashboard', exact: true }),
+    ).toBeVisible();
 
-    try {
-      await patchSettings(request, {
-        yaawc_dashboard_widgets: '[]',
-        yaawc_dashboard_cache: '{}',
-      });
-      await page.evaluate(() => {
-        localStorage.setItem('yaawc_dashboard_widgets', '[]');
-        localStorage.setItem('yaawc_dashboard_cache', '{}');
-      });
-      await page.goto('/dashboard');
-      await expect(
-        page.getByRole('heading', { name: 'Dashboard', exact: true }),
-      ).toBeVisible();
+    const editMode = page.getByRole('button', {
+      name: 'Switch to Edit Mode',
+      exact: true,
+    });
+    const refresh = page.getByRole('button', {
+      name: 'Refresh All Widgets',
+      exact: true,
+    });
+    await expect(editMode).toHaveClass(/focus-border-neutral/);
+    await expect(refresh).toHaveClass(/focus-border-neutral/);
+    await expect(refresh).toHaveClass(/text-fg-muted/);
 
-      const editMode = page.getByRole('button', {
-        name: 'Switch to Edit Mode',
-        exact: true,
-      });
-      const refresh = page.getByRole('button', {
-        name: 'Refresh All Widgets',
-        exact: true,
-      });
-      await expect(editMode).toHaveClass(/focus-border-neutral/);
-      await expect(refresh).toHaveClass(/focus-border-neutral/);
-      await expect(refresh).toHaveClass(/text-fg-muted/);
+    // Enter edit mode through the keyboard so the following focus traversal
+    // exercises the same modality users use for the icon actions.
+    await editMode.focus();
+    await page.keyboard.press('Enter');
+    const viewMode = page.getByRole('button', {
+      name: 'Switch to View Mode',
+      exact: true,
+    });
+    const addWidget = page.getByRole('button', {
+      name: 'Add New Widget',
+      exact: true,
+    });
+    await expect(viewMode).toHaveAttribute('aria-pressed', 'true');
+    await expect(viewMode).toHaveClass(/(^|\s)bg-surface-2(\s|$)/);
+    await expect(viewMode).toHaveClass(/(^|\s)text-accent(\s|$)/);
+    await expect(viewMode).toHaveClass(/focus-border-neutral/);
 
-      // Enter edit mode through the keyboard so the following focus traversal
-      // exercises the same modality users use for the icon actions.
-      await editMode.focus();
-      await page.keyboard.press('Enter');
-      const viewMode = page.getByRole('button', {
-        name: 'Switch to View Mode',
-        exact: true,
-      });
-      const addWidget = page.getByRole('button', {
-        name: 'Add New Widget',
-        exact: true,
-      });
-      await expect(viewMode).toHaveAttribute('aria-pressed', 'true');
-      await expect(viewMode).toHaveClass(/(^|\s)bg-surface-2(\s|$)/);
-      await expect(viewMode).toHaveClass(/(^|\s)text-accent(\s|$)/);
-      await expect(viewMode).toHaveClass(/focus-border-neutral/);
+    await expect(addWidget).toHaveClass(/(^|\s)bg-accent(\s|$)/);
+    await expect(addWidget).toHaveClass(/(^|\s)text-accent-fg(\s|$)/);
+    await expect(addWidget).toHaveClass(/(^|\s)hover:bg-accent-700(\s|$)/);
+    await expect(addWidget).toHaveClass(/(^|\s)hover:text-accent-fg(\s|$)/);
+    await expect(addWidget).toHaveClass(/focus-border-contrast/);
+    await expect(addWidget.locator('svg')).toHaveAttribute('width', '15');
+    await expect(addWidget.locator('svg')).toHaveAttribute('height', '15');
 
-      await expect(addWidget).toHaveClass(/(^|\s)bg-accent(\s|$)/);
-      await expect(addWidget).toHaveClass(/(^|\s)text-accent-fg(\s|$)/);
-      await expect(addWidget).toHaveClass(/(^|\s)hover:bg-accent-700(\s|$)/);
-      await expect(addWidget).toHaveClass(/(^|\s)hover:text-accent-fg(\s|$)/);
-      await expect(addWidget).toHaveClass(/focus-border-contrast/);
-      await expect(addWidget.locator('svg')).toHaveAttribute('width', '15');
-      await expect(addWidget.locator('svg')).toHaveAttribute('height', '15');
-
-      const accentBackground = await resolvedBackgroundClass(page, 'bg-accent');
-      const accentHoverBackground = await resolvedBackgroundClass(
-        page,
-        'bg-accent-700',
-      );
-      const accentForeground = await resolvedTextClass(page, 'text-accent-fg');
-      await expect
-        .poll(() =>
-          addWidget.evaluate((element) => {
-            const style = getComputedStyle(element);
-            return { background: style.backgroundColor, color: style.color };
-          }),
-        )
-        .toEqual({
-          background: accentBackground,
-          color: accentForeground,
-        });
-
-      const beforeFocus = await addWidget.boundingBox();
-      expect(beforeFocus).not.toBeNull();
-      const importDashboard = page.getByRole('button', {
-        name: 'Import Dashboard Configuration',
-        exact: true,
-      });
-      // Navigate through the real action cluster so :focus-visible is driven by
-      // keyboard input rather than a script-assigned focus.
-      await expect(viewMode).toBeFocused();
-      for (const control of [
-        refresh,
-        page.getByRole('button', {
-          name: /Switch to (Sequential|Parallel) Processing/,
+    const accentBackground = await resolvedBackgroundClass(page, 'bg-accent');
+    const accentHoverBackground = await resolvedBackgroundClass(
+      page,
+      'bg-accent-700',
+    );
+    const accentForeground = await resolvedTextClass(page, 'text-accent-fg');
+    await expect
+      .poll(() =>
+        addWidget.evaluate((element) => {
+          const style = getComputedStyle(element);
+          return { background: style.backgroundColor, color: style.color };
         }),
-        page.getByRole('button', {
-          name: 'Export Dashboard Configuration',
-          exact: true,
-        }),
-        importDashboard,
-        addWidget,
-      ]) {
-        await page.keyboard.press('Tab');
-        await expect(control).toBeFocused();
-      }
-      await expect
-        .poll(() =>
-          addWidget.evaluate(
-            (element) => getComputedStyle(element).borderTopColor,
-          ),
-        )
-        .toBe(accentForeground);
-      const settledFocused = await addWidget.evaluate((element) => {
-        const style = getComputedStyle(element);
-        return {
-          borderWidth: style.borderTopWidth,
-          borderColor: style.borderTopColor,
-          outline: style.outlineStyle,
-          rect: {
-            x: element.getBoundingClientRect().x,
-            y: element.getBoundingClientRect().y,
-            width: element.getBoundingClientRect().width,
-            height: element.getBoundingClientRect().height,
-          },
-        };
+      )
+      .toEqual({
+        background: accentBackground,
+        color: accentForeground,
       });
-      expect(settledFocused.borderWidth).toBe('1px');
-      expect(settledFocused.borderColor).toBe(accentForeground);
-      expect(settledFocused.outline).toBe('none');
-      expect(settledFocused.rect).toEqual(beforeFocus);
 
-      await addWidget.hover();
-      await expect
-        .poll(() =>
-          addWidget.evaluate((element) => {
-            const style = getComputedStyle(element);
-            return { background: style.backgroundColor, color: style.color };
-          }),
-        )
-        .toEqual({
-          background: accentHoverBackground,
-          color: accentForeground,
-        });
-
-      await addWidget.click();
-      await expect(
-        page.getByRole('heading', { name: 'Create New Widget', exact: true }),
-      ).toBeVisible();
-      await page.getByLabel('Close').click();
-    } finally {
-      await page.evaluate(({ widgets, cache }) => {
-        for (const [key, value] of [
-          ['yaawc_dashboard_widgets', widgets],
-          ['yaawc_dashboard_cache', cache],
-        ] as const) {
-          if (value === null) localStorage.removeItem(key);
-          else localStorage.setItem(key, value);
-        }
-      }, originalLocal);
-      await page.waitForTimeout(600);
-      await patchSettings(request, {
-        yaawc_dashboard_widgets: original.widgets,
-        yaawc_dashboard_cache: original.cache,
-      });
+    const beforeFocus = await addWidget.boundingBox();
+    expect(beforeFocus).not.toBeNull();
+    const importDashboard = page.getByRole('button', {
+      name: 'Import Dashboard Configuration',
+      exact: true,
+    });
+    // Navigate through the real action cluster so :focus-visible is driven by
+    // keyboard input rather than a script-assigned focus.
+    await expect(viewMode).toBeFocused();
+    for (const control of [
+      refresh,
+      page.getByRole('button', {
+        name: /Switch to (Sequential|Parallel) Processing/,
+      }),
+      page.getByRole('button', {
+        name: 'Export Dashboard Configuration',
+        exact: true,
+      }),
+      importDashboard,
+      addWidget,
+    ]) {
+      await page.keyboard.press('Tab');
+      await expect(control).toBeFocused();
     }
+    await expect
+      .poll(() =>
+        addWidget.evaluate(
+          (element) => getComputedStyle(element).borderTopColor,
+        ),
+      )
+      .toBe(accentForeground);
+    const settledFocused = await addWidget.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        borderWidth: style.borderTopWidth,
+        borderColor: style.borderTopColor,
+        outline: style.outlineStyle,
+        rect: {
+          x: element.getBoundingClientRect().x,
+          y: element.getBoundingClientRect().y,
+          width: element.getBoundingClientRect().width,
+          height: element.getBoundingClientRect().height,
+        },
+      };
+    });
+    expect(settledFocused.borderWidth).toBe('1px');
+    expect(settledFocused.borderColor).toBe(accentForeground);
+    expect(settledFocused.outline).toBe('none');
+    expect(settledFocused.rect).toEqual(beforeFocus);
+
+    await addWidget.hover();
+    await expect
+      .poll(() =>
+        addWidget.evaluate((element) => {
+          const style = getComputedStyle(element);
+          return { background: style.backgroundColor, color: style.color };
+        }),
+      )
+      .toEqual({
+        background: accentHoverBackground,
+        color: accentForeground,
+      });
+
+    await addWidget.click();
+    await expect(
+      page.getByRole('heading', { name: 'Create New Widget', exact: true }),
+    ).toBeVisible();
+    await page.getByLabel('Close').click();
   });
 
   test('workspace labeled create and add actions use the primary Button contract', async ({

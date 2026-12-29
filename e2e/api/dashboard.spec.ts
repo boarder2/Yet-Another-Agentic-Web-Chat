@@ -151,3 +151,127 @@ test.describe('POST /api/dashboard/process-code-widget', () => {
     expect(res.status()).not.toBe(400);
   });
 });
+
+// Only requests that store nothing: widgets are instance-wide, so whatever
+// creates or lists them is in serial/dashboard-widgets-api.spec.ts.
+test.describe('/api/dashboard/widgets request validation', () => {
+  const WIDGETS = '/api/dashboard/widgets';
+  const MISSING = `${WIDGETS}/no-such-widget`;
+  const LLM = {
+    widgetType: 'llm',
+    title: 'Contract',
+    sources: [],
+    prompt: 'test',
+    provider: 'test',
+    model: 'test-direct',
+    refreshFrequency: 60,
+    refreshUnit: 'minutes',
+  };
+  const CODE = { ...LLM, widgetType: 'code', code: 'render(1)' };
+  const source = { url: 'http://example.com', type: 'HTTP Data' };
+
+  for (const [name, config, message] of [
+    ['a blank title', { ...LLM, title: ' ' }, 'Title is required.'],
+    ['a blank prompt', { ...LLM, prompt: ' ' }, 'Prompt is required.'],
+    ['blank code', { ...CODE, code: ' ' }, 'Code is required.'],
+    [
+      'a refresh frequency of zero',
+      { ...LLM, refreshFrequency: 0 },
+      'Refresh frequency must be positive.',
+    ],
+    [
+      'nine sources',
+      { ...LLM, sources: Array(9).fill(source) },
+      'At most 8 sources allowed.',
+    ],
+    [
+      'code over 50000 characters',
+      { ...CODE, code: 'x'.repeat(50_001) },
+      'Code exceeds 50000 characters.',
+    ],
+  ] as const) {
+    test(`create and edit reject ${name}`, async ({ request }) => {
+      const create = await request.post(WIDGETS, {
+        data: { config, surface: 'dashboard' },
+      });
+      const edit = await request.patch(MISSING, {
+        data: { revision: 1, config },
+      });
+      for (const res of [create, edit]) {
+        expect(res.status()).toBe(400);
+        expect((await res.json()).error).toContain(message);
+      }
+    });
+  }
+
+  for (const [name, method, url, data] of [
+    ['create without a surface', 'POST', WIDGETS, { config: LLM }],
+    [
+      'create with an unknown surface',
+      'POST',
+      WIDGETS,
+      { config: LLM, surface: 'sidebar' },
+    ],
+    [
+      'create with an unknown widget type',
+      'POST',
+      WIDGETS,
+      { config: { ...LLM, widgetType: 'other' }, surface: 'home' },
+    ],
+    ['import without a list', 'PUT', WIDGETS, {}],
+    ['an empty patch', 'PATCH', MISSING, {}],
+    ['an edit without a revision', 'PATCH', MISSING, { config: LLM }],
+    [
+      'an edit mixed with a placement',
+      'PATCH',
+      MISSING,
+      { revision: 1, config: LLM, showOnHome: true },
+    ],
+    [
+      'layouts for an unknown surface',
+      'PUT',
+      `${WIDGETS}/layouts`,
+      { surface: 'sidebar', layouts: [] },
+    ],
+    [
+      'a layout without a size',
+      'PUT',
+      `${WIDGETS}/layouts`,
+      { surface: 'home', layouts: [{ id: 'x', x: 0, y: 0 }] },
+    ],
+    [
+      'a refresh with a malformed theme',
+      'POST',
+      `${MISSING}/refresh`,
+      { theme: { mode: 'sepia' } },
+    ],
+  ] as const) {
+    test(`rejects ${name}`, async ({ request }) => {
+      const res = await request.fetch(url, { method, data });
+      expect(res.status()).toBe(400);
+      expect((await res.json()).error).toBeTruthy();
+    });
+  }
+
+  test('rejects a body that is not JSON', async ({ request }) => {
+    const res = await request.post(WIDGETS, {
+      headers: { 'content-type': 'application/json' },
+      data: Buffer.from('{nope'),
+    });
+    expect(res.status()).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Invalid JSON' });
+  });
+
+  test('an unknown id is a 404 on every widget route', async ({ request }) => {
+    for (const res of [
+      await request.patch(MISSING, { data: { revision: 1, config: LLM } }),
+      await request.patch(MISSING, { data: { showOnHome: true } }),
+      await request.patch(MISSING, { data: { showOnDashboard: false } }),
+      await request.delete(MISSING),
+      await request.post(`${MISSING}/refresh`, { data: {} }),
+    ]) {
+      expect(res.status()).toBe(404);
+      expect(await res.json()).toEqual({ error: 'Widget not found' });
+    }
+  });
+});

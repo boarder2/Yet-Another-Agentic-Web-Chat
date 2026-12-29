@@ -78,6 +78,10 @@ export const qk = {
     [...MESSAGES_NS, 'deletion-preview', chatId, messageId] as const,
   activeRuns: ['active-runs'] as const,
   notifications: ['notifications'] as const,
+  widgets: ['widgets'] as const,
+  // Mutation keys: what this page is changing or refreshing right now.
+  widgetChanges: ['widgets', 'change'] as const,
+  widgetRefreshes: ['widgets', 'refresh'] as const,
   artifactsRoot: ARTIFACTS_NS,
   artifacts: (chatId: string) => [...ARTIFACTS_NS, { chatId }] as const,
   workspaceArtifacts: (workspaceId: string) =>

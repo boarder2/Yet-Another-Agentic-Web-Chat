@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { expect, type APIRequestContext } from '@playwright/test';
+import type { WidgetConfig, WidgetView } from '../../src/lib/types/widget';
 import type { WorkspaceModelOverride } from '../../src/lib/workspaces/types';
 import { appendWidget } from '../../src/lib/widgets/envelope';
 import { uid, uniq, baseURL } from './helpers';
@@ -48,6 +49,55 @@ async function postJson(
     );
   }
   return res.json();
+}
+
+const WIDGET_DEFAULTS = {
+  widgetType: 'llm',
+  title: 'Seeded widget',
+  sources: [],
+  prompt: 'test',
+  provider: 'test',
+  model: 'test-direct',
+  refreshFrequency: 60,
+  refreshUnit: 'minutes',
+};
+
+/**
+ * Replaces every dashboard and home widget, so only `serial` specs may use it;
+ * `[]` clears the boards. Seeded output is expired: a board showing the widget
+ * runs it again unless `refreshWidget` ran first.
+ */
+export async function seedWidgets(
+  request: APIRequestContext,
+  widgets: Array<Partial<WidgetConfig> & Record<string, unknown>>,
+): Promise<WidgetView[]> {
+  const res = await request.put('/api/dashboard/widgets', {
+    data: { widgets: widgets.map((w) => ({ ...WIDGET_DEFAULTS, ...w })) },
+  });
+  expect(res.status(), await res.text()).toBe(200);
+  return (await res.json()).widgets;
+}
+
+export async function listWidgets(
+  request: APIRequestContext,
+): Promise<WidgetView[]> {
+  const res = await request.get('/api/dashboard/widgets');
+  expect(res.status()).toBe(200);
+  return (await res.json()).widgets;
+}
+
+/** Runs a widget on the server and returns it with its new output. */
+export async function refreshWidget(
+  request: APIRequestContext,
+  id: string,
+  options: { force?: boolean } = {},
+): Promise<WidgetView> {
+  const body = await postJson(
+    request,
+    `/api/dashboard/widgets/${id}/refresh`,
+    options,
+  );
+  return (body as { widget: WidgetView }).widget;
 }
 
 export async function seedWorkspace(

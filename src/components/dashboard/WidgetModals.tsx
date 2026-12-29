@@ -27,6 +27,7 @@ const WidgetModals = ({ board }: { board: WidgetBoard }) => {
         isOpen={activeModal === 'llm'}
         onClose={board.closeModal}
         onSave={board.handleSaveWidget}
+        isSaving={board.isSaving}
         editingWidget={
           editingWidget?.widgetType === 'llm' ? editingWidget : null
         }
@@ -35,7 +36,8 @@ const WidgetModals = ({ board }: { board: WidgetBoard }) => {
       <CodeWidgetConfigModal
         isOpen={activeModal === 'code'}
         onClose={board.closeModal}
-        onSave={board.handleSaveCodeWidget}
+        onSave={board.handleSaveWidget}
+        isSaving={board.isSaving}
         editingWidget={
           editingWidget?.widgetType === 'code' ? editingWidget : null
         }

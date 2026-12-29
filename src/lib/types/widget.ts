@@ -69,13 +69,21 @@ export interface CodeWidgetConfig extends WidgetConfigBase {
 
 export type WidgetConfig = LlmWidgetConfig | CodeWidgetConfig;
 
-export type Widget = WidgetConfig & {
+// A widget as the dashboard API returns it: ISO dates and no client state.
+export type WidgetView = WidgetConfig & {
   id: string;
-  lastUpdated: Date | null;
-  isLoading: boolean;
-  content: string | null;
-  error: string | null;
+  revision: number;
+  showOnHome: boolean;
+  showOnDashboard: boolean;
   layout: WidgetLayout;
-  homeLayout?: WidgetLayout;
+  content: string | null;
   charts?: Record<string, ChartSpec>;
+  error: string | null;
+  lastUpdated: string | null;
+  expiresAt: string | null;
+};
+
+export type Widget = WidgetView & {
+  /** A refresh started by this page is running. */
+  isLoading: boolean;
 };

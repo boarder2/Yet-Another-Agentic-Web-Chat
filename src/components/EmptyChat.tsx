@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Eye, EyeOff, Settings, Plus } from 'lucide-react';
+import { Eye, EyeOff, Settings, Plus, RefreshCw } from 'lucide-react';
 import { File, ImageAttachment } from './ChatWindow';
 import Link from 'next/link';
 import MessageInput from './MessageInput';
@@ -96,6 +96,8 @@ const EmptyChat = ({
   // or while customizing (edit mode); wait for load to avoid a flash.
   const showBoard =
     isHome && !board.isLoading && (homeWidgets.length > 0 || board.isEditMode);
+  const showAddWidget =
+    isHome && !board.isLoading && !board.error && homeWidgets.length === 0;
   // "Peek" mode pushes the board below the fold so only its top edge shows. It
   // is disabled while editing (you need to see widgets to arrange them) and
   // only kicks in once there are widgets to reveal.
@@ -203,7 +205,15 @@ const EmptyChat = ({
         {privateToggle}
       </div>
       {messageInput}
-      {isHome && homeWidgets.length === 0 && (
+      {isHome && board.error && (
+        <div className="flex items-center gap-2 text-sm text-danger">
+          <span role="alert">Couldn&apos;t load your widgets.</span>
+          <Button size="sm" icon={RefreshCw} onClick={board.reload}>
+            Try again
+          </Button>
+        </div>
+      )}
+      {showAddWidget && (
         <Button
           variant="ghost"
           size="sm"

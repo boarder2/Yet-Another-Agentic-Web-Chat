@@ -4,7 +4,7 @@ YAAWC is self-hosted: the operator controls the application process, database, d
 
 ## What stays in the deployment
 
-The local YAAWC database and data directory hold conversation messages and run state, settings, encrypted credentials, memories, workflow and schedule definitions, monitors with their check transcripts and storage files, workspace metadata and files, artifacts, generated images, and relevant caches. Uploaded chat files and generated images are stored as local data files referenced by database records.
+The local YAAWC database and data directory hold conversation messages and run state, settings, encrypted credentials, memories, workflow and schedule definitions, monitors with their check transcripts and storage files, workspace metadata and files, artifacts, dashboard widgets with their latest output, generated images, and relevant caches. Uploaded chat files and generated images are stored as local data files referenced by database records.
 
 Non-secret settings are synchronized through the database-backed settings store. Provider and search API keys, along with OpenAI-compatible provider header values and MCP authentication values, are kept encrypted at rest using AES-256-GCM. Compatible-provider names, canonical URLs, capability flags, and header names are metadata; header values are encrypted individually and never returned by the API. The encryption key is derived from the operator-supplied passphrase in `config.toml` or `ENCRYPTION_PASSPHRASE`; the passphrase itself is not stored in the database or returned to the client.
 
@@ -30,7 +30,7 @@ Depending on the selected feature and provider, YAAWC can send:
 - Web queries to the selected search provider and page, PDF, image, or YouTube URLs to retrieve their content.
 - Attached or workspace file content to the model or embedding provider needed for indexing, search, analysis, or answering.
 - Image data to a vision-capable model for analysis, or image prompts to the configured image-generation provider.
-- Dashboard source URLs to the server-side fetcher and resulting source content to the selected AI widget model or local code widget sandbox.
+- Dashboard source URLs to the server-side fetcher and resulting source content to the selected AI widget model or local code widget sandbox. A widget that uses your location also sends it the browser's coordinates, if you grant permission.
 - MCP tool arguments and credentials to the configured MCP server when its tools are used.
 
 The [browser extension](./browser-extension.md) sends YAAWC the current tab's URL and title with each sidebar message, and page content or a screenshot only when you attach the page or allow an agent read. Screenshots go to the Chat model for that turn and are not stored. YAAWC stores that content with the chat and sends it to the Chat model like any attachment. Firefox checks for extension updates about once a day: a copy from the official Docker image asks GitHub, a copy you signed yourself asks your YAAWC. Signing your own uploads the built add-on, including your YAAWC address, to Mozilla; none of your chats or pages are sent.

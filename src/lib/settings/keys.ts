@@ -16,8 +16,6 @@
  *   lighting differs per device and this layer is last-write-wins, so two
  *   devices with different preferences would clobber each other; the Appearance
  *   section offers copy/paste instead.
- * - Legacy `perplexica_dashboard_*` keys (handled by a separate one-shot
- *   localStorage migration).
  */
 export const CODE_EXECUTION_AUTO_RUN_SETTING_KEY = 'codeExecutionAutoRun';
 
@@ -109,14 +107,8 @@ export const MIGRATED_SETTING_KEYS = [
   'ttsNarrationProvider',
   'ttsNarrationModel',
   'ttsAutoplay',
-  // Dashboard. The rendered-widget cache is synced too so a widget rendered on
-  // one device isn't re-rendered on another until its stored expiry — staleness
-  // is data-driven (each entry carries its own `expiresAt`), so it travels
-  // safely across devices.
-  'yaawc_dashboard_widgets',
+  // Dashboard options; the widgets themselves live in the `widgets` table.
   'yaawc_dashboard_settings',
-  'yaawc_dashboard_layouts',
-  'yaawc_dashboard_cache',
 ] as const;
 
 export type MigratedSettingKey = (typeof MIGRATED_SETTING_KEYS)[number];

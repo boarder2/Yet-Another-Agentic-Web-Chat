@@ -20,7 +20,7 @@ SQLite + Drizzle ORM. Drizzle and the runtime share `src/lib/dataDir.ts`: both u
 
 ## Where things live
 
-- `src/lib/db/schema.ts` — tables (chats, messages, `app_settings`, workspaces, scheduled tasks, etc.).
+- `src/lib/db/schema.ts` — tables (chats, messages, `app_settings`, workspaces, scheduled tasks, dashboard widgets, etc.).
 - `src/lib/db/index.ts` — the `db` client (default export).
 - `src/lib/db/queries.ts`, `chatSearch.ts`, `messageLookup.ts` — query helpers; add new queries here rather than inlining raw Drizzle in routes/components.
 - `drizzle/` — generated migrations (`NNNN_name.sql`); do not touch by hand.

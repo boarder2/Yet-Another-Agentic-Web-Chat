@@ -21,7 +21,6 @@ import {
   patchSettings,
   type SettingsPatch,
 } from '@/lib/hooks/api/useSettings';
-import { DASHBOARD_STORAGE_KEYS } from '@/lib/types/dashboard';
 
 let installed = false;
 // The hydration in progress, if any, so callers can share it.
@@ -31,13 +30,13 @@ let latestHydration = 0;
 let hydrating = false;
 // Whether hydration has reconciled with the server (or given up offline).
 // Consumers that read localStorage once and write their state back (e.g.
-// useDashboard) must not persist until this is true, otherwise stale
+// ChatWindow) must not persist until this is true, otherwise stale
 // local-on-mount values can clobber newer DB values.
 let settingsHydrated = false;
 const SETTINGS_HYDRATED_EVENT = 'settings-hydrated';
 // Fired after the cache is updated from the DB — on initial hydration AND on
 // every later focus/visibility re-sync. Consumers that snapshot localStorage on
-// mount (e.g. useDashboard) listen for this to re-read freshly-synced values.
+// mount (e.g. SettingsPanel) listen for this to re-read freshly-synced values.
 const SETTINGS_SYNCED_EVENT = 'settings-synced';
 
 /** Whether settings hydration has completed (success or offline give-up). */
@@ -248,25 +247,18 @@ export function installSettingsPersistence() {
   if (installed || typeof window === 'undefined') return;
   installed = true;
   try {
+    // Leftovers from when widgets lived here. `yaawc_dashboard_widgets` stays
+    // for one release, for manual recovery.
+    localStorage.removeItem('yaawc_dashboard_cache');
+    localStorage.removeItem('yaawc_dashboard_layouts');
+
     const proto = Object.getPrototypeOf(window.localStorage) as Storage;
     const origSetItem = proto.setItem;
     const origRemoveItem = proto.removeItem;
 
     proto.setItem = function (key: string, value: string) {
-      if (this !== window.localStorage) {
-        origSetItem.call(this, key, value);
-        return;
-      }
-      try {
-        origSetItem.call(this, key, value);
-      } catch {
-        // Storage is full: give up the rendered widgets, which can be rebuilt.
-        origRemoveItem.call(this, DASHBOARD_STORAGE_KEYS.CACHE);
-        pending.delete(DASHBOARD_STORAGE_KEYS.CACHE);
-        if (key === DASHBOARD_STORAGE_KEYS.CACHE) return;
-        origSetItem.call(this, key, value);
-      }
-      record(key);
+      origSetItem.call(this, key, value);
+      if (this === window.localStorage) record(key);
     };
     proto.removeItem = function (key: string) {
       origRemoveItem.call(this, key);

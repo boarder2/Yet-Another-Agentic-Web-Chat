@@ -1,73 +1,68 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Layout } from 'react-grid-layout';
-import { Widget, WidgetConfig, WidgetLayout } from '@/lib/types/widget';
-import {
-  DashboardState,
-  DashboardConfig,
-  DashboardLayouts,
-  DASHBOARD_STORAGE_KEYS,
-  migrateDashboardStorage,
-} from '@/lib/types/dashboard';
-import { WidgetCache } from '@/lib/types/cache';
-import {
-  isSettingsHydrated,
-  subscribeSettingsHydrated,
-  subscribeSettingsSynced,
-} from '@/lib/settings/persist';
+import { qk } from '@/lib/api/keys';
 import {
   DASHBOARD_CONSTRAINTS,
   getResponsiveConstraints,
 } from '@/lib/constants/dashboard';
-import { resolveWidgetTheme } from '@/lib/widgets/widgetTheme';
-import { THEME_CHANGE_EVENT } from '@/lib/theme/apply';
-import { clientFetch } from '@/lib/api/client';
+import {
+  isOnSurface,
+  surfaceLayout,
+  type DashboardSurface,
+} from '@/lib/dashboard/placement';
+import {
+  useCreateWidget,
+  useImportWidgets,
+  useRefreshWidget,
+  useUpdateWidget,
+  useWidgetChanges,
+  useWidgets,
+} from '@/lib/hooks/api/useWidgets';
+import { useLocalStorageJSON } from '@/lib/hooks/useLocalStorage';
+import { THEME_CHANGE_EVENT, readActiveTheme } from '@/lib/theme/apply';
+import { themeVars } from '@/lib/theme/derive';
+import type {
+  DashboardConfig,
+  DashboardLayouts,
+  DashboardSettings,
+} from '@/lib/types/dashboard';
+import type { Widget, WidgetConfig, WidgetView } from '@/lib/types/widget';
 
-// Helper function to request location permission and get user's location
-const requestLocationPermission = async (): Promise<string | undefined> => {
-  try {
-    if (!navigator.geolocation) {
-      console.warn('Geolocation is not supported by this browser');
-      return undefined;
-    }
+export type { DashboardSurface };
 
-    return new Promise((resolve, _reject) => {
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          const { latitude, longitude } = position.coords;
-          resolve(`${latitude.toFixed(6)}, ${longitude.toFixed(6)}`);
-        },
-        (error) => {
-          console.warn('Location access denied or failed:', error.message);
-          // Don't reject, just return undefined to continue without location
-          resolve(undefined);
-        },
-        {
-          enableHighAccuracy: true,
-          timeout: 10000, // 10 seconds timeout
-          maximumAge: 300000, // 5 minutes cache
-        },
-      );
-    });
-  } catch (error) {
-    console.warn('Error requesting location:', error);
-    return undefined;
-  }
+const DEFAULT_SETTINGS: DashboardSettings = {
+  parallelLoading: true,
+  autoRefresh: false,
+  theme: 'auto',
 };
 
-// Widgets render on two independent surfaces. Layout + placement operations are
-// surface-aware so a widget shown on both keeps a separate position per surface.
-export type DashboardSurface = 'home' | 'dashboard';
+/** Identifies what widgets can see of the theme: its mode and colors. */
+const themeKey = () => {
+  const theme = readActiveTheme();
+  return JSON.stringify([theme.mode, themeVars(theme)]);
+};
 
 interface UseDashboardReturn {
   // State
   widgets: Widget[];
+  /** True until the first list arrives or fails to load. */
   isLoading: boolean;
+  /** Why there is no list to show. */
   error: string | null;
-  settings: DashboardConfig['settings'];
+  reload: () => void;
+  settings: DashboardSettings;
 
-  // Widget management
-  addWidget: (config: WidgetConfig, surface?: DashboardSurface) => void;
-  updateWidget: (id: string, config: WidgetConfig) => void;
+  // Widget management. Create and update reject when the server refuses them.
+  addWidget: (
+    config: WidgetConfig,
+    surface?: DashboardSurface,
+  ) => Promise<void>;
+  updateWidget: (
+    id: string,
+    revision: number,
+    config: WidgetConfig,
+  ) => Promise<void>;
   deleteWidget: (id: string) => void;
   refreshWidget: (id: string, forceRefresh?: boolean) => Promise<void>;
   refreshAllWidgets: (forceRefresh?: boolean) => Promise<void>;
@@ -85,588 +80,132 @@ interface UseDashboardReturn {
   // Storage management
   exportDashboard: () => Promise<string>;
   importDashboard: (configJson: string) => Promise<void>;
-  clearCache: () => void;
-  invalidateWidgetCache: (id: string) => void;
 
   // Settings
-  updateSettings: (newSettings: Partial<DashboardConfig['settings']>) => void;
+  updateSettings: (newSettings: Partial<DashboardSettings>) => void;
 }
 
-// `showOnDashboard === undefined` means "show" (back-compat with widgets created
-// before home placement existed). Home is strictly opt-in.
-const isOnSurface = (w: Widget, surface: DashboardSurface): boolean =>
-  surface === 'home' ? !!w.showOnHome : w.showOnDashboard !== false;
-
-// The per-surface position field. Home falls back to the dashboard layout when a
-// home layout hasn't been seeded yet (e.g. imported widgets).
-const surfaceLayout = (w: Widget, surface: DashboardSurface): WidgetLayout =>
-  surface === 'home' ? (w.homeLayout ?? w.layout) : w.layout;
-
-// First free grid slot among the given layouts (half-width widgets, scanning
-// top-to-bottom). Mirrors the original dashboard placement heuristic.
-const findOpenPosition = (
-  layouts: WidgetLayout[],
-): { x: number; y: number } => {
-  for (let row = 0; row < 20; row++) {
-    for (let col = 0; col < 12; col += 6) {
-      const position = { x: col, y: row };
-      const hasCollision = layouts.some(
-        (l) =>
-          l.x < position.x + 6 &&
-          l.x + l.w > position.x &&
-          l.y < position.y + 3 &&
-          l.y + l.h > position.y,
-      );
-      if (!hasCollision) return position;
-    }
-  }
-  const maxY = Math.max(0, ...layouts.map((l) => l.y + l.h));
-  return { x: 0, y: maxY };
-};
-
-const getWidgetCache = (): WidgetCache => {
-  try {
-    const cached = localStorage.getItem(DASHBOARD_STORAGE_KEYS.CACHE);
-    return cached ? JSON.parse(cached) : {};
-  } catch {
-    return {};
-  }
-};
-
 export const useDashboard = (): UseDashboardReturn => {
-  const [state, setState] = useState<DashboardState>({
-    widgets: [],
-    isLoading: true, // Start as loading
-    error: null,
-    settings: {
-      parallelLoading: true,
-      autoRefresh: false,
-      theme: 'auto',
-    },
-  });
-
-  // Dashboard storage is DB-backed (app_settings) with localStorage as a cache.
-  // We must not persist our loaded state until settings hydration has reconciled
-  // with the DB, or a stale local-on-mount snapshot could clobber newer values
-  // another device wrote. Until then, write-backs are gated off.
-  const [settingsHydrated, setSettingsHydrated] = useState<boolean>(() =>
-    isSettingsHydrated(),
+  const qc = useQueryClient();
+  const { widgets, data, isPending, error, refetch } = useWidgets();
+  const { deleteWidget, setPlacement, updateLayouts, expireWidgets } =
+    useWidgetChanges();
+  const { mutateAsync: create } = useCreateWidget();
+  const { mutateAsync: update } = useUpdateWidget();
+  const { mutateAsync: replaceAll } = useImportWidgets();
+  const { mutateAsync: refresh } = useRefreshWidget();
+  const [settings, setSettings] = useLocalStorageJSON(
+    'yaawc_dashboard_settings',
+    DEFAULT_SETTINGS,
   );
 
-  const loadDashboardData = useCallback(() => {
-    try {
-      // Migrate legacy Perplexica localStorage keys if present
-      migrateDashboardStorage();
-
-      // Load widgets
-      const savedWidgets = localStorage.getItem(DASHBOARD_STORAGE_KEYS.WIDGETS);
-      const widgets: Widget[] = savedWidgets ? JSON.parse(savedWidgets) : [];
-
-      // Convert date strings back to Date objects and ensure layout exists
-      widgets.forEach((widget, index) => {
-        // Migration: legacy widgets predate the discriminated union.
-        const w = widget as unknown as { widgetType?: 'llm' | 'code' };
-        if (!w.widgetType) w.widgetType = 'llm';
-
-        if (widget.lastUpdated) {
-          widget.lastUpdated = new Date(widget.lastUpdated);
-        }
-
-        // Migration: Add default layout if missing
-        if (!widget.layout) {
-          const defaultLayout: WidgetLayout = {
-            x: (index % 2) * 6, // Alternate between columns
-            y: Math.floor(index / 2) * 4, // Stack rows
-            w: DASHBOARD_CONSTRAINTS.DEFAULT_WIDGET_WIDTH,
-            h: DASHBOARD_CONSTRAINTS.DEFAULT_WIDGET_HEIGHT,
-          };
-          widget.layout = defaultLayout;
-        }
-      });
-
-      // Load settings
-      const savedSettings = localStorage.getItem(
-        DASHBOARD_STORAGE_KEYS.SETTINGS,
-      );
-      const settings = savedSettings
-        ? JSON.parse(savedSettings)
-        : {
-            parallelLoading: true,
-            autoRefresh: false,
-            theme: 'auto',
-          };
-
-      setState((prev) => ({
-        ...prev,
-        // `isLoading` is this hook's runtime state, but it's persisted with the
-        // widget. A `true` saved mid-refresh (page unload, the other surface, or
-        // another device) would otherwise pin the spinner and disable refresh.
-        widgets: widgets.map((w) => ({
-          ...w,
-          isLoading:
-            prev.widgets.find((p) => p.id === w.id)?.isLoading ?? false,
-        })),
-        settings,
-        // Stay "loading" until settings hydration has reconciled with the DB.
-        // Reporting ready on the pre-hydration (stale) snapshot lets the
-        // dashboard's auto-refresh fire against old cache and race the
-        // freshly-hydrated values, intermittently re-applying stale renders.
-        isLoading: !isSettingsHydrated(),
-      }));
-    } catch (error) {
-      console.error('Error loading dashboard data:', error);
-      setState((prev) => ({
-        ...prev,
-        error: 'Failed to load dashboard data',
-        isLoading: false,
-      }));
-    }
-  }, []);
-
-  // Load dashboard data from localStorage on mount. The synchronous setState
-  // is intentional: it hydrates the dashboard from persisted storage in a
-  // single pass before first paint.
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadDashboardData();
-  }, [loadDashboardData]);
-
-  // When settings hydration reconciles with the DB, pull the freshly-hydrated
-  // values into state and unblock write-backs. Fires immediately if hydration
-  // already completed before this hook mounted.
-  useEffect(() => {
-    return subscribeSettingsHydrated(() => {
-      setSettingsHydrated(true);
-      loadDashboardData();
-    });
-  }, [loadDashboardData]);
-
-  // Re-read the cache whenever a focus/visibility re-sync pulls newer values
-  // from the DB, so a long-lived tab reflects changes made on another device.
-  useEffect(() => {
-    return subscribeSettingsSynced(loadDashboardData);
-  }, [loadDashboardData]);
-
-  // Save widgets to localStorage whenever they change (not on initial load, and
-  // not before hydration — see settingsHydrated note above).
-  useEffect(() => {
-    if (!state.isLoading && settingsHydrated) {
-      localStorage.setItem(
-        DASHBOARD_STORAGE_KEYS.WIDGETS,
-        JSON.stringify(state.widgets),
-      );
-    }
-  }, [state.widgets, state.isLoading, settingsHydrated]);
-
-  // Save settings to localStorage whenever they change (gated the same way).
-  useEffect(() => {
-    if (!state.isLoading && settingsHydrated) {
-      localStorage.setItem(
-        DASHBOARD_STORAGE_KEYS.SETTINGS,
-        JSON.stringify(state.settings),
-      );
-    }
-  }, [state.settings, state.isLoading, settingsHydrated]);
-
-  const addWidget = useCallback(
-    (config: WidgetConfig, surface: DashboardSurface = 'dashboard') => {
-      // Position only against widgets already on the target surface.
-      const occupied = state.widgets
-        .filter((w) => isOnSurface(w, surface))
-        .map((w) => surfaceLayout(w, surface));
-      const position = findOpenPosition(occupied);
-      const defaultLayout: WidgetLayout = {
-        x: position.x,
-        y: position.y,
-        w: DASHBOARD_CONSTRAINTS.DEFAULT_WIDGET_WIDTH,
-        h: DASHBOARD_CONSTRAINTS.DEFAULT_WIDGET_HEIGHT,
-      };
-
-      // New widgets get BOTH placement flags set explicitly so a home-created
-      // widget isn't accidentally treated as "show on dashboard" by the
-      // undefined-means-true back-compat rule.
-      const newWidget: Widget = {
-        ...config,
-        showOnHome: surface === 'home' ? true : (config.showOnHome ?? false),
-        showOnDashboard:
-          surface === 'dashboard' ? true : (config.showOnDashboard ?? false),
-        id: Date.now().toString() + Math.random().toString(36).substr(2, 9),
-        lastUpdated: null,
-        isLoading: false,
-        content: null,
-        error: null,
-        layout:
-          config.layout ??
-          (surface === 'dashboard' ? defaultLayout : { ...defaultLayout }),
-        homeLayout:
-          surface === 'home'
-            ? (config.homeLayout ?? defaultLayout)
-            : config.homeLayout,
-      };
-
-      setState((prev) => ({
-        ...prev,
-        widgets: [...prev.widgets, newWidget],
-      }));
-    },
-    [state.widgets],
-  );
-
-  // Replace-not-merge: take ALL config-bearing fields from the new
-  // discriminated `config`, keeping only runtime status + id + layout from the
-  // prior widget. A spread-merge would leave stale prompt/provider/model on a
-  // widget switched to `code`, corrupting the persisted union. Callers must
-  // therefore pass a COMPLETE discriminated config, not a partial patch.
-  const updateWidget = useCallback((id: string, config: WidgetConfig) => {
-    setState((prev) => ({
-      ...prev,
-      widgets: prev.widgets.map((widget) =>
-        widget.id === id
-          ? ({
-              ...config,
-              id,
-              layout: config.layout || widget.layout,
-              lastUpdated: widget.lastUpdated,
-              isLoading: widget.isLoading,
-              content: widget.content,
-              error: widget.error,
-              charts: widget.charts,
-            } as Widget)
-          : widget,
+  // A failed refresh is shown on the widget, so it never rejects here.
+  const runRefresh = useCallback(
+    (widget: WidgetView, force: boolean) =>
+      refresh({ widget, force }).then(
+        () => {},
+        () => {},
       ),
-    }));
-  }, []);
-
-  const deleteWidget = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      widgets: prev.widgets.filter((widget) => widget.id !== id),
-    }));
-
-    // Also remove from cache
-    const cache = getWidgetCache();
-    const { [id]: _, ...newCache } = cache;
-    localStorage.setItem(
-      DASHBOARD_STORAGE_KEYS.CACHE,
-      JSON.stringify(newCache),
-    );
-  }, []);
-
-  // Flip placement flags only (never reconstruct the discriminated config — see
-  // updateWidget's replace-not-merge note). When a widget is newly placed on
-  // home and has no home layout yet, seed one in a free slot.
-  const setWidgetPlacement = useCallback(
-    (
-      id: string,
-      patch: { showOnHome?: boolean; showOnDashboard?: boolean },
-    ) => {
-      setState((prev) => {
-        const seedingHome =
-          patch.showOnHome === true &&
-          !prev.widgets.find((w) => w.id === id)?.homeLayout;
-        const homeOccupied = seedingHome
-          ? prev.widgets
-              .filter((w) => isOnSurface(w, 'home'))
-              .map((w) => surfaceLayout(w, 'home'))
-          : [];
-        return {
-          ...prev,
-          widgets: prev.widgets.map((w) => {
-            if (w.id !== id) return w;
-            const next: Widget = { ...w, ...patch };
-            if (seedingHome) {
-              const position = findOpenPosition(homeOccupied);
-              next.homeLayout = {
-                x: position.x,
-                y: position.y,
-                w: DASHBOARD_CONSTRAINTS.DEFAULT_WIDGET_WIDTH,
-                h: DASHBOARD_CONSTRAINTS.DEFAULT_WIDGET_HEIGHT,
-              };
-            }
-            return next;
-          }),
-        };
-      });
-    },
-    [],
+    [refresh],
   );
-
-  const isWidgetCacheValid = useCallback((widget: Widget): boolean => {
-    const cache = getWidgetCache();
-    const cachedData = cache[widget.id];
-
-    if (!cachedData) return false;
-
-    const now = new Date();
-    const expiresAt = new Date(cachedData.expiresAt);
-
-    return now < expiresAt;
-  }, []);
-
-  const getCacheExpiryTime = useCallback((widget: Widget): Date => {
-    const now = new Date();
-    const refreshMs =
-      widget.refreshFrequency *
-      (widget.refreshUnit === 'hours' ? 3600000 : 60000);
-    return new Date(now.getTime() + refreshMs);
-  }, []);
 
   const refreshWidget = useCallback(
-    async (id: string, forceRefresh: boolean = false) => {
-      const widget = state.widgets.find((w) => w.id === id);
+    async (id: string, forceRefresh = false) => {
+      const widget = qc
+        .getQueryData<WidgetView[]>(qk.widgets)
+        ?.find((w) => w.id === id);
       if (!widget) return;
-
-      // Check cache first (unless forcing refresh)
-      if (!forceRefresh && isWidgetCacheValid(widget)) {
-        const cache = getWidgetCache();
-        const cachedData = cache[widget.id];
-        setState((prev) => ({
-          ...prev,
-          widgets: prev.widgets.map((w) =>
-            w.id === id
-              ? {
-                  ...w,
-                  content: cachedData.content,
-                  charts: cachedData.charts,
-                  lastUpdated: new Date(cachedData.lastFetched),
-                }
-              : w,
-          ),
-        }));
-        return;
+      if (!forceRefresh) {
+        const isFresh =
+          widget.expiresAt !== null && new Date(widget.expiresAt) > new Date();
+        const isRunning = qc.isMutating({
+          mutationKey: qk.widgetRefreshes,
+          predicate: (m) =>
+            (m.state.variables as { widget: WidgetView }).widget.id === id,
+        });
+        if (isFresh || isRunning) return;
       }
-
-      // Set loading state
-      setState((prev) => ({
-        ...prev,
-        widgets: prev.widgets.map((w) =>
-          w.id === id ? { ...w, isLoading: true, error: null } : w,
-        ),
-      }));
-
-      // Resolve the user's current theme so the widget output matches it.
-      const theme = resolveWidgetTheme();
-
-      try {
-        // Branch on widgetType BEFORE touching any llm-only field (prompt).
-        let response: Response;
-        if (widget.widgetType === 'code') {
-          // Only request geolocation when the saved code actually references
-          // `location`. Strip comments first (so the template's docs or a stray
-          // "// ...location..." note never prompt) and match it as a whole word
-          // (so "allocation"/"relocation" don't either). The seed template omits
-          // `location` from render()'s args, making it strictly opt-in.
-          const codeSansComments = widget.code
-            .replace(/\/\*[\s\S]*?\*\//g, '')
-            .replace(/\/\/[^\n]*/g, '');
-          const location = /\blocation\b/.test(codeSansComments)
-            ? await requestLocationPermission()
-            : undefined;
-          response = await clientFetch('/api/dashboard/process-code-widget', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              code: widget.code,
-              sources: widget.sources,
-              location,
-              theme,
-            }),
-          });
-        } else {
-          let location: string | undefined;
-          if (widget.prompt.includes('{{location}}')) {
-            location = await requestLocationPermission();
-          }
-          response = await clientFetch('/api/dashboard/process-widget', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              sources: widget.sources,
-              prompt: widget.prompt,
-              provider: widget.provider,
-              model: widget.model,
-              tool_names: widget.tool_names,
-              location,
-              theme,
-            }),
-          });
-        }
-
-        const result = await response.json();
-        const now = new Date();
-
-        if (result.success) {
-          const charts = result.charts as Widget['charts'];
-          // Update widget
-          setState((prev) => ({
-            ...prev,
-            widgets: prev.widgets.map((w) =>
-              w.id === id
-                ? {
-                    ...w,
-                    isLoading: false,
-                    content: result.content,
-                    charts,
-                    lastUpdated: now,
-                    error: null,
-                  }
-                : w,
-            ),
-          }));
-
-          // Cache the result
-          const cache = getWidgetCache();
-          cache[id] = {
-            content: result.content,
-            charts,
-            lastFetched: now,
-            expiresAt: getCacheExpiryTime(widget),
-          };
-          localStorage.setItem(
-            DASHBOARD_STORAGE_KEYS.CACHE,
-            JSON.stringify(cache),
-          );
-        } else {
-          setState((prev) => ({
-            ...prev,
-            widgets: prev.widgets.map((w) =>
-              w.id === id
-                ? {
-                    ...w,
-                    isLoading: false,
-                    error: result.error || 'Failed to refresh widget',
-                  }
-                : w,
-            ),
-          }));
-        }
-      } catch (_error) {
-        setState((prev) => ({
-          ...prev,
-          widgets: prev.widgets.map((w) =>
-            w.id === id
-              ? {
-                  ...w,
-                  isLoading: false,
-                  error: 'Network error: Failed to refresh widget',
-                }
-              : w,
-          ),
-        }));
-      }
+      await runRefresh(widget, forceRefresh);
     },
-    [state.widgets, isWidgetCacheValid, getCacheExpiryTime],
+    [qc, runRefresh],
   );
 
   const refreshAllWidgets = useCallback(
     async (forceRefresh = false) => {
-      const activeWidgets = state.widgets.filter((w) => !w.isLoading);
-
-      if (state.settings.parallelLoading) {
-        // Refresh all widgets in parallel (force refresh)
-        await Promise.all(
-          activeWidgets.map((widget) => refreshWidget(widget.id, forceRefresh)),
-        );
+      const idle = widgets.filter((w) => !w.isLoading);
+      if (settings.parallelLoading) {
+        await Promise.all(idle.map((w) => refreshWidget(w.id, forceRefresh)));
       } else {
-        // Refresh widgets sequentially (force refresh)
-        for (const widget of activeWidgets) {
-          await refreshWidget(widget.id, forceRefresh);
-        }
+        for (const w of idle) await refreshWidget(w.id, forceRefresh);
       }
     },
-    [state.widgets, state.settings.parallelLoading, refreshWidget],
+    [widgets, settings.parallelLoading, refreshWidget],
   );
 
+  const addWidget = useCallback(
+    async (config: WidgetConfig, surface: DashboardSurface = 'dashboard') => {
+      void runRefresh(await create({ config, surface }), true);
+    },
+    [create, runRefresh],
+  );
+
+  const updateWidget = useCallback(
+    async (id: string, revision: number, config: WidgetConfig) => {
+      void runRefresh(await update({ id, revision, config }), true);
+    },
+    [update, runRefresh],
+  );
+
+  // Widgets bake the theme's colors into their output, so it is stale as soon
+  // as the theme changes. They run again on the next visit rather than on every
+  // swatch click. The event also fires when the same theme is applied again,
+  // which any localStorage write in another tab causes.
+  useEffect(() => {
+    let current = themeKey();
+    const onThemeChange = () => {
+      const next = themeKey();
+      if (next === current) return;
+      current = next;
+      expireWidgets();
+    };
+    window.addEventListener(THEME_CHANGE_EVENT, onThemeChange);
+    return () => window.removeEventListener(THEME_CHANGE_EVENT, onThemeChange);
+  }, [expireWidgets]);
+
   const exportDashboard = useCallback(async (): Promise<string> => {
+    if (!data) throw new Error('Widgets are not loaded');
     const dashboardConfig: DashboardConfig = {
-      widgets: state.widgets,
-      settings: state.settings,
+      widgets: widgets.map(
+        ({ revision: _revision, expiresAt: _expiresAt, ...widget }) => widget,
+      ),
+      settings,
       lastExport: new Date(),
       version: '1.0.0',
     };
-
     return JSON.stringify(dashboardConfig, null, 2);
-  }, [state.widgets, state.settings]);
+  }, [data, widgets, settings]);
 
   const importDashboard = useCallback(
     async (configJson: string): Promise<void> => {
-      try {
-        const config: DashboardConfig = JSON.parse(configJson);
-
-        // Validate the config structure
-        if (!config.widgets || !Array.isArray(config.widgets)) {
-          throw new Error(
-            'Invalid dashboard configuration: missing or invalid widgets array',
-          );
-        }
-
-        // Process widgets and ensure they have valid IDs
-        const processedWidgets: Widget[] = config.widgets.map(
-          (widget) =>
-            ({
-              ...widget,
-              // Migration: backfill widgetType on legacy exported JSON.
-              widgetType:
-                (widget as unknown as { widgetType?: 'llm' | 'code' })
-                  .widgetType ?? 'llm',
-              id:
-                widget.id ||
-                Date.now().toString() + Math.random().toString(36).substr(2, 9),
-              lastUpdated: widget.lastUpdated
-                ? new Date(widget.lastUpdated)
-                : null,
-              isLoading: false,
-              content: widget.content || null,
-              error: null,
-            }) as Widget,
-        );
-
-        setState((prev) => ({
-          ...prev,
-          widgets: processedWidgets,
-          settings: { ...prev.settings, ...config.settings },
-        }));
-      } catch (error) {
-        throw new Error(
-          `Failed to import dashboard: ${error instanceof Error ? error.message : 'Invalid JSON'}`,
-        );
+      const config: Partial<DashboardConfig> | null = JSON.parse(configJson);
+      if (!Array.isArray(config?.widgets)) {
+        throw new Error('Missing or invalid widgets array');
       }
+      await replaceAll(config.widgets);
+      if (config.settings) setSettings({ ...settings, ...config.settings });
     },
-    [],
+    [replaceAll, settings, setSettings],
   );
 
-  const clearCache = useCallback(() => {
-    localStorage.removeItem(DASHBOARD_STORAGE_KEYS.CACHE);
-  }, []);
-
-  // Widgets bake the theme's colors into their output when they're processed,
-  // so a cached result is stale as soon as the theme changes. Dropping the
-  // cache re-processes them on the next visit rather than on every swatch click.
-  useEffect(() => {
-    const onThemeChange = () => clearCache();
-    window.addEventListener(THEME_CHANGE_EVENT, onThemeChange);
-    return () => window.removeEventListener(THEME_CHANGE_EVENT, onThemeChange);
-  }, [clearCache]);
-
-  const invalidateWidgetCache = useCallback((id: string) => {
-    const cache = getWidgetCache();
-    const { [id]: _, ...rest } = cache;
-    localStorage.setItem(DASHBOARD_STORAGE_KEYS.CACHE, JSON.stringify(rest));
-  }, []);
-
   const updateSettings = useCallback(
-    (newSettings: Partial<DashboardConfig['settings']>) => {
-      setState((prev) => ({
-        ...prev,
-        settings: { ...prev.settings, ...newSettings },
-      }));
-    },
-    [],
+    (newSettings: Partial<DashboardSettings>) =>
+      setSettings({ ...settings, ...newSettings }),
+    [settings, setSettings],
   );
 
   const getLayouts = useCallback(
     (surface: DashboardSurface): DashboardLayouts => {
-      const onSurface = state.widgets.filter((w) => isOnSurface(w, surface));
+      const onSurface = widgets.filter((w) => isOnSurface(w, surface));
       const createBreakpointLayout = (
         breakpoint: keyof typeof DASHBOARD_CONSTRAINTS.GRID_COLUMNS,
       ) => {
@@ -698,44 +237,32 @@ export const useDashboard = (): UseDashboardReturn => {
         xxs: createBreakpointLayout('xxs'),
       };
     },
-    [state.widgets],
+    [widgets],
   );
 
-  const updateLayouts = useCallback(
-    (surface: DashboardSurface, layout: Layout) => {
-      const field = surface === 'home' ? 'homeLayout' : 'layout';
-      const updatedWidgets = state.widgets.map((widget) => {
-        const newLayout = layout.find((l) => l.i === widget.id);
-        if (newLayout) {
-          const prevLayout = surfaceLayout(widget, surface);
-          return {
-            ...widget,
-            [field]: {
-              x: newLayout.x,
-              y: newLayout.y,
-              w: newLayout.w,
-              h: newLayout.h,
-              static: newLayout.static || prevLayout.static,
-            },
-          };
-        }
-        return widget;
-      });
-
-      setState((prev) => ({
-        ...prev,
-        widgets: updatedWidgets,
-      }));
-    },
-    [state.widgets],
+  const saveLayouts = useCallback(
+    (surface: DashboardSurface, layout: Layout) =>
+      updateLayouts(
+        surface,
+        layout.map(({ i, x, y, w, h, static: isStatic }) => ({
+          id: i,
+          x,
+          y,
+          w,
+          h,
+          static: isStatic,
+        })),
+      ),
+    [updateLayouts],
   );
 
   return {
     // State
-    widgets: state.widgets,
-    isLoading: state.isLoading,
-    error: state.error,
-    settings: state.settings,
+    widgets,
+    isLoading: isPending,
+    error: data ? null : (error?.message ?? null),
+    reload: refetch,
+    settings,
 
     // Widget management
     addWidget,
@@ -743,17 +270,15 @@ export const useDashboard = (): UseDashboardReturn => {
     deleteWidget,
     refreshWidget,
     refreshAllWidgets,
-    setWidgetPlacement,
+    setWidgetPlacement: setPlacement,
 
     // Layout management
-    updateLayouts,
+    updateLayouts: saveLayouts,
     getLayouts,
 
     // Storage management
     exportDashboard,
     importDashboard,
-    clearCache,
-    invalidateWidgetCache,
 
     // Settings
     updateSettings,

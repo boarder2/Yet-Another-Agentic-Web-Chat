@@ -3,7 +3,8 @@ import { Layout } from 'react-grid-layout';
 import { toast } from 'sonner';
 import { useDashboard, type DashboardSurface } from '@/lib/hooks/useDashboard';
 import { useConfig } from '@/lib/hooks/api/useConfig';
-import { Widget, WidgetConfig, CodeWidgetConfig } from '@/lib/types/widget';
+import { ApiError } from '@/lib/api/client';
+import { Widget, WidgetConfig } from '@/lib/types/widget';
 import { CODE_WIDGET_TEMPLATE } from '@/lib/widgets/codeWidgetTemplate';
 
 type ActiveModal = 'none' | 'chooser' | 'llm' | 'code';
@@ -18,12 +19,13 @@ export const useWidgetBoard = (surface: DashboardSurface) => {
   const {
     widgets,
     isLoading,
+    error,
+    reload,
     addWidget,
     updateWidget,
     deleteWidget,
     refreshWidget,
     refreshAllWidgets,
-    invalidateWidgetCache,
     setWidgetPlacement,
     getLayouts,
     updateLayouts,
@@ -42,7 +44,11 @@ export const useWidgetBoard = (surface: DashboardSurface) => {
   const [editingWidget, setEditingWidget] = useState<Widget | null>(null);
   const [seedCode, setSeedCode] = useState<string | undefined>(undefined);
   const [isEditMode, setIsEditMode] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const hasAutoRefreshed = useRef(false);
+  // Changes when the editor closes, so a save finishing later can't close the
+  // next one.
+  const editorSession = useRef(0);
 
   // Only the widgets that belong to this surface.
   const surfaceWidgets = useMemo(
@@ -72,6 +78,7 @@ export const useWidgetBoard = (surface: DashboardSurface) => {
   }, [isLoading, surfaceWidgets, refreshWidget]);
 
   const closeModal = useCallback(() => {
+    editorSession.current++;
     setActiveModal('none');
     setEditingWidget(null);
     setSeedCode(undefined);
@@ -123,55 +130,30 @@ export const useWidgetBoard = (surface: DashboardSurface) => {
     setActiveModal('code');
   }, []);
 
-  // Persist, then invalidate that widget's cache and refresh once so the card
-  // immediately matches what the user approved.
-  const persistAndRefresh = useCallback(
-    (id: string) => {
-      invalidateWidgetCache(id);
-      refreshWidget(id, true);
-    },
-    [invalidateWidgetCache, refreshWidget],
-  );
-
+  // The editor closes only once the server has the change, so a refused save
+  // never loses the draft.
   const handleSaveWidget = useCallback(
-    (widgetConfig: WidgetConfig) => {
-      if (editingWidget) {
-        updateWidget(editingWidget.id, widgetConfig);
-        persistAndRefresh(editingWidget.id);
-      } else {
-        addWidget(widgetConfig, surface);
+    async (config: WidgetConfig): Promise<boolean> => {
+      const session = editorSession.current;
+      setIsSaving(true);
+      try {
+        if (editingWidget) {
+          await updateWidget(editingWidget.id, editingWidget.revision, config);
+        } else {
+          await addWidget(config, surface);
+        }
+      } catch (error) {
+        toast.error(
+          error instanceof ApiError ? error.message : 'Failed to save widget',
+        );
+        return false;
+      } finally {
+        setIsSaving(false);
       }
-      closeModal();
+      if (session === editorSession.current) closeModal();
+      return true;
     },
-    [
-      editingWidget,
-      updateWidget,
-      persistAndRefresh,
-      addWidget,
-      surface,
-      closeModal,
-    ],
-  );
-
-  const handleSaveCodeWidget = useCallback(
-    (widgetConfig: CodeWidgetConfig) => {
-      // Convert flow edits an existing AI widget in place (same id).
-      if (editingWidget) {
-        updateWidget(editingWidget.id, widgetConfig);
-        persistAndRefresh(editingWidget.id);
-      } else {
-        addWidget(widgetConfig, surface);
-      }
-      closeModal();
-    },
-    [
-      editingWidget,
-      updateWidget,
-      persistAndRefresh,
-      addWidget,
-      surface,
-      closeModal,
-    ],
+    [editingWidget, updateWidget, addWidget, surface, closeModal],
   );
 
   const handleDelete = useCallback(
@@ -247,6 +229,8 @@ export const useWidgetBoard = (surface: DashboardSurface) => {
     surface,
     surfaceWidgets,
     isLoading,
+    error,
+    reload,
     isEditMode,
     setIsEditMode,
     settings,
@@ -261,7 +245,7 @@ export const useWidgetBoard = (surface: DashboardSurface) => {
     handleChooseKind,
     handleAddExisting,
     handleSaveWidget,
-    handleSaveCodeWidget,
+    isSaving,
 
     // Widget actions
     handleAddWidget,

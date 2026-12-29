@@ -9,7 +9,10 @@ vi.mock('@/lib/hooks/api/useSettings', () => ({
   patchSettings: mocks.patchSettings,
 }));
 
-async function createPersistenceHarness({ loaded = true } = {}) {
+async function createPersistenceHarness({
+  loaded = true,
+  stored = {} as Record<string, string>,
+} = {}) {
   vi.resetModules();
   class MemoryStorage {
     private readonly values = new Map<string, string>();
@@ -45,6 +48,7 @@ async function createPersistenceHarness({ loaded = true } = {}) {
 
   const storage = new MemoryStorage();
   if (loaded) storage.setItem('settingsDbMigrated', 'true');
+  for (const [k, v] of Object.entries(stored)) storage.setItem(k, v);
   const windowMock = new EventTarget();
   const documentMock = new EventTarget();
   Object.defineProperty(windowMock, 'localStorage', { value: storage });
@@ -375,8 +379,7 @@ describe('settings persistence flush failures', () => {
   });
 
   describe('when storage is full', () => {
-    const widgets = JSON.stringify([{ id: 'a' }]);
-    const cache = 'x'.repeat(1_000);
+    const presets = JSON.stringify([{ id: 'a' }]);
 
     async function load(capacity: number, server: Record<string, string>) {
       const harness = await createPersistenceHarness();
@@ -388,44 +391,33 @@ describe('settings persistence flush failures', () => {
       return harness;
     }
 
-    it.each([
-      [
-        'before',
-        { yaawc_dashboard_cache: cache, yaawc_dashboard_widgets: widgets },
-      ],
-      [
-        'after',
-        { yaawc_dashboard_widgets: widgets, yaawc_dashboard_cache: cache },
-      ],
-    ])(
-      'keeps the widgets when their cache is loaded %s them',
-      async (_order, server) => {
-        const { persist, storage } = await load(1_010, server);
-        expect(storage.getItem('yaawc_dashboard_widgets')).toBe(widgets);
-        expect(storage.getItem('yaawc_dashboard_cache')).toBeNull();
-
-        storage.setItem('yaawc_dashboard_widgets', '[]');
-        await persist.flushSettings();
-        expect(mocks.patchSettings).toHaveBeenCalledExactlyOnceWith({
-          yaawc_dashboard_widgets: '[]',
-        });
-      },
-    );
-
     it('never saves over a value it could not store, until it can', async () => {
       const { persist, storage } = await load(10, {
-        yaawc_dashboard_widgets: widgets,
+        modelPresets: presets,
       });
-      storage.setItem('yaawc_dashboard_widgets', '[]');
+      storage.setItem('modelPresets', '[]');
       await persist.flushSettings();
       expect(mocks.patchSettings).not.toHaveBeenCalled();
 
       storage.capacity = Infinity;
       await persist.hydrateSettingsFromDb();
-      expect(storage.getItem('yaawc_dashboard_widgets')).toBe(widgets);
-      storage.setItem('yaawc_dashboard_widgets', '[]');
+      expect(storage.getItem('modelPresets')).toBe(presets);
+      storage.setItem('modelPresets', '[]');
       await persist.flushSettings();
       expect(mocks.patchSettings).toHaveBeenCalledOnce();
     });
+  });
+
+  it('clears the old widget cache and layouts but keeps the widgets', async () => {
+    const { storage } = await createPersistenceHarness({
+      stored: {
+        yaawc_dashboard_widgets: '[]',
+        yaawc_dashboard_cache: '{}',
+        yaawc_dashboard_layouts: '{}',
+      },
+    });
+    expect(storage.getItem('yaawc_dashboard_widgets')).toBe('[]');
+    expect(storage.getItem('yaawc_dashboard_cache')).toBeNull();
+    expect(storage.getItem('yaawc_dashboard_layouts')).toBeNull();
   });
 });

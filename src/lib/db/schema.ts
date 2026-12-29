@@ -12,6 +12,9 @@ import type { ModelRef } from '@/lib/providers/resolveModels';
 import type { ReasoningEffort } from '@/lib/providers/reasoningEffort';
 import type { MonitorChanges } from '@/lib/monitors/changes';
 import type { NotificationKind } from '@/lib/notifications/types';
+import type { WidgetLayout } from '@/lib/types/widget';
+import type { StoredWidgetConfig } from '@/lib/dashboard/widgetSchema';
+import type { ChartSpec } from '@/lib/chart/chartSpec';
 
 export const messages = sqliteTable(
   'messages',
@@ -869,3 +872,33 @@ export const monitorProposals = sqliteTable(
     byMonitor: index('monitor_proposals_monitor_idx').on(t.monitorId),
   }),
 );
+
+// Dashboard/home widgets with their last output. Listed in insertion (rowid)
+// order. `revision` moves only with `config`; a null `expiresAt` is expired.
+export const widgets = sqliteTable('widgets', {
+  id: text('id').primaryKey(),
+  config: text('config', { mode: 'json' })
+    .$type<StoredWidgetConfig>()
+    .notNull(),
+  revision: integer('revision').notNull().default(1),
+  showOnHome: integer('show_on_home', { mode: 'boolean' })
+    .notNull()
+    .default(false),
+  showOnDashboard: integer('show_on_dashboard', { mode: 'boolean' })
+    .notNull()
+    .default(true),
+  layout: text('layout', { mode: 'json' }).$type<WidgetLayout>().notNull(),
+  homeLayout: text('home_layout', { mode: 'json' }).$type<WidgetLayout>(),
+  content: text('content'),
+  charts: text('charts', { mode: 'json' }).$type<Record<string, ChartSpec>>(),
+  lastError: text('last_error'),
+  lastUpdatedAt: integer('last_updated_at', { mode: 'timestamp' }),
+  expiresAt: integer('expires_at', { mode: 'timestamp' }),
+  createdAt: integer('created_at', { mode: 'timestamp' })
+    .notNull()
+    .$defaultFn(() => new Date()),
+  updatedAt: integer('updated_at', { mode: 'timestamp' })
+    .notNull()
+    .$defaultFn(() => new Date())
+    .$onUpdateFn(() => new Date()),
+});

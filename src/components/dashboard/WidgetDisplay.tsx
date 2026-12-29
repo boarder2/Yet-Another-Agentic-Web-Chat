@@ -61,11 +61,11 @@ const WidgetDisplay = ({
       ? `${surfaces[0]} and ${surfaces[1]}`
       : surfaces[0] || 'this page';
 
-  const formatLastUpdated = (date: Date | null) => {
+  const formatLastUpdated = (date: string | null) => {
     if (!date) return 'Never';
 
     const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
+    const diffMs = now.getTime() - new Date(date).getTime();
     const diffMins = Math.floor(diffMs / (1000 * 60));
     const diffHours = Math.floor(diffMins / 60);
     const diffDays = Math.floor(diffHours / 24);

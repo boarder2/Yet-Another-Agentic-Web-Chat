@@ -20,16 +20,16 @@ description: Settings sync, model selection, config/DB boundary, encrypted crede
 2. If a value was previously read from `config.toml`, **seed it once** in `src/lib/settings/seed.ts` (first-boot migration of legacy config values into `app_settings`).
 3. To read it **server-side**, add/extend a helper in `src/lib/settings/server.ts` (`getSettings([keys])` on hot paths; `getAllSettings()` otherwise; typed getters like `getSearchProviderSelection`). Booleans are stored as `'true'`/`'false'`.
 
-**Do NOT migrate:** device-local UI prefs (`appTheme`, `userBg`, `userAccent`, `chatWidthWide`, `codeExecutionWarningAccepted`), legacy `perplexica_dashboard_*` keys. Secrets never go through `MIGRATED_SETTING_KEYS`/`app_settings` at all — see `credentials.ts` above, or the `yaawc-mcp-integration` skill for MCP auth.
+**Do NOT migrate:** device-local UI prefs (`appTheme`, `userBg`, `userAccent`, `chatWidthWide`, `codeExecutionWarningAccepted`), or server-owned data such as dashboard widgets (`widgets` table; only `yaawc_dashboard_settings` syncs). Secrets never go through `MIGRATED_SETTING_KEYS`/`app_settings` at all — see `credentials.ts` above, or the `yaawc-mcp-integration` skill for MCP auth.
 
 ## Sync layer — `src/lib/settings/persist.ts` (subtle; tread carefully)
 
 - Patches **`Storage.prototype.setItem`/`removeItem` once** (NOT the `localStorage` instance — assigning to the exotic instance is silently dropped). Guards `this === window.localStorage` so `sessionStorage` writes never sync. Only allowlisted keys trigger a debounced PATCH (`FLUSH_DELAY_MS`). Debounced persistence remains best-effort and retryable; explicit `flushSettings()` callers receive write failures.
 - **Per-browser `settingsDbMigrated` marker** (itself NOT a migrated key): absent means the DB was never loaded into this cache, so nothing is saved; `loaded` allows saves. Until it is `true`, the DB may be incomplete (seeded from config / written by another device but missing this browser's local-only keys), so hydration **MERGES** (server wins for keys it has; local-only keys backed up, never deleted). Once `true`, the server is authoritative and cross-device deletions propagate (`removeAbsent`).
 - `hydrateSettingsFromDb()` runs once on startup (watchdog opens the gate if the fetch hangs). `resyncSettingsFromDb()` re-pulls on focus/visibility (throttled, single-flight), and retries a first load that failed. Pending/in-flight keys are always protected so a sync never clobbers a just-made local change. `pagehide` flushes with `keepalive`.
-- **Full storage**: a write that does not fit evicts `yaawc_dashboard_cache` and retries. A DB value that still cannot be stored locally blocks saves of that key until a later sync stores it, so a view's empty state never replaces it.
+- **Full storage**: a DB value that cannot be stored locally blocks saves of that key until a later sync stores it, so a view's empty state never replaces it.
 - **Sign-out** wipes the cache with `localStorage.clear()`, never `removeItem`, which would delete the instance's settings. That also removes the marker, so nothing reaches the DB, from here or other tabs, until settings load again.
-- **Hydration-gated consumers**: views that snapshot localStorage on mount and write state back (e.g. `useDashboard`) must wait for `isSettingsHydrated()` / `subscribeSettingsHydrated()` before persisting (stale-on-mount values would otherwise clobber newer DB values), and listen to `subscribeSettingsSynced()` to re-read after a later re-sync.
+- **Hydration-gated consumers**: views that snapshot localStorage on mount and write state back (e.g. `ChatWindow`) must wait for `isSettingsHydrated()` / `subscribeSettingsHydrated()` before persisting (stale-on-mount values would otherwise clobber newer DB values). Views that must also follow later re-syncs (e.g. `SettingsPanel`) listen to `subscribeSettingsSynced()`.
 
 ## Settings UI
 
@@ -50,4 +50,4 @@ Sections live in `src/app/settings/sections/*`; section components in `src/app/s
 - The **memory-processing model** and the **embedding model** have their OWN keys (`memoryModel*`, `embeddingModel*`), independent of the chat picker's `systemModel`.
 - Reasoning effort is native-model capability metadata, not part of model identity. `chatReasoningEffort` and `systemReasoningEffort` are DB-synced optional keys; omission is Provider default and selecting it removes the key. Unsupported or stale values are resolved by the server when a model reference is resolved, without rewriting durable definitions.
 
-Related: `yaawc-api-endpoints` (the `/api/settings` and compatible-provider routes), `yaawc-agent-panel` (`panelPresets`/`panelSelection` keys), `yaawc-dashboard-widgets` (`yaawc_dashboard_*` keys), `yaawc-database` (the `app_settings` and provider schemas).
+Related: `yaawc-api-endpoints` (the `/api/settings` and compatible-provider routes), `yaawc-agent-panel` (`panelPresets`/`panelSelection` keys), `yaawc-dashboard-widgets` (`yaawc_dashboard_settings` key), `yaawc-database` (the `app_settings` and provider schemas).

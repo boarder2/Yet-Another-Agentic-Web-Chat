@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => {
     events,
     seedSettingsFromConfig: vi.fn(),
     migrateWorkspaceBlobs: vi.fn(),
+    migrateDashboardWidgets: vi.fn(),
     backfillSanitizedContent: vi.fn(() => Promise.resolve()),
     purgeRetiredCredentials: vi.fn(() => events.push('purge')),
     isEncryptionConfigured: vi.fn(() => {
@@ -24,6 +25,9 @@ vi.mock('./lib/settings/seed', () => ({
 }));
 vi.mock('./lib/workspaces/migrateBlobs', () => ({
   migrateWorkspaceBlobs: mocks.migrateWorkspaceBlobs,
+}));
+vi.mock('./lib/dashboard/migrateDashboardWidgets', () => ({
+  migrateDashboardWidgets: mocks.migrateDashboardWidgets,
 }));
 vi.mock('./lib/db/backfillSanitizedContent', () => ({
   backfillSanitizedContent: mocks.backfillSanitizedContent,

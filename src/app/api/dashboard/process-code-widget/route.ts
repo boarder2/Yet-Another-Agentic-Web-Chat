@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { runCodeWidget } from '@/lib/dashboard/codeWidgetRunner';
 import { MAX_SOURCES_PER_WIDGET } from '@/lib/dashboard/sources';
+import { MAX_CODE_CHARS } from '@/lib/dashboard/widgetSchema';
 import { CodeWidgetProcessRequest } from '@/lib/types/api';
-
-const MAX_CODE_CHARS = 50_000;
 
 export async function POST(request: NextRequest) {
   try {

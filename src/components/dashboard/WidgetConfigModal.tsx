@@ -22,7 +22,9 @@ import { clientFetch } from '@/lib/api/client';
 interface WidgetConfigModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (config: LlmWidgetConfig) => void;
+  /** Closes the modal and resolves true once saved; stays open otherwise. */
+  onSave: (config: LlmWidgetConfig) => Promise<boolean>;
+  isSaving: boolean;
   editingWidget?: LlmWidgetConfig | null;
 }
 
@@ -41,6 +43,7 @@ const WidgetConfigModal = ({
   isOpen,
   onClose,
   onSave,
+  isSaving,
   editingWidget,
 }: WidgetConfigModalProps) => {
   const [config, setConfig] = useState<LlmWidgetConfig>(defaultConfig);
@@ -112,7 +115,7 @@ const WidgetConfigModal = ({
   }, [selectedModel]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const nextErrors: { title?: string; prompt?: string } = {};
     if (!config.title.trim()) nextErrors.title = 'Title is required.';
     if (!config.prompt.trim()) nextErrors.prompt = 'Prompt is required.';
@@ -128,8 +131,7 @@ const WidgetConfigModal = ({
       tool_names: selectedTools,
     };
 
-    onSave(filteredConfig);
-    handleClose();
+    if (await onSave(filteredConfig)) setPreviewContent('');
   };
 
   const handleClose = () => {
@@ -191,7 +193,13 @@ const WidgetConfigModal = ({
           <Button onClick={handleClose} size="lg">
             Cancel
           </Button>
-          <Button variant="primary" size="lg" icon={Save} onClick={handleSave}>
+          <Button
+            variant="primary"
+            size="lg"
+            icon={Save}
+            loading={isSaving}
+            onClick={handleSave}
+          >
             {editingWidget ? 'Update Widget' : 'Create Widget'}
           </Button>
         </>

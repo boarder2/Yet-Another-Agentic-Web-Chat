@@ -50,6 +50,8 @@ const DashboardPage = () => {
   const {
     surfaceWidgets,
     isLoading,
+    error,
+    reload,
     isEditMode,
     setIsEditMode,
     settings,
@@ -147,6 +149,17 @@ const DashboardPage = () => {
       <div className="flex-1 pb-20 lg:pb-2">
         {isLoading ? (
           <ListLoading layout="page" size={32} status="Loading dashboard..." />
+        ) : error ? (
+          <ListEmptyState
+            layout="page"
+            title="Couldn't load your widgets"
+            body={<p role="alert">{error}</p>}
+            action={
+              <Button icon={RefreshCw} onClick={reload}>
+                Try again
+              </Button>
+            }
+          />
         ) : surfaceWidgets.length === 0 ? (
           <EmptyDashboard onAddWidget={handleAddWidget} />
         ) : (

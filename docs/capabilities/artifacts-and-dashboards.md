@@ -28,7 +28,9 @@ Open `/dashboard` or use the widget controls on the home page. Widgets can be sh
 
 An AI widget fetches one or more **Web Page** or **HTTP Data** sources, substitutes source content and date variables into a prompt (`{{current_utc_datetime}}` and `{{current_local_datetime}}`, filled on the server from the refreshing browser's clock; the local value carries the browser's UTC offset), and processes the result with a selected Chat model and provider. You can choose the available helper tools for the widget and set a refresh interval in minutes or hours. A preview runs before the widget is saved.
 
-A widget accepts at most 8 sources. Each source is bounded to 300,000 characters. Source URLs are fetched by the server, Web Page sources must be `http` or `https` URLs, and HTTP data is fetched as raw response text; use only URLs you trust. The widget cache is used until its refresh interval expires, while **Refresh All Widgets** bypasses the cache.
+A prompt can also use `{{location}}`: on refresh, the browser asks for permission and the current coordinates replace it. Without a location, and in previews, the placeholder stays as written.
+
+A widget accepts at most 8 sources. Each source is bounded to 300,000 characters. Source URLs are fetched by the server, Web Page sources must be `http` or `https` URLs, and HTTP data is fetched as raw response text; use only URLs you trust. Saved output is reused until its refresh interval expires, while **Refresh All Widgets** always runs the widgets again.
 
 ### Code widgets
 
@@ -227,7 +229,15 @@ The code editor shows a safety warning before first use. The assistant tab can p
 
 ## Persistence and privacy
 
-Widget definitions, layouts, settings, and cache entries are saved in YAAWC's settings store and synchronized with the deployment's other settings. The cache can contain fetched source-derived output. If the browser's storage is full, YAAWC drops that browser's cached output and refreshes widgets as needed. If a saved setting still does not fit, that browser cannot change it until space is freed; the saved copy is kept. LLM widgets send prompts and source content to the selected model provider. Code widgets send fetched source content into the local Docker sandbox, not to the sandbox network.
+Widgets, their layouts, and their latest output are saved in the deployment's database and shared by every browser that uses it. The output can contain source-derived content. Dashboard display options sync with the other settings.
+
+An open page picks up changes made elsewhere when it regains focus or is reloaded. Widgets refresh only while the Dashboard or home page is open: expired output is refreshed when the page loads, and browsers refreshing the same widget at once share one run. Changing the theme while widgets are on the page expires all output.
+
+If two people edit the same widget, the first save wins. The second is refused with a message and its editor stays open with the draft; copy anything you need, close it, and open the widget again to edit the current version. Moving, resizing, showing, or hiding a widget does not conflict with an edit; the last change wins.
+
+Export copies the widgets, their saved output, and the display options to the clipboard as JSON. Import replaces every widget for all browsers. If any entry is invalid, nothing is imported.
+
+LLM widgets send prompts, source content, and the location when the prompt uses it to the selected model provider. Code widgets send fetched source content into the local Docker sandbox, not to the sandbox network.
 
 Source fetching is server-side and can reach operator-authorized internal or external URLs. Do not import a widget configuration or accept generated code without reviewing its sources and behavior. Dashboard output is sanitized before rendering; code widget output fails closed when its result envelope, charts, or size limits are invalid.
 
@@ -235,6 +245,9 @@ Source fetching is server-side and can reach operator-authorized internal or ext
 
 - **Artifact edit rejected:** read the latest version and use an exact string that occurs once. Concurrent edits are intentionally not silently merged.
 - **Artifact unavailable:** the chat may be private, outside the owning workspace, or no longer associated with a reachable chat/workspace.
+- **Widgets do not load:** the page shows an error with **Try again**; saved widgets are not affected.
+- **Widget change refused:** a refused save keeps the editor open, and a refused move, placement change, or delete is undone, each with a message.
+- **Widget refresh failed:** the error replaces the widget's content until a refresh succeeds.
 - **Widget source error:** inspect the source list and the per-widget error; a failed source can leave an AI widget without enough input, while a code widget receives an error record for that source.
 - **AI widget model error:** refresh provider models, choose an available model, and check the provider credential.
 - **Code widget disabled:** enable code execution and make Docker reachable. A disabled code widget can display its last saved result but cannot refresh.

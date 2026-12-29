@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { ChatPage } from '../pages/ChatPage';
 import { setTabHidden } from '../utils/helpers';
-import { seedChat } from '../utils/seed';
+import { seedChat, seedWidgets } from '../utils/seed';
 
 const ANSWER = 'This is a deterministic test answer.';
 const MISSING_MODEL = 'test-missing';
@@ -22,7 +22,7 @@ async function expectNoReloadOnReturn(page: Page) {
 }
 
 test.describe('a send the server rejects', () => {
-  // Breaks the saved model selections, which are instance-wide DB settings.
+  // Breaks the saved model selections, which are instance-wide, as are widgets.
   test.afterEach(async ({ page, request }) => {
     // Flushes the page's debounced settings writes, so none outlives the reset.
     await page.goto('about:blank');
@@ -32,10 +32,10 @@ test.describe('a send the server rejects', () => {
         chatModel: 'test-direct',
         searchChatModelProvider: null,
         searchChatModel: null,
-        yaawc_dashboard_widgets: null,
         yaawc_dashboard_settings: null,
       },
     });
+    await seedWidgets(request, []);
   });
 
   test('returns a first message to the composer and leaves no chat', async ({
@@ -129,19 +129,11 @@ test.describe('a send the server rejects', () => {
       data: {
         chatModel: MISSING_MODEL,
         yaawc_dashboard_settings: JSON.stringify({ homeWidgetsPeek: true }),
-        yaawc_dashboard_widgets: JSON.stringify([
-          {
-            id: 'rejected-send',
-            title: 'Peeking',
-            widgetType: 'code',
-            code: 'render(1)',
-            showOnHome: true,
-            refreshFrequency: 60,
-            refreshUnit: 'minutes',
-          },
-        ]),
       },
     });
+    await seedWidgets(request, [
+      { widgetType: 'code', code: 'render(1)', showOnHome: true },
+    ]);
     const chat = new ChatPage(page);
     const query = `peek-${Date.now()}`;
 

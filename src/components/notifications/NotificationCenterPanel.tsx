@@ -1,6 +1,6 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { type UseMutationResult } from '@tanstack/react-query';
 import { Button } from '@/components/ui/Button';
 import {
@@ -22,6 +22,7 @@ import type {
   NotificationRecord,
 } from '@/lib/notifications/types';
 import { cn, formatTimeDifference } from '@/lib/utils';
+import { openChatId } from '@/lib/utils/openChatId';
 
 const KIND_ICONS: Record<NotificationKind, LucideIcon> = {
   run_finished: CircleCheck,
@@ -29,7 +30,10 @@ const KIND_ICONS: Record<NotificationKind, LucideIcon> = {
   monitor_update: Radar,
 };
 
-/** The polled inbox plus its mutations — the notification center's shared state. */
+/**
+ * The polled inbox, less the open chat's rows, plus its mutations — the
+ * notification center's shared state. The mutations act on the whole inbox.
+ */
 export interface NotificationCenter {
   /** Newest first. */
   notifications: NotificationRecord[];
@@ -50,8 +54,11 @@ export function useNotificationCenter(): NotificationCenter {
   const markRead = useMarkNotificationsRead();
   const clear = useClearNotifications();
 
-  const notifications = data?.notifications ?? [];
-  const unreadCount = data?.unreadCount ?? 0;
+  const currentChatId = openChatId(usePathname());
+  const notifications = (data?.notifications ?? []).filter(
+    (n) => n.chatId !== currentChatId,
+  );
+  const unreadCount = notifications.filter((n) => !n.read).length;
 
   const openNotification = (notification: NotificationRecord) => {
     if (!notification.read) markRead.mutate([notification.id]);

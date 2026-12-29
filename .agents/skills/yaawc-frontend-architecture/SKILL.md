@@ -32,7 +32,7 @@ app/layout.tsx (EncryptionGate wraps everything below; SessionModal sits beside 
                     — a monitor's check chat is read-only: `readOnlyNotice` replaces it
 ```
 
-A monitor's main chat reloads its messages when `useMonitor`'s activity key (revision, last check, last update) moves while no run is in flight, since checks post to it headlessly. Monitor UI lives in `src/components/Monitors/` and `src/app/automations/monitors/` (`yaawc-monitors`).
+A monitor's main chat reloads its messages when `useMonitor`'s activity key (revision, last check, last update) moves while no run is in flight, since checks post to it headlessly. Any chat also reloads once when a notification for it turns up while it is visible and idle (an approval only if the page is not showing it): the page missed something. First load, reloads, and return from hidden share one path in `ChatWindow` (`syncChatRef`); it marks the chat seen, leaves composer state alone after the first load, and never attaches a stream while the document is hidden (`visibilityState`; an inactive sidebar iframe stays attached for page reads). Monitor UI lives in `src/components/Monitors/` and `src/app/automations/monitors/` (`yaawc-monitors`).
 
 There is **no Navbar**; `Layout.tsx` is a thin content-width wrapper. Its `<main>` reserves the docked artifact panel's width from the `--artifact-inset` `:root` var, so viewport-fixed chat chrome (ChatActions cluster, composer bar) must shift off the same var. `WorkspaceShell` measures what's left and folds its sidebar to the collapsed rail while a panel is docked (presentation only — stored preference untouched).
 

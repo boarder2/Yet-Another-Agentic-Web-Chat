@@ -1,4 +1,3 @@
-import type { Locator } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import {
   deleteApprovalRequests,
@@ -6,22 +5,7 @@ import {
   seedChat,
   seedNotifications,
 } from '../utils/seed';
-
-/**
- * Open the bell's popover and wait for `content` inside it. A click that
- * lands before React hydrates does nothing — the repo has hit this on the
- * sidebar buttons before (see `e2e/evidence/notifications.spec.ts`) — so
- * retry the click until the panel shows, and skip the click when the panel
- * is already open (a second click would toggle it closed).
- */
-async function openBell(bell: Locator, content: Locator): Promise<void> {
-  await expect(async () => {
-    if (!(await content.isVisible())) {
-      await bell.click();
-    }
-    await expect(content).toBeVisible();
-  }).toPass({ timeout: 15_000 });
-}
+import { badgeOf, getInbox, openBell } from '../utils/notifications';
 
 /**
  * The sidebar bell and its notification-center popover, over an inbox seeded
@@ -34,7 +18,7 @@ async function openBell(bell: Locator, content: Locator): Promise<void> {
  * project. The seeded rows are shared-DB state: cleaned up through the public
  * DELETE (plus the seeded approval row) even when the assertions fail.
  */
-test('badge counts unread; rows carry content, relative time, and unread dots; a row click navigates; mark-all and clear work', async ({
+test('badge counts unread; rows carry content, relative time, and unread dots; a row click opens the chat and clears its rows; its approval returns on leaving; mark-all and clear work', async ({
   page,
   request,
 }) => {
@@ -42,12 +26,15 @@ test('badge counts unread; rows carry content, relative time, and unread dots; a
   const chatId = await seedChat(request, {
     content: 'notification row navigation target',
   });
+  const otherChatId = await seedChat(request, {
+    content: 'notification from another chat',
+  });
 
   const now = Date.now();
-  // The A2 filter keeps `approval_needed` rows only while their approval is
+  // The server keeps `approval_needed` rows only while their approval is
   // unresolved, so seed the real row (option a) — the approval-row rendering
   // (icon, body, relative time) stays covered end-to-end. The seed connection
-  // enforces FKs, so every seeded chatId is the real chat above.
+  // enforces FKs, so every seeded chatId is a real chat above.
   seedApprovalRequest({
     id: 'ui-approval-ref',
     chatId,
@@ -83,16 +70,22 @@ test('badge counts unread; rows carry content, relative time, and unread dots; a
       createdAt: now - 3 * 24 * 60 * 60 * 1000,
       read: true,
     },
+    {
+      id: 'ui-other-unread',
+      kind: 'run_finished',
+      title: 'Another chat entirely',
+      body: 'Run finished',
+      chatId: otherChatId,
+      createdAt: now - 4 * 24 * 60 * 60 * 1000,
+      read: false,
+    },
   ]);
 
   try {
     await page.goto('/');
-    const bell = page.getByRole('button', { name: 'Notification center' });
-    await expect(bell).toBeVisible();
-
-    // Two unread of the three seeded — the badge shows the count.
-    const badge = bell.locator('xpath=following-sibling::span');
-    await expect(badge).toContainText('2');
+    // Three unread of the four seeded — the badge shows the count.
+    const badge = badgeOf(page);
+    await expect(badge).toHaveText('3');
 
     const runRow = page.getByRole('button', {
       name: /Quantum computing basics/,
@@ -103,7 +96,10 @@ test('badge counts unread; rows carry content, relative time, and unread dots; a
     const approvalRow = page.getByRole('button', {
       name: /Approval needed: a workspace edit/,
     });
-    await openBell(bell, runRow);
+    const otherRow = page.getByRole('button', {
+      name: /Another chat entirely/,
+    });
+    await openBell(page, runRow);
     await expect(monitorRow).toBeVisible();
     await expect(approvalRow).toBeVisible();
 
@@ -122,30 +118,38 @@ test('badge counts unread; rows carry content, relative time, and unread dots; a
     await expect(monitorRow.locator('span.bg-accent')).toHaveCount(1);
     await expect(approvalRow.locator('span.bg-accent')).toHaveCount(0);
 
-    // Clicking an unread row marks it read and opens its chat.
+    // Clicking a row opens its chat. The bell leaves out the open chat at
+    // once, its unanswered approval included; other chats' rows stay.
     await runRow.click();
     await expect(page).toHaveURL(new RegExp(`/c/${chatId}$`));
-    await expect(
-      page
-        .getByRole('button', { name: 'Notification center' })
-        .locator('xpath=following-sibling::span'),
-    ).toContainText('1');
+    await expect(badge).toHaveText('1');
+    await openBell(page, otherRow);
+    await expect(runRow).toHaveCount(0);
+    await expect(monitorRow).toHaveCount(0);
+    await expect(approvalRow).toHaveCount(0);
 
-    // Back home: mark all read clears the badge and the dots; Clear empties
-    // the inbox to the empty state.
+    // Opening cleared the chat's finished-run and monitor rows from the inbox
+    // itself; the approval still waits there.
+    await expect
+      .poll(async () =>
+        (await getInbox(request)).notifications.map((n) => n.id),
+      )
+      .toEqual(['ui-approval-read', 'ui-other-unread']);
+
+    // Leaving the chat brings the approval back, and only that.
     await page.goto('/');
-    const homeBell = page.getByRole('button', { name: 'Notification center' });
+    await openBell(page, approvalRow);
+    await expect(otherRow).toBeVisible();
+    await expect(runRow).toHaveCount(0);
+    await expect(monitorRow).toHaveCount(0);
+
+    // Mark all read clears the badge and the dots; Clear empties the inbox to
+    // the empty state.
     const markAll = page.getByRole('button', { name: 'Mark all read' });
-    await openBell(homeBell, markAll);
+    await expect(badge).toHaveText('1');
     await markAll.click();
-    await expect(homeBell.locator('xpath=following-sibling::span')).toHaveCount(
-      0,
-    );
-    await expect(
-      page
-        .getByRole('button', { name: /AI regulation monitor posted an update/ })
-        .locator('span.bg-accent'),
-    ).toHaveCount(0);
+    await expect(badge).toHaveCount(0);
+    await expect(otherRow.locator('span.bg-accent')).toHaveCount(0);
     await expect(markAll).toBeDisabled();
 
     await page.getByRole('button', { name: 'Clear', exact: true }).click();

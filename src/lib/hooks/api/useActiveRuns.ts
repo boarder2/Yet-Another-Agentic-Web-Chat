@@ -53,6 +53,24 @@ export function useCancelRun() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.activeRuns });
       qc.invalidateQueries({ queryKey: qk.chatsInfiniteRoot });
+      qc.invalidateQueries({ queryKey: qk.notifications });
+    },
+  });
+}
+
+/** Answer a paused run's approval, which also settles its notification. */
+export function useResumeRun() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { approvalId: string; response: unknown }) =>
+      apiFetch<{ ok: true }>('/api/chat/runs/resume', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(vars),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.activeRuns });
+      qc.invalidateQueries({ queryKey: qk.notifications });
     },
   });
 }
@@ -91,6 +109,7 @@ export function useMarkChatSeen() {
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: qk.activeRuns });
       qc.invalidateQueries({ queryKey: qk.chatsInfiniteRoot });
+      qc.invalidateQueries({ queryKey: qk.notifications });
       window.dispatchEvent(
         new CustomEvent('history-runs-unread-changed', {
           detail: { count: data.historyCount },

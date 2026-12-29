@@ -11,7 +11,14 @@ import {
   seedNotifications,
   waitForMonitorCheck,
 } from '../utils/seed';
-import { uniq } from '../utils/helpers';
+import { baseURL, uid, uniq } from '../utils/helpers';
+import {
+  getInbox,
+  restoreNotificationDefaults,
+  type Inbox,
+  type InboxNotification,
+} from '../utils/notifications';
+import { streamChatUntil } from '../utils/sse';
 
 /**
  * The notifications pipeline through the real server: the master-switch gate,
@@ -21,29 +28,6 @@ import { uniq } from '../utils/helpers';
  * `notificationsEnabled` setting and the shared inbox), so it lives in the
  * serial project and restores both to their defaults afterwards.
  */
-
-interface InboxNotification {
-  id: string;
-  kind: 'run_finished' | 'approval_needed' | 'monitor_update';
-  title: string;
-  body: string;
-  chatId?: string;
-  monitorId?: string;
-  refId?: string;
-  createdAt: number;
-  read: boolean;
-}
-
-interface Inbox {
-  notifications: InboxNotification[];
-  unreadCount: number;
-}
-
-async function getInbox(request: APIRequestContext): Promise<Inbox> {
-  const res = await request.get('/api/notifications');
-  expect(res.status()).toBe(200);
-  return (await res.json()) as Inbox;
-}
 
 /** Poll the inbox until `check` holds (recordings land just after a run ends). */
 async function pollInbox(
@@ -57,33 +41,59 @@ async function pollInbox(
     .toBe(true);
 }
 
-/** Back to defaults: the toggle row gone (off) and an empty inbox. */
-async function restoreDefaults(request: APIRequestContext): Promise<void> {
-  await request.delete('/api/notifications');
-  await request.patch('/api/settings', {
-    data: { notificationsEnabled: null },
-  });
+/**
+ * Start a run and disconnect once its answer begins, so it finishes with
+ * nobody watching. Returns once the server has persisted that it finished.
+ */
+async function unwatchedRun(
+  request: APIRequestContext,
+  content: string,
+): Promise<string> {
+  const chatId = uid();
+  const events = await streamChatUntil(
+    baseURL(),
+    {
+      message: { messageId: uid(), chatId, content },
+      focusMode: 'chat',
+      files: [],
+      chatModel: { provider: 'test', name: 'test-slow' },
+      systemModel: { provider: 'test', name: 'test-direct' },
+      selectedSystemPromptIds: [],
+      workspaceId: null,
+    },
+    (evts) => evts.some((e) => e.type === 'response'),
+  );
+  // Disconnected mid-answer: the run had not ended yet.
+  expect(events.some((e) => e.type === 'messageEnd')).toBe(false);
+  await expectRunCompleted(request, chatId);
+  return chatId;
+}
+
+async function expectRunCompleted(
+  request: APIRequestContext,
+  chatId: string,
+): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const res = await request.get(`/api/chats/${chatId}`);
+        return (await res.json()).chat.lastRunStatus;
+      },
+      { timeout: 20_000 },
+    )
+    .toBe('completed');
 }
 
 test.describe('notifications pipeline', () => {
-  test('gate, runs, approvals, and monitor updates reach the inbox', async ({
+  test('gate, watched and unwatched runs, approvals, and monitor updates reach the inbox', async ({
     page,
     request,
   }) => {
-    await restoreDefaults(request);
+    await restoreNotificationDefaults(request);
 
     // ── Gate: while the setting is off, a finished run records nothing. ──
-    const gatedChatId = await seedChat(request, {
-      content: 'notifications gate check',
-    });
-    // seedChat consumed the whole SSE stream, so the run has terminated;
-    // confirm the terminal state persisted, then the inbox must stay clean.
-    await expect
-      .poll(async () => {
-        const res = await request.get(`/api/chats/${gatedChatId}`);
-        return (await res.json()).chat.lastRunStatus;
-      })
-      .toBe('completed');
+    //    Unwatched, so only the gate can be what keeps it out.
+    const gatedChatId = await unwatchedRun(request, 'notifications gate check');
     expect(
       (await getInbox(request)).notifications.some(
         (n) => n.chatId === gatedChatId,
@@ -108,10 +118,13 @@ test.describe('notifications pipeline', () => {
       .toBe('true');
 
     try {
-      // ── A finished run lands in the inbox. ──
-      const chatId = await seedChat(request, {
-        content: 'notifications run finished',
+      // ── A run finishing with nobody watching lands in the inbox; one
+      //    watched to its end (seedChat reads the whole stream) does not. ──
+      const watchedChatId = await seedChat(request, {
+        content: 'notifications watched run',
       });
+      await expectRunCompleted(request, watchedChatId);
+      const chatId = await unwatchedRun(request, 'notifications run finished');
       await pollInbox(request, (list) =>
         list.some(
           (n) =>
@@ -121,6 +134,20 @@ test.describe('notifications pipeline', () => {
             n.title.length > 0,
         ),
       );
+      const recorded = (await getInbox(request)).notifications.map(
+        (n) => n.chatId,
+      );
+      expect(recorded).not.toContain(watchedChatId);
+      expect(recorded).not.toContain(gatedChatId);
+
+      // ── Opening the chat marks it seen, which clears its row. ──
+      const seenRes = await request.post(`/api/chats/${chatId}/seen`);
+      expect(seenRes.status()).toBe(200);
+      expect(
+        (await getInbox(request)).notifications.some(
+          (n) => n.chatId === chatId,
+        ),
+      ).toBe(false);
 
       // ── A paused approval notifies; answering it removes the notification. ──
       const paused = await seedAwaitingApproval({
@@ -202,13 +229,13 @@ test.describe('notifications pipeline', () => {
         await request.delete(`/api/monitors/${monitor.id}`);
       }
     } finally {
-      await restoreDefaults(request);
+      await restoreNotificationDefaults(request);
     }
   });
 
   test('the /api/notifications route contract', async ({ request }) => {
-    // route-b is an approval notification: the A2 query-time filter keeps it
-    // listed only while its `approval_requests` row exists and is unresolved,
+    // route-b is an approval notification: the query-time cleanup keeps it
+    // only while its `approval_requests` row exists and is unresolved,
     // so seed that row for real (option a) instead of fabricating the ref —
     // the real-run approval flow itself is covered by the pipeline test above.
     // The seed connection enforces FKs, so every seeded chatId needs a real
@@ -246,7 +273,7 @@ test.describe('notifications pipeline', () => {
     };
 
     try {
-      await restoreDefaults(request);
+      await restoreNotificationDefaults(request);
       const chatId = await seedChat(request, {
         content: 'notifications route contract chat',
       });
@@ -314,7 +341,7 @@ test.describe('notifications pipeline', () => {
       expect((await getInbox(request)).notifications).toEqual([]);
     } finally {
       deleteApprovalRequests(['route-approval']);
-      await restoreDefaults(request);
+      await restoreNotificationDefaults(request);
     }
   });
 });

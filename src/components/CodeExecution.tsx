@@ -11,7 +11,7 @@ import {
   acceptWarning,
 } from './CodeExecutionWarning';
 import { Terminal } from 'lucide-react';
-import { clientFetch } from '@/lib/api/client';
+import { useResumeRun } from '@/lib/hooks/api/useActiveRuns';
 
 export type { PendingExecution } from '@/lib/streaming/chatState';
 
@@ -38,18 +38,15 @@ export function CodeExecutionApproval({
   const [actionTaken, setActionTaken] = useState(false);
   const [denying, setDenying] = useState(false);
   const [denyReason, setDenyReason] = useState('');
+  const { mutateAsync: resumeRun } = useResumeRun();
 
   const sendApproval = async (approved: boolean, reason?: string) => {
     setActionTaken(true);
     if (onActionTaken) onActionTaken(executionId, approved);
     try {
-      await clientFetch('/api/chat/runs/resume', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          approvalId: executionId,
-          response: { approved, reason },
-        }),
+      await resumeRun({
+        approvalId: executionId,
+        response: { approved, reason },
       });
     } catch (err) {
       console.error('Failed to send approval:', err);

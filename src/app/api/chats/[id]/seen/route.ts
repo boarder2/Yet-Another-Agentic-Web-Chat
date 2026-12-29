@@ -2,6 +2,7 @@ import db from '@/lib/db';
 import { chats } from '@/lib/db/schema';
 import { eq, and, isNull, isNotNull, count, sql } from 'drizzle-orm';
 import { notCheckChat } from '@/lib/db/chatSearch';
+import { clearChatNotifications } from '@/lib/notifications/store';
 
 export const POST = async (
   _req: Request,
@@ -26,6 +27,12 @@ export const POST = async (
     if (!updated[0]) {
       return Response.json({ error: 'Chat not found' }, { status: 404 });
     }
+
+    // Opening a chat clears its run-finished and monitor-update
+    // notifications. Unlike the lastRunViewed deferral above, this is not
+    // held back by an active run: opening the chat is the action whether or
+    // not a run is live.
+    clearChatNotifications(id);
 
     // historyCount: remaining global unread runs (used by Sidebar to trigger a
     // refetch; exact value isn't critical but kept accurate). Mirror

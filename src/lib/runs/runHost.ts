@@ -1306,7 +1306,8 @@ export async function attachRunHost(params: {
     } catch (err) {
       console.warn('[runHost] terminal flush failed:', err);
     }
-    if (status === 'completed') await startFollowup();
+    let followupStarted = false;
+    if (status === 'completed') followupStarted = await startFollowup();
     // Capture subscriber count before terminateRun clears them.
     const hadSubscriber = run.subscribers.size > 0;
     await flushRunEvents(run.messageId);
@@ -1334,17 +1335,22 @@ export async function attachRunHost(params: {
       );
     terminateRun(run, status);
     cleanupCancelToken(userMessageId);
-    // Finished and failed runs land in the notification inbox; a cancelled run
-    // does not (the user stopped it themselves and is watching the chat).
-    if (status !== 'cancelled') notifyRunFinished(chatId, status);
+    // Finished and failed runs land in the notification inbox; a cancelled
+    // run does not (the user stopped it themselves), nor does a run that had
+    // subscribers at completion (the user was watching), nor a turn that
+    // started a follow-up (the follow-up run notifies at its own end).
+    if (status !== 'cancelled' && !hadSubscriber && !followupStarted) {
+      notifyRunFinished(chatId, status);
+    }
   };
 
   // Steers the agent never received start the next turn once this answer is
   // persisted (so its history includes it). A turn that does not start hands
-  // them back to the composer through `error`.
-  const startFollowup = async () => {
+  // them back to the composer through `error`. Returns whether a follow-up
+  // turn actually started.
+  const startFollowup = async (): Promise<boolean> => {
     const steers = takeSteers(run);
-    if (steers.length === 0 || !run.followup) return;
+    if (steers.length === 0 || !run.followup) return false;
     const content = steers.map((s) => s.content).join('\n\n');
     // The follow-up is the latest steer's turn, so it reads that steer's clock.
     const next = await run.followup(
@@ -1352,19 +1358,19 @@ export async function attachRunHost(params: {
       steers[steers.length - 1].clock,
       run.abortController.signal,
     );
-    pushEvent(
-      run,
-      typeof next === 'string'
-        ? { type: 'error', data: next }
-        : {
-            type: 'followup_turn_started',
-            data: {
-              userMessageId: next.messageId,
-              aiMessageId: next.aiMessageId,
-              content,
-            },
-          },
-    );
+    if (typeof next === 'string') {
+      pushEvent(run, { type: 'error', data: next });
+      return false;
+    }
+    pushEvent(run, {
+      type: 'followup_turn_started',
+      data: {
+        userMessageId: next.messageId,
+        aiMessageId: next.aiMessageId,
+        content,
+      },
+    });
+    return true;
   };
 
   // Cancel path: abortController fired by cancelRequest()

@@ -27,12 +27,13 @@ import type {
   PendingExecution,
   PendingQuestion,
   PendingEditApproval,
-  PendingSkillEditApproval,
-  PendingScheduleChangeApproval,
-  PendingMonitorChangeApproval,
   PendingMcpApproval,
 } from '@/lib/streaming/chatState';
-import type { MonitorChangeApprovalPayload } from '@/lib/monitors/changes';
+import {
+  approvalStatuses,
+  seedApprovalActions,
+  type PendingApprovalRecord,
+} from '@/lib/streaming/pendingApprovals';
 // The chat message vocabulary is defined once in the streaming module; re-export
 // the app-facing types so existing `@/components/ChatWindow` importers resolve.
 export type {
@@ -56,10 +57,6 @@ import {
   type EmbedStart,
   type PageReadResponse,
 } from '@/lib/browserExtension/EmbedBridgeProvider';
-import {
-  pageReadRequest,
-  type PageReadRequest,
-} from '@/lib/browserExtension/protocol';
 import type { PageCaptureRef } from '@/lib/hooks/api/usePageCaptures';
 import ArtifactPanel from './Artifacts/ArtifactPanel';
 import { useArtifactPanel } from './Artifacts/useArtifactPanel';
@@ -77,7 +74,12 @@ import { qk } from '@/lib/api/keys';
 import { apiFetch, clientFetch } from '@/lib/api/client';
 import { DEFAULT_TAB_TITLE } from '@/lib/tabTitle';
 import type { ActiveRunsData } from '@/lib/hooks/api/useActiveRuns';
-import { useMarkChatSeen } from '@/lib/hooks/api/useActiveRuns';
+import { useMarkChatSeen, useResumeRun } from '@/lib/hooks/api/useActiveRuns';
+import {
+  useNotifications,
+  type NotificationsData,
+} from '@/lib/hooks/api/useNotifications';
+import { isPageVisible } from '@/lib/notifications/presence';
 import { useSkills } from '@/lib/hooks/api/useSkills';
 import { useMonitor } from '@/lib/hooks/api/useMonitors';
 import { monitorActivityKey } from '@/lib/monitors/display';
@@ -203,41 +205,27 @@ const isMessageSaved = async (
   }
 };
 
-const loadMessages = async (
-  chatId: string,
-  setMessages: (messages: Message[]) => void,
-  setIsMessagesLoaded: (loaded: boolean) => void,
-  setFocusMode: (mode: string) => void,
-  setNotFound: (notFound: boolean) => void,
-  setFiles: (files: File[]) => void,
-  setFileIds: (fileIds: string[]) => void,
-  setIsPrivateSession?: (isPrivate: boolean) => void,
-  setPinned?: (pinned: boolean) => void,
-  setSelectedWorkspaceId?: (id: string | null) => void,
-  setLoading?: (loading: boolean) => void,
-  setTitle?: (title: string) => void,
-): Promise<{
-  activeRunMessageId?: string;
-  activeRunStatus?: string | null;
-  workspaceId?: string | null;
-  loadedMessages?: Message[];
-  /** A finished run the user hasn't seen — drives mark-seen and load scroll. */
-  unread?: boolean;
-  /** The monitor the chat belongs to, as its main chat or one of its checks. */
-  monitor?: MonitorLink | null;
-}> => {
-  const res = await clientFetch(`/api/chats/${chatId}`, {
-    method: 'GET',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-  });
+interface LoadedChat {
+  chat: {
+    activeRunMessageId: string | null;
+    activeRunStatus: string | null;
+    files: { name: string; fileId: string }[];
+    focusMode: string;
+    isPrivate: number;
+    pinned: number;
+    workspaceId: string | null;
+    monitorId: string | null;
+    monitorRole: MonitorLink['role'];
+  };
+  title: string;
+  messages: Message[];
+}
 
-  if (res.status === 404) {
-    setNotFound(true);
-    setIsMessagesLoaded(true);
-    return {};
-  }
+/** The chat as the database has it; null when it does not exist. */
+const fetchChat = async (chatId: string): Promise<LoadedChat | null> => {
+  const res = await clientFetch(`/api/chats/${chatId}`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
   const data = await res.json();
 
@@ -289,9 +277,6 @@ const loadMessages = async (
     markers,
   );
 
-  const unread =
-    data.chat.lastRunViewed === 0 && data.chat.lastRunStatus != null;
-
   // The chat's active-run marker is durable; assistant-row metadata is only a
   // render snapshot and can lag while a tool is the latest persisted event.
   // Normalize the trailing assistant row from that marker so attachToRun and
@@ -304,59 +289,13 @@ const loadMessages = async (
     if (i !== -1)
       finalMessages[i] = { ...finalMessages[i], runStatus: 'running' };
   }
-  setMessages(finalMessages);
 
-  // If a run is still active (e.g. we just remounted onto /c/[chatId] right
-  // after firing off the first message), flip loading on in the same batch as
-  // setMessages. attachToRun does this too, but it runs a microtask later — by
-  // then the partial assistant row has already rendered its "completed" footer
-  // (rewrite/images/videos/related), causing a visible flicker before loading
-  // hides it again.
-  const hasRunningAssistantRow = finalMessages.some(
-    (m) => m.role === 'assistant' && m.runStatus === 'running',
-  );
-  if (setLoading && data.chat.activeRunMessageId && hasRunningAssistantRow) {
-    setLoading(true);
-  }
-
-  console.debug(new Date(), 'app:messages_loaded');
-
-  // The DB title is authoritative (auto-generated or renamed); fall back to the
-  // first message only for a title-less legacy row.
-  const chatTitle = data.chat.title || messages[0]?.content || '';
-  if (setTitle) setTitle(chatTitle);
-
-  const files = data.chat.files.map((file: Record<string, string>) => {
-    return {
-      fileName: file.name,
-      fileExtension: file.name.split('.').pop(),
-      fileId: file.fileId,
-    };
-  });
-
-  setFiles(files);
-  setFileIds(files.map((file: File) => file.fileId));
-
-  setFocusMode(data.chat.focusMode);
-  if (setIsPrivateSession) {
-    setIsPrivateSession(data.chat.isPrivate === 1);
-  }
-  if (setPinned) {
-    setPinned(data.chat.pinned === 1);
-  }
-  if (setSelectedWorkspaceId) {
-    setSelectedWorkspaceId(data.chat.workspaceId ?? null);
-  }
-  setIsMessagesLoaded(true);
   return {
-    activeRunMessageId: data.chat.activeRunMessageId ?? undefined,
-    activeRunStatus: data.chat.activeRunStatus ?? null,
-    workspaceId: data.chat.workspaceId ?? null,
-    loadedMessages: finalMessages,
-    unread,
-    monitor: data.chat.monitorId
-      ? { id: data.chat.monitorId, role: data.chat.monitorRole }
-      : null,
+    chat: data.chat,
+    // The DB title is authoritative (auto-generated or renamed); fall back to
+    // the first message only for a title-less legacy row.
+    title: data.chat.title || messages[0]?.content || '',
+    messages: finalMessages,
   };
 };
 
@@ -616,7 +555,7 @@ const ChatWindow = ({
   // On a brand-new chat the private toggle navigates by flipping the ?private=
   // query param. useState's initializer only runs on mount, so sync the state
   // from the URL on those navigations. Restrict to before the first send: an
-  // existing chat (id set) gets its flag from the DB via loadMessages, and once
+  // existing chat (id set) gets its flag from the DB on load, and once
   // a message is sent the URL is replaced without the param (see history
   // .replaceState below), which must not clear an active private session.
   const privateParam = searchParams.get('private') === '1';
@@ -710,9 +649,22 @@ const ChatWindow = ({
   // reader loop keeps the request open after navigation, making the run look
   // "still watched" and marking it read.
   const streamAbortRef = useRef<AbortController | null>(null);
-  // Set while a send awaits the server's answer; `hidden` records that the tab
-  // was hidden meanwhile.
-  const pendingSendRef = useRef<{ hidden: boolean } | null>(null);
+  // Set while a send awaits the server's answer.
+  const pendingSendRef = useRef(false);
+  // Bumped by every load, send, and attach: a load still in flight when it
+  // moves on is stale, and applies nothing.
+  const viewGeneration = useRef(0);
+  // How the view stands against the database. 'owed': a load failed or lost to
+  // a send. 'suspended': the live stream was dropped while the page was hidden,
+  // which leaves `loading` on.
+  const syncState = useRef<'idle' | 'running' | 'owed' | 'suspended'>(
+    id ? 'running' : 'idle',
+  );
+  /** A send or attach takes over the view from any load in flight. */
+  const claimView = () => {
+    viewGeneration.current++;
+    if (syncState.current === 'running') syncState.current = 'owed';
+  };
   // The active run's user message id (run key). Tracked so resume-submit
   // handlers can re-attach to the stream after answering an approval — needed
   // when the run was reconstructed (server restart / hub eviction) and no live
@@ -722,6 +674,9 @@ const ChatWindow = ({
 
   useEffect(() => {
     return () => {
+      // A load that lands after unmount must not attach.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      viewGeneration.current++;
       streamAbortRef.current?.abort();
     };
   }, []);
@@ -800,6 +755,7 @@ const ChatWindow = ({
         break;
       case 'invalidateActiveRuns':
         queryClient.invalidateQueries({ queryKey: qk.activeRuns });
+        queryClient.invalidateQueries({ queryKey: qk.notifications });
         break;
       case 'invalidateFiles':
         queryClient.invalidateQueries({ queryKey: qk.files(effect.scope) });
@@ -879,6 +835,14 @@ const ChatWindow = ({
     const aiMessageId = partialMsg.messageId;
 
     setLoading(true);
+    // A subscriber counts as watching, so a hidden page waits to be shown. Not
+    // isPageVisible, here and for the other stream decisions: an inactive tab's
+    // sidebar iframe has to stay attached to pass on page reads.
+    if (document.visibilityState === 'hidden') {
+      syncState.current = 'suspended';
+      return;
+    }
+    claimView();
     // Seed the reducer for the reconnect/attach path: replay stays gated until
     // the server's `replay_complete` sentinel (the seeded content already bakes
     // in the replayed events), then live post-resume tokens append.
@@ -945,6 +909,20 @@ const ChatWindow = ({
     attachToRun(runMsgId, msgs);
   };
 
+  const { mutateAsync: resumeRun } = useResumeRun();
+  const answerApproval = async (
+    approvalId: string,
+    response: unknown,
+    failure: string,
+  ) => {
+    try {
+      await resumeRun({ approvalId, response });
+      reattachToActiveRun();
+    } catch {
+      toast.error(failure);
+    }
+  };
+
   // Accept/reject approvals: settle the card, then resume the paused run.
   const decideApproval = async (
     slice:
@@ -964,98 +942,202 @@ const ChatWindow = ({
         decision === 'reject' ? 'rejected' : 'accepted',
       ),
     }));
+    await answerApproval(approvalId, { decision, freeformText }, failure);
+  };
+
+  const markSeen = useMarkChatSeen();
+  const { dataUpdatedAt: inboxUpdatedAt } = useNotifications();
+  const openChatRows = () =>
+    (
+      queryClient.getQueryData<NotificationsData>(qk.notifications)
+        ?.notifications ?? []
+    ).filter((n) => n.chatId === chatId);
+  // Notifications whose news a finished load already brought in.
+  const coveredRowIds = useRef(new Set<string>());
+
+  // Restores the prompts of a paused run, whose stream may be gone (server
+  // restart). A concurrent SSE replay dedups by id.
+  const seedPendingApprovals = async (loadedMessages: Message[]) => {
+    const generation = viewGeneration.current;
     try {
-      const res = await clientFetch('/api/chat/runs/resume', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          approvalId,
-          response: { decision, freeformText },
-        }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      reattachToActiveRun();
+      const { pending } = await apiFetch<{ pending: PendingApprovalRecord[] }>(
+        `/api/approvals/pending?chatId=${chatId}`,
+      );
+      if (generation !== viewGeneration.current) return;
+      const known = approvalStatuses(streamStateRef.current);
+      const unanswered = pending.filter(
+        (a) => (known.get(a.approvalId) ?? 'pending') === 'pending',
+      );
+      const runningAssistantId = loadedMessages.find(
+        (m) => m.role === 'assistant' && m.runStatus === 'running',
+      )?.messageId;
+      seedApprovalActions(unanswered, runningAssistantId).forEach(dispatch);
     } catch {
-      toast.error(failure);
+      // Non-critical: pending prompts can be restored from SSE replay
     }
   };
 
-  // Background-unread: while a run is streaming, a backgrounded tab keeps its
-  // fetch open, so the server still counts this client as "watching" and marks
-  // the run read on completion. Drop the live stream when the tab is hidden
-  // (same abort-the-fetch mechanism as the navigation cleanup above, see
-  // streamAbortRef) so a run that finishes while hidden correctly stays unread.
-  // On return, soft-reload from the DB to pick up whatever streamed while we
-  // were disconnected, re-attaching if the run is still in flight.
-  const markSeen = useMarkChatSeen();
-  const suspendedForHiddenRef = useRef(false);
-  // Latest-ref for the resume logic so the once-registered listener always runs
-  // against the current closures — chatId is state and is assigned only after
-  // the first send on a brand-new chat, so a value captured at mount would be
-  // undefined and the resume would silently bail.
-  const resumeFromHiddenRef = useRef<() => void>(() => {});
-  // Refresh the closure after every render so it captures the current chatId.
+  // Loads the chat from the database, first on mount and again whenever the
+  // page may have missed something, and attaches to its run if one is live.
+  // Both are latest-refs so once-registered listeners run against the current
+  // closures: a brand-new chat's id is assigned only after mount.
+  const syncChatRef = useRef<() => Promise<void>>(async () => {});
+  const catchUpRef = useRef<() => void>(() => {});
   useEffect(() => {
-    resumeFromHiddenRef.current = () => {
+    syncChatRef.current = async () => {
       if (!chatId) return;
-      loadMessages(
-        chatId,
-        setMessages,
-        setIsMessagesLoaded,
-        setFocusMode,
-        setNotFound,
-        setFiles,
-        setFileIds,
-        setIsPrivateSession,
-        setPinned,
-        setSelectedWorkspaceId,
-        setLoading,
-        setTitle,
-      )
-        .then(({ activeRunMessageId, loadedMessages } = {}) => {
-          if (activeRunMessageId) {
-            attachToRun(activeRunMessageId, loadedMessages);
-          } else {
-            // Finished while hidden — clear the spinner the aborted stream left
-            // on and mark the chat seen now that the user is looking at the
-            // result. (The server only auto-marks seen when a subscriber was
-            // connected at completion; we deliberately disconnected on hide, so
-            // do it here.)
-            setLoading(false);
-            markSeen.mutate(chatId);
-          }
-        })
-        .catch((err) => {
-          // A failed reload (network blip on wake, server error) must still
-          // clear the spinner the aborted stream left behind, or it hangs
-          // forever; leave the chat unseen so the next visit retries.
-          console.error('Resume-from-hidden reload failed:', err);
-          setLoading(false);
-        });
-    };
-  });
-  useEffect(() => {
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') {
-        // Disconnecting an unanswered send would miss its rejection.
-        if (pendingSendRef.current) {
-          pendingSendRef.current.hidden = true;
-          return;
-        }
-        const ac = streamAbortRef.current;
-        if (ac && !ac.signal.aborted) {
-          ac.abort();
-          suspendedForHiddenRef.current = true;
-        }
+      const isReload = isMessagesLoaded;
+      const rowsBefore = openChatRows();
+      const generation = ++viewGeneration.current;
+      syncState.current = 'running';
+      let loaded: LoadedChat | null;
+      try {
+        loaded = await fetchChat(chatId);
+      } catch (err) {
+        if (generation !== viewGeneration.current) return;
+        // Clear the spinner a dropped stream left behind; the chat stays unseen
+        // and the next inbox poll retries.
+        console.error('Loading the chat failed:', err);
+        syncState.current = 'owed';
+        setLoading(false);
         return;
       }
-      if (!suspendedForHiddenRef.current) return;
-      suspendedForHiddenRef.current = false;
-      resumeFromHiddenRef.current();
+      if (generation !== viewGeneration.current) return;
+      syncState.current = 'idle';
+      if (!loaded) {
+        setNotFound(true);
+        setIsMessagesLoaded(true);
+        return;
+      }
+      const { chat, title: loadedTitle, messages: loadedMessages } = loaded;
+
+      // If a workspace chat was opened on the non-workspace /c/[chatId] route
+      // (e.g. a direct deep-link), route to the real workspace URL so it
+      // mounts under the workspace layout instead of rendering bare.
+      if (!isReload && !workspaceId && chat.workspaceId && !embed) {
+        router.replace(`/workspaces/${chat.workspaceId}/c/${chatId}`);
+        return;
+      }
+
+      setMessages((prev) => {
+        const expanded = new Map(
+          prev.map((m) => [m.messageId, m.expandedThinkBoxes]),
+        );
+        return loadedMessages.map((m) => ({
+          ...m,
+          expandedThinkBoxes: expanded.get(m.messageId),
+        }));
+      });
+      setChartSpecsByMessage((prev) => {
+        const next = { ...prev };
+        for (const msg of loadedMessages) {
+          const { chartSpecs } = msg as { chartSpecs?: object | null };
+          for (const [id, spec] of Object.entries(chartSpecs ?? {})) {
+            const parsed = ChartSpecSchema.safeParse(spec);
+            if (parsed.success)
+              next[msg.messageId] = {
+                ...next[msg.messageId],
+                [id]: parsed.data,
+              };
+          }
+        }
+        return next;
+      });
+      setTitle(loadedTitle);
+      setIsPrivateSession(chat.isPrivate === 1);
+      setPinned(chat.pinned === 1);
+      setMonitorLink(
+        chat.monitorId ? { id: chat.monitorId, role: chat.monitorRole } : null,
+      );
+      // After the first load these belong to the composer, not the chat row.
+      if (!isReload) {
+        setFiles(
+          chat.files.map((file) => ({
+            fileName: file.name,
+            fileExtension: file.name.split('.').pop() ?? '',
+            fileId: file.fileId,
+          })),
+        );
+        setFileIds(chat.files.map((file) => file.fileId));
+        setFocusMode(chat.focusMode);
+        setSelectedWorkspaceId(chat.workspaceId);
+      }
+      setIsMessagesLoaded(true);
+
+      // A row that arrived during the load may be the end of the run the load
+      // still saw as live, which it therefore does not cover.
+      const covered = chat.activeRunMessageId ? rowsBefore : openChatRows();
+      for (const row of covered) coveredRowIds.current.add(row.id);
+      markSeen.mutate(chatId);
+
+      if (chat.activeRunMessageId) {
+        attachToRun(chat.activeRunMessageId, loadedMessages);
+      } else {
+        setLoading(false);
+        // Nothing waits any more: prompts left here were settled elsewhere.
+        for (const [approvalId, status] of approvalStatuses(
+          streamStateRef.current,
+        )) {
+          if (status === 'pending')
+            dispatch({ type: 'ask_user_cancelled', data: { approvalId } });
+        }
+      }
+      if (chat.activeRunStatus === 'awaiting_user') {
+        void seedPendingApprovals(loadedMessages);
+      }
+    };
+
+    // A notification for the open chat means this page missed something: a run
+    // it watched records none, and an approval it shows is in its state.
+    catchUpRef.current = () => {
+      if (syncState.current === 'suspended') {
+        if (document.visibilityState === 'hidden') return;
+      } else if (loading || !isPageVisible() || syncState.current === 'running')
+        return;
+      if (syncState.current === 'idle') {
+        const known = approvalStatuses(streamStateRef.current);
+        const missed = openChatRows().some(
+          (n) =>
+            !coveredRowIds.current.has(n.id) &&
+            !(n.kind === 'approval_needed' && n.refId && known.has(n.refId)),
+        );
+        if (!missed) return;
+      }
+      void syncChatRef.current();
+    };
+  });
+  // Every poll, changed or not, so a failed load is retried.
+  useEffect(() => {
+    catchUpRef.current();
+  }, [inboxUpdatedAt, loading]);
+
+  // Background-unread: an open stream counts as watching, and the server marks
+  // a watched run read on completion. Drop the stream while the page is hidden
+  // so a run that finishes meanwhile correctly stays unread, and reload on
+  // return to pick up whatever was missed.
+  useEffect(() => {
+    const catchUp = () => catchUpRef.current();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        catchUp();
+        return;
+      }
+      // Disconnecting an unanswered send would miss its rejection; the send
+      // checks for itself once answered.
+      if (pendingSendRef.current) return;
+      const ac = streamAbortRef.current;
+      if (ac && !ac.signal.aborted) {
+        ac.abort();
+        syncState.current = 'suspended';
+      }
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
-    return () =>
+    // Showing a sidebar iframe again only resizes it.
+    window.addEventListener('resize', catchUp);
+    return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('resize', catchUp);
+    };
   }, []);
 
   // A monitor posts to its main chat on its own (updates, notices,
@@ -1072,8 +1154,10 @@ const ChatWindow = ({
     if (
       seenMonitorActivity.current !== null &&
       seenMonitorActivity.current !== monitorActivity
-    )
-      resumeFromHiddenRef.current();
+    ) {
+      syncState.current = 'owed';
+      catchUpRef.current();
+    }
     seenMonitorActivity.current = monitorActivity;
   }, [monitorActivity, loading]);
 
@@ -1088,253 +1172,7 @@ const ChatWindow = ({
       !isMessagesLoaded &&
       messages.length === 0
     ) {
-      loadMessages(
-        chatId,
-        setMessages,
-        setIsMessagesLoaded,
-        setFocusMode,
-        setNotFound,
-        setFiles,
-        setFileIds,
-        setIsPrivateSession,
-        setPinned,
-        setSelectedWorkspaceId,
-        setLoading,
-        setTitle,
-      ).then(
-        ({
-          activeRunMessageId,
-          activeRunStatus,
-          workspaceId: chatWorkspaceId,
-          loadedMessages,
-          unread,
-          monitor: link,
-        } = {}) => {
-          // If a workspace chat was opened on the non-workspace /c/[chatId] route
-          // (e.g. a direct deep-link), route to the real workspace URL so it
-          // mounts under the workspace layout instead of rendering bare.
-          if (!workspaceId && chatWorkspaceId && !embed) {
-            router.replace(`/workspaces/${chatWorkspaceId}/c/${chatId}`);
-            return;
-          }
-          setMonitorLink(link ?? null);
-          if (activeRunMessageId) {
-            attachToRun(activeRunMessageId, loadedMessages);
-          } else if (unread) {
-            // Opening a finished, unseen run is what clears it: the server only
-            // auto-marks seen when a subscriber was connected at completion, so
-            // scheduled and background runs arrive here still unread.
-            markSeen.mutate(chatId);
-          }
-          // For awaiting_user runs: directly fetch pending approvals from DB so the
-          // input prompts are restored even if the SSE stream is gone (server restart).
-          if (activeRunStatus === 'awaiting_user' && chatId) {
-            clientFetch(`/api/approvals/pending?chatId=${chatId}`)
-              .then((r) => r.json())
-              .then(
-                (data: {
-                  pending?: Array<{
-                    approvalId: string;
-                    messageId: string;
-                    toolKind: string;
-                    payload: Record<string, unknown>;
-                  }>;
-                }) => {
-                  if (!data.pending?.length) return;
-                  // Bucket key MUST match the SSE-replay path (attachToRun keys
-                  // by the running assistant message id, not the user message id
-                  // that approval records carry). Using a different key would put
-                  // the same approvals in a second bucket, defeating the
-                  // questionId dedup below and double-counting the queue.
-                  const runningAssistantId = (loadedMessages ?? []).find(
-                    (m) => m.role === 'assistant' && m.runStatus === 'running',
-                  )?.messageId;
-                  // Group the restored approvals by bucket key, then seed each
-                  // bucket in one `seed_approvals` reducer action. /api/approvals/
-                  // pending is authoritative, so the reducer replaces that
-                  // message's list; a concurrent SSE replay dedups by id.
-                  const seeds = new Map<
-                    string,
-                    {
-                      questions: PendingQuestion[];
-                      executions: PendingExecution[];
-                      editApprovals: PendingEditApproval[];
-                      skillEditApprovals: PendingSkillEditApproval[];
-                      scheduleChangeApprovals: PendingScheduleChangeApproval[];
-                      monitorChangeApprovals: PendingMonitorChangeApproval[];
-                      mcpApprovals: PendingMcpApproval[];
-                      pageReads: PageReadRequest[];
-                    }
-                  >();
-                  const bucket = (msgId: string) => {
-                    const b = seeds.get(msgId) ?? {
-                      questions: [],
-                      executions: [],
-                      editApprovals: [],
-                      skillEditApprovals: [],
-                      scheduleChangeApprovals: [],
-                      monitorChangeApprovals: [],
-                      mcpApprovals: [],
-                      pageReads: [],
-                    };
-                    seeds.set(msgId, b);
-                    return b;
-                  };
-                  for (const approval of data.pending) {
-                    const key = runningAssistantId ?? approval.messageId;
-                    const p = approval.payload;
-                    if (approval.toolKind === 'ask_user') {
-                      bucket(key).questions.push({
-                        questionId: approval.approvalId,
-                        question: p.question as string,
-                        options: p.options as
-                          { label: string; description?: string }[] | undefined,
-                        multiSelect: p.multiSelect as boolean | undefined,
-                        allowFreeformInput: p.allowFreeformInput as
-                          boolean | undefined,
-                        context: p.context as string | undefined,
-                        toolCallId: p.toolCallId as string | undefined,
-                        createdAt: p.createdAt as number | undefined,
-                        status: 'pending',
-                      });
-                    } else if (approval.toolKind === 'code_execution') {
-                      bucket(key).executions.push({
-                        executionId: approval.approvalId,
-                        code: p.code as string,
-                        description: p.description as string | undefined,
-                        toolCallId: p.toolCallId as string | undefined,
-                        status: 'pending',
-                      });
-                    } else if (
-                      approval.toolKind === 'workspace_edit' ||
-                      approval.toolKind === 'workspace_create'
-                    ) {
-                      bucket(key).editApprovals.push({
-                        approvalId: approval.approvalId,
-                        toolCallId: p.toolCallId as string | undefined,
-                        action: p.action as 'edit' | 'create',
-                        workspaceId: p.workspaceId as string,
-                        fileId: p.fileId as string | undefined,
-                        file: p.file as string,
-                        oldString: p.oldString as string | undefined,
-                        newString: p.newString as string | undefined,
-                        content: p.content as string | undefined,
-                        replaceAll: p.replaceAll as boolean | undefined,
-                        occurrences: p.occurrences as number | undefined,
-                        workspaceAutoAccept: p.workspaceAutoAccept as boolean,
-                        fileAutoAccept: p.fileAutoAccept as number | null,
-                        createdAt: p.createdAt as number | undefined,
-                        status: 'pending',
-                      });
-                    } else if (approval.toolKind === 'skill_edit') {
-                      bucket(key).skillEditApprovals.push({
-                        approvalId: approval.approvalId,
-                        toolCallId: p.toolCallId as string | undefined,
-                        action: p.action as 'create' | 'update' | 'delete',
-                        name: p.name as string,
-                        oldDescription: p.oldDescription as string,
-                        newDescription: p.newDescription as string,
-                        oldContent: p.oldContent as string,
-                        newContent: p.newContent as string,
-                        scope: p.scope as 'global' | 'workspace',
-                        newScope: p.newScope as
-                          'global' | 'workspace' | undefined,
-                        oldDisableModelInvocation:
-                          p.oldDisableModelInvocation as boolean | undefined,
-                        disableModelInvocation: p.disableModelInvocation as
-                          boolean | undefined,
-                        workspaceId: p.workspaceId as string | null | undefined,
-                        skillId: p.skillId as string | undefined,
-                        createdAt: p.createdAt as number | undefined,
-                        status: 'pending',
-                      });
-                    } else if (approval.toolKind === 'schedule_change') {
-                      bucket(key).scheduleChangeApprovals.push({
-                        approvalId: approval.approvalId,
-                        toolCallId: p.toolCallId as string | undefined,
-                        action: p.action as
-                          'create' | 'update' | 'delete' | 'run_now',
-                        scheduleId: p.scheduleId as string,
-                        workflowId: p.workflowId as string,
-                        name: p.name as string,
-                        prompt: p.prompt as string,
-                        cron: p.cron as string,
-                        timezone:
-                          (p.timezone as string | null | undefined) ?? null,
-                        scheduleSummary: p.scheduleSummary as string,
-                        chatModel:
-                          p.chatModel as PendingScheduleChangeApproval['chatModel'],
-                        systemModel:
-                          (p.systemModel as PendingScheduleChangeApproval['systemModel']) ??
-                          null,
-                        enabled: p.enabled as boolean,
-                        createdAt: p.createdAt as number | undefined,
-                        status: 'pending',
-                      });
-                    } else if (approval.toolKind === 'monitor_change') {
-                      bucket(key).monitorChangeApprovals.push({
-                        ...(p as unknown as MonitorChangeApprovalPayload),
-                        approvalId: approval.approvalId,
-                        status: 'pending',
-                      });
-                    } else if (approval.toolKind === 'page_read') {
-                      bucket(key).pageReads.push(
-                        pageReadRequest(approval.approvalId, p),
-                      );
-                    } else if (approval.toolKind === 'mcp_tool') {
-                      bucket(key).mcpApprovals.push({
-                        approvalId: approval.approvalId,
-                        toolCallId: p.toolCallId as string | undefined,
-                        serverId: p.serverId as string | undefined,
-                        serverName: p.serverName as string,
-                        toolName: p.toolName as string,
-                        namespacedName: p.namespacedName as string,
-                        description: p.description as string,
-                        arguments: (p.arguments ?? {}) as Record<
-                          string,
-                          unknown
-                        >,
-                        createdAt: p.createdAt as number | undefined,
-                        status: 'pending',
-                      });
-                    }
-                  }
-                  for (const [messageId, b] of seeds) {
-                    dispatch({
-                      type: 'seed_approvals',
-                      messageId,
-                      ...(b.questions.length ? { questions: b.questions } : {}),
-                      ...(b.executions.length
-                        ? { executions: b.executions }
-                        : {}),
-                      ...(b.editApprovals.length
-                        ? { editApprovals: b.editApprovals }
-                        : {}),
-                      ...(b.skillEditApprovals.length
-                        ? { skillEditApprovals: b.skillEditApprovals }
-                        : {}),
-                      ...(b.scheduleChangeApprovals.length
-                        ? {
-                            scheduleChangeApprovals: b.scheduleChangeApprovals,
-                          }
-                        : {}),
-                      ...(b.monitorChangeApprovals.length
-                        ? { monitorChangeApprovals: b.monitorChangeApprovals }
-                        : {}),
-                      ...(b.mcpApprovals.length
-                        ? { mcpApprovals: b.mcpApprovals }
-                        : {}),
-                      ...(b.pageReads.length ? { pageReads: b.pageReads } : {}),
-                    });
-                  }
-                },
-              )
-              .catch(() => {
-                // Non-critical: pending prompts can be restored from SSE replay
-              });
-          }
-        },
-      );
+      void syncChatRef.current();
     } else if (!chatId) {
       setNewChatCreated(true);
       setIsMessagesLoaded(true);
@@ -1352,31 +1190,6 @@ const ChatWindow = ({
   useEffect(() => {
     if (isReady) console.debug(new Date(), 'app:ready');
   }, [isReady]);
-
-  // Hydrate chartSpecs from message metadata on initial load
-  useEffect(() => {
-    if (!isMessagesLoaded) return;
-    const hydrated: Record<string, Record<string, ChartSpec>> = {};
-    for (const msg of messages) {
-      const specs = (msg as unknown as Record<string, unknown>).chartSpecs as
-        Record<string, unknown> | undefined;
-      if (specs && Object.keys(specs).length > 0) {
-        const validSpecs: Record<string, ChartSpec> = {};
-        for (const [id, spec] of Object.entries(specs)) {
-          const result = ChartSpecSchema.safeParse(spec);
-          if (result.success) validSpecs[id] = result.data;
-        }
-        if (Object.keys(validSpecs).length > 0) {
-          hydrated[msg.messageId] = validSpecs;
-        }
-      }
-    }
-    if (Object.keys(hydrated).length > 0) {
-      // Merge persisted specs from loaded messages with any already set live.
-      setChartSpecsByMessage((prev) => ({ ...hydrated, ...prev }));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMessagesLoaded]);
 
   const sendMessage = async (
     message: string,
@@ -1694,12 +1507,12 @@ const ChatWindow = ({
       }
     }
 
+    claimView();
     streamAbortRef.current?.abort();
     const abortController = new AbortController();
     streamAbortRef.current = abortController;
 
-    const pending = { hidden: false };
-    pendingSendRef.current = pending;
+    pendingSendRef.current = true;
     let res: Response | undefined;
     try {
       res = await clientFetch('/api/chat', {
@@ -1713,14 +1526,11 @@ const ChatWindow = ({
     } catch (err) {
       // Aborted on unmount/navigation — run continues server-side.
       if (err instanceof DOMException && err.name === 'AbortError') {
-        pendingSendRef.current = null;
+        pendingSendRef.current = false;
         return;
       }
       console.error('Failed to send the message:', err);
     }
-
-    const stillHidden = () =>
-      pending.hidden && document.visibilityState === 'hidden';
 
     if (!res?.ok) {
       const body = await res?.json().catch(() => ({}));
@@ -1730,7 +1540,7 @@ const ChatWindow = ({
       const saved =
         (!res || res.status >= 500) &&
         (await isMessageSaved(chatId!, messageId, message));
-      pendingSendRef.current = null;
+      pendingSendRef.current = false;
       if (abortController.signal.aborted) return;
       // Nothing is streaming, so hiding the tab has nothing to resume.
       streamAbortRef.current = null;
@@ -1738,8 +1548,8 @@ const ChatWindow = ({
       if (saved) {
         commitSend();
         dispatch({ type: 'error', data: error });
-        if (stillHidden()) suspendedForHiddenRef.current = true;
-        else resumeFromHiddenRef.current();
+        syncState.current = 'suspended';
+        catchUpRef.current();
         return;
       }
 
@@ -1763,13 +1573,13 @@ const ChatWindow = ({
       return;
     }
 
-    pendingSendRef.current = null;
+    pendingSendRef.current = false;
     if (abortController.signal.aborted) return;
     commitSend();
     // Hidden while unanswered: disconnect now, so the run counts as unwatched.
-    if (stillHidden()) {
+    if (document.visibilityState === 'hidden') {
       abortController.abort();
-      suspendedForHiddenRef.current = true;
+      syncState.current = 'suspended';
       return;
     }
     if (!res.body) throw new Error('No response body');
@@ -1925,11 +1735,7 @@ const ChatWindow = ({
     response: PageReadResponse,
   ) => {
     try {
-      await apiFetch('/api/chat/runs/resume', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ approvalId, response }),
-      });
+      await resumeRun({ approvalId, response });
       reattachToActiveRun();
     } catch (err) {
       toast.error(
@@ -2172,18 +1978,8 @@ const ChatWindow = ({
       if (res.ok) {
         // Reload messages from the server so all compaction checkpoint rows
         // are displayed at their correct positions in history.
-        await loadMessages(
-          chatId,
-          setMessages,
-          setIsMessagesLoaded,
-          setFocusMode,
-          setNotFound,
-          setFiles,
-          setFileIds,
-          setIsPrivateSession,
-          setPinned,
-          setSelectedWorkspaceId,
-        );
+        const compacted = await fetchChat(chatId);
+        if (compacted) setMessages(compacted.messages);
         toast.success('Conversation compacted');
       } else {
         toast.error('Compaction failed');
@@ -2318,22 +2114,11 @@ const ChatWindow = ({
                         }
                         return updated;
                       });
-                      try {
-                        const res = await clientFetch('/api/chat/runs/resume', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({
-                            approvalId: questionId,
-                            response,
-                          }),
-                        });
-                        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                        reattachToActiveRun();
-                      } catch {
-                        toast.error(
-                          'Failed to send answer. The agent will continue on its own.',
-                        );
-                      }
+                      await answerApproval(
+                        questionId,
+                        response,
+                        'Failed to send answer. The agent will continue on its own.',
+                      );
                     }}
                     onQuestionSkip={async (questionId: string) => {
                       setPendingQuestions((prev) => {
@@ -2347,22 +2132,11 @@ const ChatWindow = ({
                         }
                         return updated;
                       });
-                      try {
-                        const res = await clientFetch('/api/chat/runs/resume', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({
-                            approvalId: questionId,
-                            response: { skipped: true },
-                          }),
-                        });
-                        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                        reattachToActiveRun();
-                      } catch {
-                        toast.error(
-                          'Failed to skip question. The agent will continue on its own.',
-                        );
-                      }
+                      await answerApproval(
+                        questionId,
+                        { skipped: true },
+                        'Failed to skip question. The agent will continue on its own.',
+                      );
                     }}
                     pendingEditApprovals={pendingEditApprovals}
                     onEditDecide={async (
@@ -2389,22 +2163,11 @@ const ChatWindow = ({
                         }
                         return updated;
                       });
-                      try {
-                        const res = await clientFetch('/api/chat/runs/resume', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({
-                            approvalId,
-                            response: { decision, freeformText },
-                          }),
-                        });
-                        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                        reattachToActiveRun();
-                      } catch {
-                        toast.error(
-                          'Failed to send edit decision. The agent will continue on its own.',
-                        );
-                      }
+                      await answerApproval(
+                        approvalId,
+                        { decision, freeformText },
+                        'Failed to send edit decision. The agent will continue on its own.',
+                      );
                     }}
                     pendingSkillEditApprovals={pendingSkillEditApprovals}
                     onSkillEditDecide={(...decision) =>
@@ -2473,22 +2236,11 @@ const ChatWindow = ({
                           target.toolName,
                         );
                       }
-                      try {
-                        const res = await clientFetch('/api/chat/runs/resume', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({
-                            approvalId,
-                            response: { approved },
-                          }),
-                        });
-                        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                        reattachToActiveRun();
-                      } catch {
-                        toast.error(
-                          'Failed to send MCP tool decision. The agent will continue on its own.',
-                        );
-                      }
+                      await answerApproval(
+                        approvalId,
+                        { approved },
+                        'Failed to send MCP tool decision. The agent will continue on its own.',
+                      );
                     }}
                     pendingImages={pendingImages}
                     setPendingImages={setPendingImages}

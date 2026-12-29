@@ -79,7 +79,7 @@ Rendering is display-only. The original Markdown and LaTeX remain the source for
 - Export a conversation as Markdown or PDF from the chat header.
 - Use the context indicator to compact a long conversation into a summary. Compaction is unavailable while a run is active and requires enough completed messages to summarize.
 
-With notifications enabled, a run that completes or fails while you are away lands in the notification center — and shows as a desktop notification while the window is in the background — and clicking it opens the chat; a run you stop yourself does not notify. A run paused for your approval lands there too, until you answer it or stop the run. See [Notifications](./notifications.md).
+With notifications enabled, a run that completes or fails while you are away lands in the notification center — and shows as a desktop notification while no YAAWC window is focused — and clicking it opens the chat; a run you stop yourself does not notify. A run paused for your approval lands there too, until you answer it or stop the run. See [Notifications](./notifications.md).
 
 ## Steer a running agent
 

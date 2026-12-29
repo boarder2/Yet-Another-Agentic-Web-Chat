@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import ChatWindow from '@/components/ChatWindow';
 import EmbedBridgeProvider from '@/lib/browserExtension/EmbedBridgeProvider';
-import { useMarkChatSeen } from '@/lib/hooks/api/useActiveRuns';
 import { SIGNED_OUT_EVENT } from '@/lib/api/client';
 import { useSession } from '@/lib/hooks/api/useSession';
 import { hydrateSettingsFromDb } from '@/lib/settings/persist';
@@ -16,7 +15,6 @@ export default function EmbedChat({
   chatId?: string;
   allowAnyParentOrigin: boolean;
 }) {
-  const markSeen = useMarkChatSeen();
   const { data: session } = useSession();
   const signedOut = session?.authenticated === false;
 
@@ -37,12 +35,6 @@ export default function EmbedChat({
     window.addEventListener(SIGNED_OUT_EVENT, close);
     return () => window.removeEventListener(SIGNED_OUT_EVENT, close);
   }, []);
-
-  useEffect(() => {
-    if (chatId) markSeen.mutate(chatId);
-    // markSeen is stable; only re-run when the chat changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatId]);
 
   return (
     <EmbedBridgeProvider

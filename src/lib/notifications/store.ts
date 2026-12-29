@@ -2,7 +2,8 @@
  * Server-side notification inbox: the `notifications` table (see
  * `src/lib/db/schema.ts`), one row per notification, newest-first display
  * capped at 50. Chat deletions cascade through the chatId FK; `approval_needed`
- * records whose approval is resolved or gone are hidden at query time.
+ * records whose approval is resolved or gone are deleted at query time, so the
+ * cap counts only live rows.
  *
  * Event hooks record best-effort (never throw into run finalization); the API
  * route's read/clear operations are strict and surface failures as 500s.
@@ -123,40 +124,68 @@ export function mapMonitorUpdate(input: {
 
 // ── Strict operations (API route) ───────────────────────────────────────────
 
-export function listNotifications(): NotificationRecord[] {
+/**
+ * Delete `approval_needed` rows whose approval is resolved or gone. Settled
+ * approvals (answered, cancelled, interrupted, truncated away, or
+ * cascade-deleted with their chat) must never keep offering themselves — and
+ * since they can never be clicked, the dead rows are removed outright so they
+ * cannot eat inbox slots or accumulate unprunable.
+ */
+function deleteDeadApprovalNotifications(): void {
   const rows = db
+    .select({ id: notifications.id, refId: notifications.refId })
+    .from(notifications)
+    .where(eq(notifications.kind, 'approval_needed'))
+    .all();
+  const refIds: string[] = [];
+  for (const row of rows) {
+    if (row.refId !== null) refIds.push(row.refId);
+  }
+  const openIds = new Set<string>();
+  if (refIds.length > 0) {
+    const open = db
+      .select({ id: approvalRequests.id })
+      .from(approvalRequests)
+      .where(
+        and(
+          inArray(approvalRequests.id, refIds),
+          isNull(approvalRequests.resolvedAt),
+        ),
+      )
+      .all();
+    for (const a of open) openIds.add(a.id);
+  }
+  const deadIds = rows
+    .filter((row) => row.refId === null || !openIds.has(row.refId))
+    .map((row) => row.id);
+  if (deadIds.length > 0) {
+    db.delete(notifications).where(inArray(notifications.id, deadIds)).run();
+  }
+}
+
+export function listNotifications(): NotificationRecord[] {
+  deleteDeadApprovalNotifications();
+  return db
     .select()
     .from(notifications)
     .orderBy(desc(notifications.createdAt))
     .limit(INBOX_LIMIT)
     .all();
+}
 
-  // Hide `approval_needed` records whose approval is resolved or gone —
-  // settled approvals (answered, cancelled, interrupted, truncated away, or
-  // cascade-deleted with their chat) must never keep offering themselves.
-  const refIds: string[] = [];
-  for (const row of rows) {
-    if (row.kind === 'approval_needed' && row.refId !== null) {
-      refIds.push(row.refId);
-    }
-  }
-  if (refIds.length === 0) return rows;
-  const open = db
-    .select({ id: approvalRequests.id })
-    .from(approvalRequests)
+/**
+ * Delete a chat's `run_finished` and `monitor_update` rows — called when the
+ * chat is opened, which is itself the act of reading them.
+ */
+export function clearChatNotifications(chatId: string): void {
+  db.delete(notifications)
     .where(
       and(
-        inArray(approvalRequests.id, refIds),
-        isNull(approvalRequests.resolvedAt),
+        eq(notifications.chatId, chatId),
+        inArray(notifications.kind, ['run_finished', 'monitor_update']),
       ),
     )
-    .all();
-  const openIds = new Set(open.map((a) => a.id));
-  return rows.filter(
-    (row) =>
-      row.kind !== 'approval_needed' ||
-      (row.refId !== null && openIds.has(row.refId)),
-  );
+    .run();
 }
 
 export function markNotificationsRead(ids?: string[]): NotificationRecord[] {

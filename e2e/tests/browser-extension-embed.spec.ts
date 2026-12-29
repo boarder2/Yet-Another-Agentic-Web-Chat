@@ -5,6 +5,7 @@ import {
   send,
   waitForMessage,
 } from '../utils/embedParent';
+import { setTabHidden } from '../utils/helpers';
 import { seedWorkspace } from '../utils/seed';
 
 const TAB = { url: 'https://example.com/guide', title: 'Install guide' };
@@ -185,6 +186,55 @@ test.describe('browser extension embed', () => {
     expect(
       (await received(page)).filter((m) => m.type === 'requestPageRead'),
     ).toHaveLength(1);
+  });
+
+  // The shell hides an inactive tab's iframe but keeps its chat running.
+  test('a page read from an inactive tab reaches the shell, and the run streams on after the window was hidden', async ({
+    page,
+    request,
+  }) => {
+    const workspaceId = await seedWorkspace(request, {
+      modelOverride: {
+        chatProvider: 'test',
+        chatModel: 'test-read-page',
+        systemProvider: 'test',
+        systemModel: 'test-direct',
+      },
+    });
+    const frame = await openEmbed(page, `/embed/chat?workspace=${workspaceId}`);
+    await page.locator('#embed').evaluate((el) => {
+      el.style.width = '0';
+    });
+    const embed = page.frames().find((f) => f.url().includes('/embed/chat'))!;
+    await expect.poll(() => embed.evaluate(() => window.innerWidth)).toBe(0);
+
+    await send(page, { type: 'tabContext', ...TAB, readable: true });
+    await send(page, {
+      type: 'start',
+      prompt: 'What does this page say?',
+      autoSend: true,
+    });
+    const requested = await waitForMessage(page, 'requestPageRead');
+
+    const reattached = page.waitForRequest((r) =>
+      /\/api\/chat\/runs\/[^/]+\/stream/.test(r.url()),
+    );
+    await setTabHidden(embed, true);
+    await setTabHidden(embed, false);
+    await reattached;
+
+    // Answered past the embed, so only an attached stream can show the result.
+    const resumed = await request.post('/api/chat/runs/resume', {
+      data: {
+        approvalId: requested.approvalId,
+        response: { denied: 'Not on this site.' },
+      },
+    });
+    expect(resumed.status()).toBe(200);
+    // Still zero-width: rendered, though not visible.
+    await expect(frame.getByText('Not on this site.').first()).toBeAttached({
+      timeout: 15_000,
+    });
   });
 
   test('an agent screenshot is requested with its mode and completes the run', async ({

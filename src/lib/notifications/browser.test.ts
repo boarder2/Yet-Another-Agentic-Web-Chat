@@ -11,19 +11,23 @@ vi.mock('@/lib/hooks/useLocalStorage', () => ({
 }));
 
 import {
-  SEEN_NOTIFICATION_IDS_KEY,
+  NOTIFIED_UP_TO_KEY,
+  closeAbsentBrowserNotifications,
   fireBrowserNotification,
-  loadSeenNotificationIds,
+  loadNotifiedUpTo,
   notificationTargetPath,
-  saveSeenNotificationIds,
+  saveNotifiedUpTo,
   shouldFireBrowserNotification,
 } from './browser';
+import { MIGRATED_SETTING_KEYS } from '@/lib/settings/keys';
 
 /** What `new Notification(...)` produced on this test's window. */
 interface ShownNotification {
   title: string;
   options: NotificationOptions;
   onclick: (() => void) | null;
+  closed: boolean;
+  close: () => void;
 }
 
 /** Minimal `window` stand-in for the `fireBrowserNotification` tests. */
@@ -48,6 +52,10 @@ function fakeWindow(): {
     title: string;
     options: NotificationOptions;
     onclick: (() => void) | null = null;
+    closed = false;
+    close(): void {
+      this.closed = true;
+    }
     constructor(title: string, options: NotificationOptions) {
       this.title = title;
       this.options = options;
@@ -78,6 +86,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Drain the module-level fired-handle registry between tests.
+  closeAbsentBrowserNotifications(new Set());
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -118,54 +128,38 @@ describe('notificationTargetPath', () => {
   });
 });
 
-describe('seen notification ids', () => {
-  it('starts empty when nothing is stored', () => {
-    expect(loadSeenNotificationIds()).toEqual([]);
+describe('notified-up-to mark', () => {
+  it('starts at zero when nothing is stored', () => {
+    expect(loadNotifiedUpTo()).toBe(0);
   });
 
-  it.each([
-    ['foreign JSON', '{"a":1}'],
-    ['malformed JSON', 'not json'],
-    ['null', 'null'],
-    ['a number', '42'],
-  ])('tolerates %s', (_label, raw) => {
-    ls.store.set(SEEN_NOTIFICATION_IDS_KEY, raw);
-    expect(loadSeenNotificationIds()).toEqual([]);
-  });
-
-  it('keeps only the string entries of a stored array', () => {
-    ls.store.set(
-      SEEN_NOTIFICATION_IDS_KEY,
-      JSON.stringify(['a', 1, null, 'b', { x: 1 }]),
-    );
-    expect(loadSeenNotificationIds()).toEqual(['a', 'b']);
+  it.each(['not json', '', 'null', 'NaN'])('tolerates %j', (raw) => {
+    ls.store.set(NOTIFIED_UP_TO_KEY, raw);
+    expect(loadNotifiedUpTo()).toBe(0);
   });
 
   it('round-trips through the store', () => {
-    saveSeenNotificationIds(['a', 'b']);
-    expect(loadSeenNotificationIds()).toEqual(['a', 'b']);
-    expect(ls.store.get(SEEN_NOTIFICATION_IDS_KEY)).toBe(
-      JSON.stringify(['a', 'b']),
-    );
+    saveNotifiedUpTo(1_800_000_000_123);
+    expect(loadNotifiedUpTo()).toBe(1_800_000_000_123);
   });
 
-  it('caps the stored list at the newest 200 ids', () => {
-    const ids = Array.from({ length: 250 }, (_, i) => `id-${i}`);
-    saveSeenNotificationIds(ids);
-    const stored = JSON.parse(
-      ls.store.get(SEEN_NOTIFICATION_IDS_KEY) as string,
-    ) as string[];
-    expect(stored).toHaveLength(200);
-    expect(stored[0]).toBe('id-50');
-    expect(stored[199]).toBe('id-249');
-    expect(loadSeenNotificationIds()).toEqual(stored);
+  it('stays on this device: its key is not a synced setting', () => {
+    expect(MIGRATED_SETTING_KEYS).not.toContain(NOTIFIED_UP_TO_KEY);
   });
 });
 
 describe('fireBrowserNotification', () => {
   it('does nothing without a window (server render)', () => {
     expect(() =>
-      fireBrowserNotification({ title: 'T', body: 'B' }, () => {}),
+      fireBrowserNotification(
+        {
+          id: 'n-1',
+          title: 'T',
+          body: 'B',
+          chatId: null,
+        },
+        () => {},
+      ),
     ).not.toThrow();
   });
 
@@ -175,7 +169,15 @@ describe('fireBrowserNotification', () => {
     vi.stubGlobal('window', fake.win);
     // The bare global stays undefined (node default): the guard must hold.
     expect(() =>
-      fireBrowserNotification({ title: 'T', body: 'B' }, () => {}),
+      fireBrowserNotification(
+        {
+          id: 'n-1',
+          title: 'T',
+          body: 'B',
+          chatId: null,
+        },
+        () => {},
+      ),
     ).not.toThrow();
     expect(fake.shown).toHaveLength(0);
   });
@@ -186,16 +188,40 @@ describe('fireBrowserNotification', () => {
     stubBrowser(fake);
     const onActivate = vi.fn();
     fireBrowserNotification(
-      { title: 'Run finished', body: 'My Chat' },
+      {
+        id: 'n-1',
+        title: 'Run finished',
+        body: 'My Chat',
+        chatId: 'c-1',
+      },
       onActivate,
     );
 
     expect(shown).toHaveLength(1);
     expect(shown[0].title).toBe('Run finished');
-    expect(shown[0].options).toEqual({ body: 'My Chat' });
+    expect(shown[0].options).toEqual({
+      body: 'My Chat',
+      tag: 'c-1',
+    });
     expect(typeof shown[0].onclick).toBe('function');
     shown[0].onclick?.();
     expect(onActivate).toHaveBeenCalledTimes(1);
+  });
+
+  it('tags by row id when the notification has no chat', () => {
+    const fake = fakeWindow();
+    stubBrowser(fake);
+    fireBrowserNotification(
+      {
+        id: 'n-2',
+        title: 'T',
+        body: 'B',
+        chatId: null,
+      },
+      () => {},
+    );
+
+    expect(fake.shown[0].options.tag).toBe('n-2');
   });
 
   it('warns and drops when the platform throws from the constructor', () => {
@@ -218,7 +244,15 @@ describe('fireBrowserNotification', () => {
     const onActivate = vi.fn();
 
     expect(() =>
-      fireBrowserNotification({ title: 'T', body: 'B' }, onActivate),
+      fireBrowserNotification(
+        {
+          id: 'n-3',
+          title: 'T',
+          body: 'B',
+          chatId: null,
+        },
+        onActivate,
+      ),
     ).not.toThrow();
     expect(warn).toHaveBeenCalledWith(
       '[notifications] failed to show desktop notification:',
@@ -226,5 +260,68 @@ describe('fireBrowserNotification', () => {
     );
     expect(fake.shown).toHaveLength(0);
     expect(onActivate).not.toHaveBeenCalled();
+  });
+});
+
+describe('closeAbsentBrowserNotifications', () => {
+  function fire(id: string): ShownNotification {
+    const fake = fakeWindow();
+    stubBrowser(fake);
+    fireBrowserNotification(
+      { id, title: 'T', body: 'B', chatId: null },
+      () => {},
+    );
+    return fake.shown[0];
+  }
+
+  it('closes fired handles absent from the inbox and keeps present ones', () => {
+    const a = fire('a');
+    const b = fire('b');
+
+    closeAbsentBrowserNotifications(new Set(['a']));
+
+    expect(a.closed).toBe(false);
+    expect(b.closed).toBe(true);
+  });
+
+  it('never closes the popup that replaced a stale one under the same tag', () => {
+    const fake = fakeWindow();
+    stubBrowser(fake);
+    for (const id of ['old', 'new']) {
+      fireBrowserNotification(
+        { id, title: 'T', body: 'B', chatId: 'c-1' },
+        () => {},
+      );
+    }
+
+    closeAbsentBrowserNotifications(new Set(['new']));
+    expect(fake.shown.map((n) => n.closed)).toEqual([false, false]);
+
+    closeAbsentBrowserNotifications(new Set());
+    expect(fake.shown[1].closed).toBe(true);
+  });
+
+  it('keeps chatless popups apart: closing one leaves the other', () => {
+    const fake = fakeWindow();
+    stubBrowser(fake);
+    for (const id of ['a', 'b']) {
+      fireBrowserNotification(
+        { id, title: 'T', body: 'B', chatId: null },
+        () => {},
+      );
+    }
+    expect(fake.shown.map((n) => n.options.tag)).toEqual(['a', 'b']);
+
+    closeAbsentBrowserNotifications(new Set(['b']));
+    expect(fake.shown.map((n) => n.closed)).toEqual([true, false]);
+  });
+
+  it('drops closed handles so later polls do not re-close them', () => {
+    const b = fire('b');
+    closeAbsentBrowserNotifications(new Set());
+    expect(b.closed).toBe(true);
+
+    // Second poll with an empty inbox: no error, no double close.
+    expect(() => closeAbsentBrowserNotifications(new Set())).not.toThrow();
   });
 });

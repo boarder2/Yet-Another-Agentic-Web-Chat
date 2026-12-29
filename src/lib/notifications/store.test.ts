@@ -1,12 +1,14 @@
 /**
  * Unit tests for the table-backed notification inbox store: the pure record
- * mappers, the A2 query-time approval filter in `listNotifications`, the
- * list/mark/clear operations, `recordNotification`'s fail-closed gating and
- * never-throw contract, and `notifyRunFinished`'s private-chat fallback.
+ * mappers, the query-time deletion of dead approval rows in
+ * `listNotifications`, the list/mark/clear operations, `recordNotification`'s
+ * fail-closed gating and never-throw contract, and `notifyRunFinished`'s
+ * private-chat fallback.
  *
  * The DB is a mocked drizzle chain over in-memory rows; drizzle condition
- * builders are replaced with marker objects the mock evaluates, so the A2
- * filter's real query shape (in-array ids + is-null resolvedAt) is exercised.
+ * builders are replaced with marker objects the mock evaluates, so the
+ * approval-cleanup's real query shape (in-array ids + is-null resolvedAt) is
+ * exercised.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -193,6 +195,8 @@ vi.mock('@/lib/db', async () => {
   const schema = await import('@/lib/db/schema');
   t.register(schema, [
     [schema.notifications.id, 'id'],
+    [schema.notifications.kind, 'kind'],
+    [schema.notifications.chatId, 'chatId'],
     [schema.notifications.createdAt, 'createdAt'],
     [schema.notifications.read, 'read'],
     [schema.approvalRequests.id, 'id'],
@@ -238,6 +242,7 @@ vi.mock('@/lib/settings/server', () => ({
 }));
 
 import {
+  clearChatNotifications,
   clearNotifications,
   listNotifications,
   mapApprovalNeeded,
@@ -254,7 +259,12 @@ import {
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Push one raw inbox row into the mock table. */
+const SEEDED_AT = Date.now();
+
+/**
+ * Push one raw inbox row into the mock table. Each default `createdAt` is 1 ms
+ * older than the row before it, so rows list in the order they were seeded.
+ */
 function seedRow(overrides: Row): void {
   t.state.notifications.push({
     id: 'n',
@@ -264,7 +274,7 @@ function seedRow(overrides: Row): void {
     chatId: null,
     monitorId: null,
     refId: null,
-    createdAt: Date.now(),
+    createdAt: SEEDED_AT - t.state.notifications.length,
     read: false,
     ...overrides,
   });
@@ -466,8 +476,8 @@ describe('mapMonitorUpdate', () => {
   });
 });
 
-describe('listNotifications — A2 approval filter', () => {
-  it('keeps an approval notification only while its approval is unresolved', () => {
+describe('listNotifications — dead approval cleanup', () => {
+  it('deletes approval rows whose approval is resolved or gone', () => {
     seedApproval('ap-open');
     seedApproval('ap-resolved', 123);
     // 'ap-gone' has no approval row at all.
@@ -481,18 +491,44 @@ describe('listNotifications — A2 approval filter', () => {
     seedRow({ id: 'n-noref', kind: 'approval_needed', refId: null });
 
     expect(listNotifications().map((n) => n.id)).toEqual(['n-open']);
+    // The dead rows are gone from the table, not merely hidden.
+    expect(t.state.notifications.map((n) => n.id)).toEqual(['n-open']);
   });
 
-  it('self-heals: resolving the approval later hides the notification', () => {
+  it('self-heals: resolving the approval later removes the notification', () => {
     seedApproval('ap-1');
     seedRow({ id: 'n-1', kind: 'approval_needed', refId: 'ap-1' });
     expect(listNotifications().map((n) => n.id)).toEqual(['n-1']);
 
     t.state.approvals[0].resolvedAt = Date.now();
     expect(listNotifications()).toEqual([]);
+    expect(t.state.notifications).toEqual([]);
   });
 
-  it('does not A2-filter non-approval kinds', () => {
+  it('dead approval rows do not eat inbox slots under the cap', () => {
+    // 60 dead rows plus 3 live ones: after the cleanup the 50-row cap counts
+    // only live rows.
+    for (let i = 0; i < 60; i++) {
+      seedRow({
+        id: `n-dead-${i}`,
+        kind: 'approval_needed',
+        refId: `ap-gone-${i}`,
+        createdAt: 1000 + i,
+      });
+    }
+    for (let i = 0; i < 3; i++) {
+      seedRow({ id: `n-live-${i}`, createdAt: i + 1 });
+    }
+
+    expect(listNotifications().map((n) => n.id)).toEqual([
+      'n-live-2',
+      'n-live-1',
+      'n-live-0',
+    ]);
+    expect(t.state.notifications).toHaveLength(3);
+  });
+
+  it('does not touch non-approval kinds', () => {
     seedRow({ id: 'n-run', kind: 'run_finished', refId: 'ap-gone' });
     seedRow({ id: 'n-run-noref', kind: 'run_finished', refId: null });
     seedRow({ id: 'n-monitor', kind: 'monitor_update', refId: null });
@@ -516,18 +552,17 @@ describe('listNotifications — A2 approval filter', () => {
 });
 
 describe('markNotificationsRead', () => {
-  it('marks every row without ids and returns the A2-filtered list', () => {
+  it('marks every row without ids and returns the list', () => {
     seedRow({ id: 'n-1' });
     seedRow({ id: 'n-2', read: true });
-    seedRow({ id: 'n-hidden', kind: 'approval_needed', refId: 'ap-gone' });
+    seedRow({ id: 'n-dead', kind: 'approval_needed', refId: 'ap-gone' });
 
     const listed = markNotificationsRead();
-    // Mark-all updates every table row (A2-hidden ones included); only the
-    // returned list is filtered.
-    expect(t.state.notifications.map((n) => n.read)).toEqual([
-      true,
-      true,
-      true,
+    // Mark-all updates every row present at that moment; the returned list
+    // drops the dead approval row, which the cleanup deletes outright.
+    expect(t.state.notifications.map((n) => [n.id, n.read])).toEqual([
+      ['n-1', true],
+      ['n-2', true],
     ]);
     expect(listed.map((n) => n.id)).toEqual(['n-1', 'n-2']);
     expect(listed.every((n) => n.read)).toBe(true);
@@ -557,6 +592,24 @@ describe('markNotificationsRead', () => {
 
     markNotificationsRead(['nope']);
     expect(t.state.notifications[0].read).toBe(false);
+  });
+});
+
+describe('clearChatNotifications', () => {
+  it("deletes the chat's run_finished and monitor_update rows only", () => {
+    seedRow({ id: 'n-run', kind: 'run_finished', chatId: 'c-1' });
+    seedRow({ id: 'n-mon', kind: 'monitor_update', chatId: 'c-1' });
+    seedRow({ id: 'n-ap', kind: 'approval_needed', chatId: 'c-1' });
+    seedRow({ id: 'n-other', kind: 'run_finished', chatId: 'c-2' });
+    seedRow({ id: 'n-null', kind: 'run_finished', chatId: null });
+
+    clearChatNotifications('c-1');
+
+    expect(t.state.notifications.map((n) => n.id)).toEqual([
+      'n-ap',
+      'n-other',
+      'n-null',
+    ]);
   });
 });
 

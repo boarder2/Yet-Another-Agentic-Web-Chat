@@ -19,6 +19,8 @@ import React, { useEffect, useRef, type ReactNode } from 'react';
 import Layout, { setWideWidth, useWideWidth } from './Layout';
 import { useActiveRuns } from '@/lib/hooks/api/useActiveRuns';
 import { qk } from '@/lib/api/keys';
+import { answerPresenceQueries } from '@/lib/notifications/presence';
+import { openChatId } from '@/lib/utils/openChatId';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSettingsModal } from '@/components/settings/SettingsModalProvider';
 import { IconButton } from '@/components/ui/IconButton';
@@ -97,18 +99,15 @@ const Sidebar = ({ children }: { children: React.ReactNode }) => {
       window.removeEventListener('history-runs-unread-changed', onHistory);
   }, [qc]);
 
+  // Registered here because the sidebar wraps every page, the embed included.
+  useEffect(() => answerPresenceQueries(), []);
+
   const historyUnread = activeRunsData?.unreadCount ?? 0;
   const awaitingAttentionCount = activeRunsData?.awaitingAttentionCount ?? 0;
 
   // The chat currently open (if any). A run for this chat is already visible in
   // the ChatWindow, so it shouldn't drive the sidebar's in-progress flare.
-  // Derive from the pathname rather than layout segments: a freshly-started
-  // chat swaps its URL in via history.replaceState (ChatWindow avoids a remount
-  // mid-stream), which usePathname reflects but useSelectedLayoutSegments does
-  // not — so segments would still read the root and wrongly flare the chat
-  // you're actively watching. Matches /c/<id> and /workspaces/<ws>/c/<id>.
-  const pathname = usePathname();
-  const currentChatId = pathname?.match(/\/c\/([^/?#]+)/)?.[1];
+  const currentChatId = openChatId(usePathname());
   const { openSettings } = useSettingsModal();
 
   // Navigating into/out of a chat changes which run is excluded from the

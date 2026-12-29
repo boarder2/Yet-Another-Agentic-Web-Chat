@@ -1,23 +1,11 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { ChatPage } from '../pages/ChatPage';
+import { setTabHidden } from '../utils/helpers';
 import { seedChat } from '../utils/seed';
 
 const ANSWER = 'This is a deterministic test answer.';
 const MISSING_MODEL = 'test-missing';
-
-async function setTabHidden(page: Page, hidden: boolean) {
-  await page.evaluate(
-    (state) => {
-      Object.defineProperty(document, 'visibilityState', {
-        configurable: true,
-        get: () => state,
-      });
-      document.dispatchEvent(new Event('visibilitychange'));
-    },
-    hidden ? 'hidden' : 'visible',
-  );
-}
 
 /** Leaving and returning to the tab must not reload a chat that never existed. */
 async function expectNoReloadOnReturn(page: Page) {

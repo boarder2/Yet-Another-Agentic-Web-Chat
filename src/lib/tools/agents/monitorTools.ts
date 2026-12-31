@@ -52,13 +52,13 @@ export const setCheckOutcomeTool = defineTool(
       return 'Error: this check already has an outcome; it can only be set once.';
     }
     return outcome === 'update'
-      ? 'Outcome recorded: update. Your final answer will be posted to the monitor chat.'
+      ? 'Outcome recorded: update. Now write the complete update: only what you write after this call is posted to the monitor chat.'
       : 'Outcome recorded: silent. Nothing will be posted to the monitor chat.';
   },
   {
     name: 'set_check_outcome',
     description:
-      'Decide what this monitor check reports. Call exactly once per check: "update" posts your final answer to the monitor chat; "silent" posts nothing.',
+      'Decide what this monitor check reports. Call exactly once per check, after all other work: "update" posts only what you write after this call to the monitor chat, so write the complete update then; "silent" posts nothing.',
     schema: z.object({
       outcome: z
         .enum(['update', 'silent'])

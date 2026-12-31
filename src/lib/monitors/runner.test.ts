@@ -335,6 +335,71 @@ describe('runMonitorCheck', () => {
     });
   });
 
+  it('posts only what follows the outcome call, keeping earlier charts', async () => {
+    const monitor = create();
+    const spec: ChartSpec = {
+      type: 'bar',
+      data: [{ x: 'a', y: 1 }],
+      series: [{ key: 'y' }],
+      xKey: 'x',
+    };
+    answer('The launch happened [1].', 'update', [
+      { type: 'response', data: 'Reading storage first.' },
+      {
+        type: 'tool_call_started',
+        data: { toolCallId: 't1', toolType: 'monitor_ls', status: 'running' },
+      },
+      {
+        type: 'tool_call_success',
+        data: { toolCallId: 't1', status: 'success' },
+      },
+      { type: 'chart_spec', data: { chartId: 'c1', spec } },
+      { type: 'chart_placement', data: { placementId: 'p1', chartId: 'c1' } },
+      { type: 'response', data: 'Storage is current. Posting the update.' },
+      {
+        type: 'tool_call_started',
+        data: {
+          toolCallId: 't2',
+          toolType: 'set_check_outcome',
+          status: 'running',
+          attrs: { outcome: 'update', query: 'It is update' },
+        },
+      },
+      {
+        type: 'tool_call_success',
+        data: { toolCallId: 't2', status: 'success' },
+      },
+    ] as AgentEmitEvent[]);
+
+    await runner.runMonitorCheck(monitor.id, 'cron');
+
+    const [check] = checks();
+    const [update] = messagesOf(monitor.chatId);
+    const chart = '```yaawc:chart\n{"id":"p1","chartId":"c1"}\n```';
+    const link = JSON.stringify({
+      id: check.id,
+      monitorId: monitor.id,
+      checkChatId: check.chatId,
+    });
+    expect(update.content.trim()).toBe(
+      `${chart}\n\nThe launch happened [1].\n\n\`\`\`yaawc:monitor_check\n${link}\n\`\`\``,
+    );
+    expect(JSON.parse(update.metadata as string).chartSpecs).toEqual({
+      c1: spec,
+    });
+
+    const transcript = messagesOf(check.chatId!).at(-1)!.content;
+    for (const kept of [
+      'Reading storage first.',
+      '"type":"monitor_ls"',
+      chart,
+      'Storage is current. Posting the update.',
+      '"type":"set_check_outcome"',
+      'The launch happened [1].',
+    ])
+      expect(transcript).toContain(kept);
+  });
+
   it('defaults to silent and flags a check that never set an outcome', async () => {
     const monitor = create();
     answer('I looked around.');

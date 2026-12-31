@@ -16,7 +16,7 @@ Each monitor has:
 A **check** is one background execution of the monitor. It reads storage and the recent part of the main chat, researches with Web Search tools, updates storage, and decides an outcome:
 
 - **Silent** (the default): nothing is posted to the main chat. A check that never sets an outcome is silent, and the check log says so.
-- **Update**: the check's answer, with its sources and charts, is posted to the main chat as an **update** with a **View check transcript** link. The tool calls stay in the check transcript. With notifications enabled, an update also lands in the notification center, and opens the main chat when clicked; silent, skipped, and failed checks notify nothing. See [Notifications](./notifications.md).
+- **Update**: the check's final write-up, with its sources and charts, is posted to the main chat as an **update** with a **View check transcript** link. Tool calls and the agent's working notes stay in the check transcript. With notifications enabled, an update also lands in the notification center, and opens the main chat when clicked; silent, skipped, and failed checks notify nothing. See [Notifications](./notifications.md).
 
 The first check after creation establishes a baseline in storage and posts a concise current-state update.
 

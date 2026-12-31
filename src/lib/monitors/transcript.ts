@@ -1,11 +1,7 @@
 import { getChatMessages } from '@/lib/db/queries';
 import { renderToolEvidence } from '@/lib/utils/buildHistory';
-import { removeThinkingBlocks } from '@/lib/utils/contentStripping';
-import {
-  listWidgets,
-  stripWidgets,
-  type ToolCallPayload,
-} from '@/lib/widgets/envelope';
+import { readableAnswer } from '@/lib/utils/contentStripping';
+import { listWidgets, type ToolCallPayload } from '@/lib/widgets/envelope';
 
 const toolCallLine = ({ id: _id, type, status, ...rest }: ToolCallPayload) =>
   `- ${type} (${status}) ${JSON.stringify(rest)}`;
@@ -25,9 +21,7 @@ export async function renderCheckTranscript(
   const rows = await getChatMessages(chatId, { includeSystem: true });
   const content = rows.find((row) => row.role === 'assistant')?.content;
   if (content === undefined) return null;
-  const answer = removeThinkingBlocks(stripWidgets(content))
-    // A response cut off while reasoning leaves its think block open.
-    .replace(/<think[^>]*>[\s\S]*$/, '');
+  const answer = readableAnswer(content);
   const evidence = rows.filter((row) => row.role === 'system');
   // Read from the raw content: a thinking block can enclose a tool call.
   const toolCalls = listWidgets<ToolCallPayload>(content, 'tool_call');

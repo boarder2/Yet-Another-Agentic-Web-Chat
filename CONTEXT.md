@@ -65,7 +65,7 @@ A monitor's list of checks with their outcomes, linking to their check chats.
 _Avoid_: audit log
 
 **Update**:
-A check's answer copied into the main chat because the check set its outcome to `update`.
+What a check wrote after setting its outcome to `update`, copied into the main chat.
 _Avoid_: alert, notification
 
 **Notice**:

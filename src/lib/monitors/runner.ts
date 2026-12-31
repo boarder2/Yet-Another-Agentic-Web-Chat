@@ -1,14 +1,14 @@
 /**
  * Runs a monitor's checks: each a headless turn in its own hidden check chat
- * (`runHeadlessTurn`), whose answer is copied into the main chat only when the
- * agent's outcome is `update`. One check per monitor at a time.
+ * (`runHeadlessTurn`), whose final write-up is copied into the main chat only
+ * when the agent's outcome is `update`. One check per monitor at a time.
  */
 
 import crypto from 'crypto';
 import { eq } from 'drizzle-orm';
 import db from '@/lib/db';
 import { chats, monitorChecks, monitors } from '@/lib/db/schema';
-import { appendWidget, stripWidgets } from '@/lib/widgets/envelope';
+import { appendWidget } from '@/lib/widgets/envelope';
 import { clockInZone, localIsoString } from '@/lib/clock';
 import { resolveChatAndEmbedding } from '@/lib/providers/resolveModels';
 import { createAgentRunConfig } from '@/lib/search/agentRunConfig';
@@ -30,7 +30,7 @@ import {
   type Monitor,
 } from './service';
 import { registerOneOffCheck } from './scheduler';
-import { takeCheckOutcome } from './outcome';
+import { checkUpdateContent, takeCheckOutcome } from './outcome';
 import { postToMainChat } from './mainChat';
 import {
   mapMonitorUpdate,
@@ -288,12 +288,11 @@ async function executeCheck(
     if (status === 'update') {
       postToMainChat(
         monitor.chatId,
-        // The tool calls stay in the check transcript; the update is the answer.
-        appendWidget(
-          stripWidgets(answer.content, 'tool_call'),
-          'monitor_check',
-          { id: checkId, monitorId: monitor.id, checkChatId: chatId },
-        ),
+        appendWidget(checkUpdateContent(answer.content), 'monitor_check', {
+          id: checkId,
+          monitorId: monitor.id,
+          checkChatId: chatId,
+        }),
         headlessAnswerMetadata(answer, run),
       );
       // Only an `update` outcome notifies; silent, skipped, and errored

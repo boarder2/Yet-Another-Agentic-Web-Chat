@@ -566,6 +566,24 @@ export function stripWidgets(content: string, kind?: WidgetKind): string {
   return content.replace(new RegExp(fence + '\\n?', 'g'), '');
 }
 
+/** Split `content` around its first `kind` widget that `matches`, if any. */
+export function splitAtWidget<T extends WithId>(
+  content: string,
+  kind: WidgetKind,
+  matches: (payload: T) => boolean,
+): { before: string; after: string } | null {
+  for (const match of content.matchAll(fenceRegex(kind))) {
+    const [payload] = listWidgets<T>(match[0], kind);
+    if (payload && matches(payload)) {
+      return {
+        before: content.slice(0, match.index),
+        after: content.slice(match.index + match[0].length).trimStart(),
+      };
+    }
+  }
+  return null;
+}
+
 /**
  * Split content at its steer envelopes, in order, so history replay can place
  * each steer as a user turn where the agent received it.

@@ -43,6 +43,8 @@ export const CAPABILITY_DOCS_NO_MATCH_ANSWER =
 /** Fixed answers of the monitor-check model variants. */
 export const MONITOR_UPDATE_ANSWER =
   'Deterministic monitor update: something new happened.';
+export const MONITOR_UPDATE_NARRATION =
+  'Storage is current. Posting the update.';
 export const MONITOR_SILENT_ANSWER = 'Nothing new since the last check.';
 /** The storage file `test-monitor-silent` creates, then edits on later checks. */
 export const MONITOR_STATE_FILE = 'state.md';
@@ -297,8 +299,9 @@ class FakeChatModel extends BaseChatModel {
     }
 
     // Monitor checks. `silent` lists storage, creates its state file (or
-    // edits it on a later check), then sets a silent outcome; `update` sets an
-    // update outcome; `change` calls change_monitor with the args scripted by a
+    // edits it on a later check), then sets a silent outcome; `update` lists
+    // storage, then sets an update outcome, narrating before each call;
+    // `change` calls change_monitor with the args scripted by a
     // `SCRIPT:<cron>|<timezone>|<status>|<prompt>` line in the monitor prompt
     // (empty fields omitted). Each answers after its last call.
     if (this.modelName.includes('monitor-silent') && toolResultCount < 3) {
@@ -330,12 +333,23 @@ class FakeChatModel extends BaseChatModel {
             );
       return;
     }
-    if (this.modelName.includes('monitor-update') && !hasToolResult) {
-      yield lifecycleToolChunk(
-        'set_check_outcome',
-        { outcome: 'update', reason: 'Something new happened.' },
-        'test-monitor-outcome-1',
-      );
+    if (this.modelName.includes('monitor-update') && toolResultCount < 2) {
+      const narration =
+        toolResultCount === 0
+          ? 'Reading storage before the check.'
+          : MONITOR_UPDATE_NARRATION;
+      await runManager?.handleLLMNewToken(narration);
+      yield new ChatGenerationChunk({
+        text: narration,
+        message: new AIMessageChunk({ content: narration }),
+      });
+      yield toolResultCount === 0
+        ? lifecycleToolChunk('monitor_ls', {}, 'test-monitor-ls-1')
+        : lifecycleToolChunk(
+            'set_check_outcome',
+            { outcome: 'update', reason: 'Something new happened.' },
+            'test-monitor-outcome-1',
+          );
       return;
     }
     const monitorScript = /SCRIPT:([^\n]*)/.exec(systemText(messages))?.[1];

@@ -26,9 +26,9 @@ This is a scheduled check running without the user present. Nothing you write re
 1. Read storage first: it holds what earlier checks found and reported.
 2. Research per the monitor's prompt. Compare what you find against storage and the earlier updates in this conversation.
 3. Keep storage current — for example a summary of the current state and the items already reported — so the next check can tell what is new.
-4. Call \`set_check_outcome\` exactly once: \`update\` only for genuinely new, significant information per the prompt, otherwise \`silent\`. A check that never calls it is silent.
-5. Your final answer is the update the user reads when the outcome is \`update\`: write it for them, concise and cited. When silent, briefly note what you checked; it stays in the check log.
-6. Use \`change_monitor\` when the monitor should slow down, pause, or complete (for example, the awaited event happened: post the update, then complete). Those apply at once and the user can undo them. Any other change — a faster or re-timed cadence, a new timezone or prompt, resuming — becomes a proposal the user must accept.`;
+4. Use \`change_monitor\` when the monitor should slow down, pause, or complete (for example, the awaited event happened). Those apply at once and the user can undo them. Any other change — a faster or re-timed cadence, a new timezone or prompt, resuming — becomes a proposal the user must accept.
+5. Once all other work is done, including storage, \`change_monitor\`, and scheduling any one-off check, call \`set_check_outcome\` exactly once: \`update\` only for genuinely new, significant information per the prompt, otherwise \`silent\`. A check that never calls it is silent.
+6. Then write your final answer. When the outcome is \`update\`, only what you write after \`set_check_outcome\` is posted: write the complete update for the user, concise and cited, without narrating your work or relying on anything you wrote earlier. When silent, briefly note what you checked; it stays in the check log.`;
 
 const FIRST_CHECK_GUIDANCE =
   'This is the first check: establish a baseline in storage and post a concise "current state" update.';

@@ -42,6 +42,21 @@ describe('buildMonitorSection', () => {
     expect(section).not.toContain('schedule_one_off_check');
   });
 
+  it('has a check finish its other work before the outcome, then write the update', () => {
+    const steps = buildMonitorSection(state, 'check', clock)
+      .split('\n')
+      .filter((line) => /^\d+\. /.test(line));
+    const step = (text: string) =>
+      steps.findIndex((line) => line.includes(text));
+
+    const outcome = step('call `set_check_outcome`');
+    expect(step('Keep storage current')).toBeGreaterThanOrEqual(0);
+    expect(step('Keep storage current')).toBeLessThan(outcome);
+    expect(step('Use `change_monitor`')).toBeGreaterThanOrEqual(0);
+    expect(step('Use `change_monitor`')).toBeLessThan(outcome);
+    expect(step('write your final answer')).toBeGreaterThan(outcome);
+  });
+
   it('shows a pending one-off check and how to schedule them when on', () => {
     const section = buildMonitorSection(
       {

@@ -36,6 +36,13 @@ export const removeThinkingBlocks = (text: string): string => {
   return result.trim();
 };
 
+/** The prose of an answer: no widgets, and no thinking, finished or cut off. */
+export const readableAnswer = (content: string): string =>
+  removeThinkingBlocks(stripWidgets(content)).replace(
+    /<think[^>]*>[\s\S]*$/,
+    '',
+  );
+
 /**
  * {@link removeThinkingBlocks} for model text that holds envelopes: they are
  * kept intact, and the join a removal makes cannot close up a copy of one.

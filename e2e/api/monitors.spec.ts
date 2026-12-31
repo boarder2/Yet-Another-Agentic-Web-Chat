@@ -17,6 +17,7 @@ import {
   MONITOR_SILENT_ANSWER,
   MONITOR_STATE_FILE,
   MONITOR_UPDATE_ANSWER,
+  MONITOR_UPDATE_NARRATION,
 } from '../../src/lib/providers/test';
 
 const CHAT_FILES_ROOT = path.resolve('./e2e/.test-data/workspace-files/_chats');
@@ -393,7 +394,12 @@ test.describe('monitor checks', () => {
     expect(main.messages).toHaveLength(1);
     expect(main.messages[0]).toMatchObject({ role: 'assistant' });
     expect(main.messages[0].content).toContain(MONITOR_UPDATE_ANSWER);
+    expect(main.messages[0].content).not.toContain(MONITOR_UPDATE_NARRATION);
     expect(main.messages[0].content).toContain('```yaawc:monitor_check');
+    const { body: transcript } = await getChat(request, row.chatId as string);
+    expect(transcript.messages.at(-1).content).toContain(
+      MONITOR_UPDATE_NARRATION,
+    );
     expect(main.chat.lastRunViewed).toBe(0);
 
     const view = async () =>

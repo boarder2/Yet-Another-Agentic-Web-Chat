@@ -12,6 +12,7 @@ import { fileSearchTool } from './fileSearchTool';
 import { imageSearchTool } from './imageSearchTool';
 import { urlFetchTool } from './urlFetchTool';
 import { youtubeTranscriptTool } from './youtubeTranscriptTool';
+import { youtubeCommentsTool } from './youtubeCommentsTool';
 import { pdfLoaderTool } from './pdfLoaderTool';
 import { deepResearchTool } from './deepResearchTool';
 import { todoListTool } from './todoListTool';
@@ -38,6 +39,7 @@ export { fileSearchTool };
 export { imageSearchTool };
 export { imageAnalysisTool };
 export { youtubeTranscriptTool };
+export { youtubeCommentsTool };
 export { pdfLoaderTool };
 export { deepResearchTool };
 export { todoListTool };
@@ -67,6 +69,7 @@ export const allAgentTools = [
   imageGenerationTool,
   pdfLoaderTool,
   youtubeTranscriptTool,
+  youtubeCommentsTool,
   deepResearchTool,
   todoListTool,
   createChartTool,
@@ -84,6 +87,7 @@ export const webSearchTools = [
   imageAnalysisTool,
   pdfLoaderTool,
   youtubeTranscriptTool,
+  youtubeCommentsTool,
   deepResearchTool,
   todoListTool,
   createChartTool,

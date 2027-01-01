@@ -27,7 +27,7 @@ Depending on the selected feature and provider, YAAWC can send:
 - User prompts, conversation context, selected persona instructions, and requested outputs to the configured Chat or System model endpoint, including an enabled OpenAI-compatible endpoint when selected. Prompts include the current date and the browser's (or a schedule's) IANA timezone name.
 - Attached content and embedding inputs to the selected embedding endpoint, including an OpenAI-compatible provider marked Supports Embeddings.
 - Configured compatible-provider request headers are sent with discovery and model requests; their values are never returned by YAAWC's API.
-- Web queries to the selected search provider and page, PDF, image, or YouTube URLs to retrieve their content.
+- Web queries to the selected search provider and page, PDF, image, or YouTube URLs to retrieve their content. Reading YouTube comments sends YouTube the video ID. Transcript and comment results embed the YouTube player, so your browser also contacts YouTube when the chat is shown.
 - Attached or workspace file content to the model or embedding provider needed for indexing, search, analysis, or answering.
 - Image data to a vision-capable model for analysis, or image prompts to the configured image-generation provider.
 - Dashboard source URLs to the server-side fetcher and resulting source content to the selected AI widget model or local code widget sandbox. A widget that uses your location also sends it the browser's coordinates, if you grant permission.

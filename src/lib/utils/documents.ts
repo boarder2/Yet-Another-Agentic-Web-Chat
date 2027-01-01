@@ -18,7 +18,7 @@ import {
   selectCaptionTrack,
   type YouTubeCaptionTrack,
 } from '@/lib/utils/youtubeCaptions';
-import { requireHttpUrl } from '@/lib/utils/url';
+import { extractYoutubeVideoId, requireHttpUrl } from '@/lib/utils/url';
 
 export const retrievePdfDoc = async (url: string): Promise<Document | null> => {
   try {
@@ -56,14 +56,6 @@ export const retrievePdfDoc = async (url: string): Promise<Document | null> => {
     console.error('[retrievePdfDoc] Error retrieving PDF content:', error);
   }
   return null;
-};
-
-/** Extract the 11-char video ID from a watch/youtu.be/shorts/embed URL. */
-const extractYoutubeVideoId = (url: string): string | null => {
-  const m = url.match(
-    /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/,
-  );
-  return m ? m[1] : null;
 };
 
 type InnerTubeClient = {

@@ -8,7 +8,7 @@ The composer has three focus modes. The Web Search mode is labelled **All** in t
 
 | Mode                                 | What it is for                                                                      | Main retrieval scope                                                                                                                        |
 | ------------------------------------ | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Web Search** (`webSearch`)         | Research current information across the internet                                    | Web, URL, image, PDF, video-transcript, deep-research, chart, artifact, history, skill, and other configured tools                          |
+| **Web Search** (`webSearch`)         | Research current information across the internet                                    | Web, URL, image, PDF, video-transcript, video-comment, deep-research, chart, artifact, history, skill, and other configured tools           |
 | **Chat** (`chat`)                    | Conversation, drafting, explanation, and creative work without web or file research | Conversational tools such as history lookup, skills, interactive questions, charts, code when enabled, and image generation when configured |
 | **Local Research** (`localResearch`) | Ask questions about attached documents with citations                               | File search plus core interaction, chart, artifact, and configured image-generation tools; no web search                                    |
 
@@ -47,7 +47,7 @@ A citation shows its source's site, the file's title for an attached document, o
 
 Point at a citation to see its source. Once the answer is complete, the card quotes the passage in the source that most closely matches the cited sentence, and a colored bottom edge marks each citation that has one. The match compares wording only, so it shows where to look and does not prove the claim. The card shows the source's usual preview instead when no passage is close enough, when the response was stopped or failed, when the content was written by a model (such as an image analysis), or when the original page is no longer in the server's page cache. **Quote sources on citations** in **Settings → Automation** hides the quotes and the edge for the whole instance. They are still saved with each answer, so turning it back on shows them again.
 
-Search snippets may be followed by URL retrieval, PDF text extraction, or a YouTube transcript before the final answer is written. A provider error, blocked page, missing transcript, or empty result can leave a tool without a source.
+Search snippets may be followed by URL retrieval, PDF text extraction, or a YouTube transcript or comments before the final answer is written. A provider error, blocked page, missing transcript, turned-off comments, or empty result can leave a tool without a source.
 
 ## View an image full screen
 

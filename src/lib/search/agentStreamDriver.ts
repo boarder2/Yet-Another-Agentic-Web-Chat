@@ -290,7 +290,7 @@ function extractToolExtra(
   const record = asRecord(output);
   let extra: Record<string, string> | undefined;
 
-  if (toolName === 'youtube_transcript') {
+  if (toolName === 'youtube_transcript' || toolName === 'youtube_comments') {
     const update = asRecord(record?.update);
     const documents = Array.isArray(update?.relevantDocuments)
       ? update.relevantDocuments
@@ -934,6 +934,9 @@ export class AgentStreamDriver {
     }
     if (typeof input.pdfUrl === 'string') {
       attrs.url = input.pdfUrl.slice(0, TOOL_ARG_MAX_LENGTH);
+    }
+    if (typeof input.videoUrl === 'string') {
+      attrs.url = input.videoUrl.slice(0, TOOL_ARG_MAX_LENGTH);
     }
     if (typeof input.content === 'string' && !input.query) {
       attrs.query = input.content.slice(0, TOOL_ARG_MAX_LENGTH);

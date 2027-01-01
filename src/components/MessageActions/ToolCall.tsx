@@ -27,6 +27,7 @@ import {
   FilePlus,
   History,
   MessageSquare,
+  MessagesSquare,
   ChevronRight,
   BookOpen,
   Plug,
@@ -365,6 +366,8 @@ export const ToolCall = ({
         return <Camera size={16} className="text-accent" />;
       case 'youtube_transcript':
         return <TvIcon size={16} className="text-danger" />;
+      case 'youtube_comments':
+        return <MessagesSquare size={16} className="text-danger" />;
       case 'pdf_loader':
         return <FileText size={16} className="text-danger" />;
       case 'save_memory':
@@ -579,12 +582,18 @@ export const ToolCall = ({
       );
     }
 
-    if (type === 'youtube_transcript' && videoId) {
+    if (
+      (type === 'youtube_transcript' || type === 'youtube_comments') &&
+      videoId
+    ) {
       return (
         <div className="w-full">
           <div className="flex items-center mb-2">
             <span className="mr-2">{getIcon(type)}</span>
-            <span>Retrieved YouTube Transcript</span>
+            <span>
+              Retrieved YouTube{' '}
+              {type === 'youtube_comments' ? 'Comments' : 'Transcript'}
+            </span>
           </div>
           <div className="mt-2 rounded-control">
             <div className="w-full">
@@ -597,6 +606,18 @@ export const ToolCall = ({
             </div>
           </div>
         </div>
+      );
+    }
+
+    if (type === 'youtube_comments' && url) {
+      return (
+        <>
+          <span className="mr-2">{getIcon(type)}</span>
+          <span>YouTube comments:</span>
+          <ArgChip href={decodeHtmlEntities(url)}>
+            {decodeHtmlEntities(url)}
+          </ArgChip>
+        </>
       );
     }
 

@@ -11,6 +11,7 @@
 
 import { Document } from '@langchain/core/documents';
 import type { PanelExecutorResult } from '@/lib/search/panel/coordinator';
+import { wrapUntrustedSourceData } from '@/lib/utils/untrustedData';
 
 function formatSources(sources: Document[]): string {
   if (sources.length === 0) return 'No sources were gathered by the panel.';
@@ -22,6 +23,9 @@ function formatSources(sources: Document[]): string {
         (meta.title as string) || (meta.url as string) || `Source ${n}`;
       const url = (meta.url as string) || (meta.source as string) || '';
       const snippet = doc.pageContent || '';
+      if (meta.processingType === 'youtube-comments') {
+        return `[${n}] ${url}\n${wrapUntrustedSourceData(`${title}\n${snippet}`)}`;
+      }
       return `[${n}] ${title}${url ? ` — ${url}` : ''}\n${snippet}`;
     })
     .join('\n\n');

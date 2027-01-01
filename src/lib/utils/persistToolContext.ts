@@ -23,6 +23,7 @@ export type ContextRowKind =
   | 'url_fetch'
   | 'pdf_loader'
   | 'youtube_transcript'
+  | 'youtube_comments'
   | 'web_search'
   | 'image_search'
   | 'file_search'

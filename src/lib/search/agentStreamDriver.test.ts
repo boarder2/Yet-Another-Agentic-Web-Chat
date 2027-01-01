@@ -633,6 +633,47 @@ describe('AgentStreamDriver', () => {
     ]);
   });
 
+  it('records the youtube_comments video as the widget url and embed', () => {
+    const { driver, events } = makeHarness();
+    const videoUrl = 'https://www.youtube.com/watch?v=abcdefghijk';
+
+    const callbacks = toolCallbacks(driver, { kind: 'start' });
+
+    callbacks.handleToolStart(
+      { name: 'youtube_comments' },
+      { videoUrl, sort: 'top', limit: 20 },
+      'comments-run',
+    );
+    callbacks.handleToolEnd(
+      {
+        update: {
+          relevantDocuments: [{ metadata: { source: 'abcdefghijk' } }],
+        },
+      },
+      'comments-run',
+    );
+
+    expect(events).toEqual([
+      {
+        type: 'tool_call_started',
+        data: {
+          toolCallId: 'comments-run',
+          toolType: 'youtube_comments',
+          status: 'running',
+          attrs: { url: videoUrl },
+        },
+      },
+      {
+        type: 'tool_call_success',
+        data: {
+          toolCallId: 'comments-run',
+          status: 'success',
+          extra: { videoId: 'abcdefghijk' },
+        },
+      },
+    ]);
+  });
+
   it('extracts manage_scheduled_tasks widget attrs from the tool input', async () => {
     const { driver, events } = makeHarness();
     const callbacks = toolCallbacks(driver, { kind: 'start' });

@@ -12,13 +12,14 @@ The top-level agent chooses tools from the active focus mode and the current run
 | Image analysis                          | Fetches a direct PNG, JPEG, GIF, or WebP URL and asks a vision-capable System model to analyze it; images are limited to 10 MB | Web Search when a vision-capable System model is available                                                     |
 | PDF loading                             | Extracts text from a PDF URL                                                                                                   | Web Search; the URL must return readable PDF content                                                           |
 | YouTube transcripts                     | Retrieves a usable caption track from a YouTube video                                                                          | Web Search; videos without usable captions cannot produce a transcript                                         |
+| YouTube comments                        | Retrieves up to 300 top-level comments by YouTube's ranking, by likes among those top-ranked comments, or newest first         | Web Search; comments must be turned on; each is trimmed past 1,000 characters; reply text is not read          |
 | File search                             | Performs embedding-based similarity search over attached chat documents                                                        | Local Research, or Web Search when documents are attached                                                      |
 | Chat history and message lookup         | Finds matching non-private prior conversations and retrieves a selected message by its numeric ID                              | Top-level chats; workspace scope is enforced and private chats are excluded                                    |
 | Deep research                           | Runs a focused web-research subagent and merges its findings into the parent answer                                            | Web Search only; see [Deep research](#deep-research)                                                           |
 | Browser page reading (`read_page`)      | Reads the browser tab a sidebar chat belongs to, as the user sees it, after the user allows it                                 | Interactive chats from the [browser extension](./browser-extension.md)                                         |
 | Browser screenshots (`screenshot_page`) | Shows the model an image of that tab's visible area or whole page, after the user allows it                                    | Interactive sidebar chats whose Chat model accepts images; see the [browser extension](./browser-extension.md) |
 
-URL retrieval, image analysis, PDF loading, and YouTube transcripts fetch only `http` and `https` URLs; any other scheme, such as `file:`, is refused.
+URL retrieval, image analysis, PDF loading, YouTube transcripts, and YouTube comments fetch only `http` and `https` URLs; any other scheme, such as `file:`, is refused.
 
 ## Answers, charts, and media
 
